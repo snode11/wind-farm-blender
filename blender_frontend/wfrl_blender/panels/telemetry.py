@@ -89,6 +89,8 @@ class WFRL_PT_live_telemetry(bpy.types.Panel):
                     rendered = f'{value:.5g}' if isinstance(value, (int, float)) else str(value) if value is not None else '—'
                     box.label(text=f"{charts.LABELS.get(name, name)}: {rendered} {unit}")
                     box.label(text=f"{record['fidelity']} / {validity}")
+                    if record['provenance'].get('value_kind') == 'DERIVED':
+                        box.label(text='Derived from solver components')
                     if name in charts.SOLVER_OUTPUT_CHANNELS and 'timestamp' in record:
                         box.label(text=f"Sample: {record['timestamp']['value']:g} s")
                     draw_diagnostic(box, f'{label} / {name}', record['error'] or 'Channel source details',

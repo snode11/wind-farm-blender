@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | 雷达观测 | [simulation.py](../../../wfrl/radar_x100/simulation.py)、[detection.py](../../../wfrl/radar_x100/detection.py)、[sampling.py](../../../wfrl/radar_x100/sampling.py)、[schema.py](../../../wfrl/radar_x100/schema.py) | `simulate()` 提供几何对照；`simulate_detections()` 使用带参考面积权重的非相干工程检测模型，输出独立模型诊断；前端可选GEOMETRY／DETECTIONS，检测与净空核心纳入构建清单 | 默认 UNCALIBRATED；实际发布／安装验证按载荷记录；实机标定、厂家字段映射、波形／chirp处理待实现 |
 | 安装与评价 | [scene.py](../../../blender_frontend/wfrl_blender/radar_x100/scene.py)、[installation.py](../../../wfrl/radar_x100/installation.py)、[optimize_mount.py](../../../scripts/radar_x100/optimize_mount.py)、[coverage.py](../../../scripts/radar_x100/coverage.py) | 有限位姿候选、机械与离散运动筛选；以完整叶片经过期间的检测为主排序，几何覆盖为辅；严格导入 v2 报告 | 厂家支架／开孔／线缆 CAD、相位中心、连续运动净空及实机安装验证待实现或取得依据 |
-| 风况 | [fastfarm_driver.py](../../../wfrl/fastfarm_driver.py)、[interface.py](../../../wfcrl-env/wfcrl/interface.py) | 场景／训练请求、实际输入与统计三层记录；按回合平地旋转；BTS 内容、域覆盖与时长核对 | 平地按回合风向旋转已接入；独立场内入流探针与运行中途风向变化待实现 |
+| 风况 | [FastFarmDriver](../../../wfrl/fastfarm_driver.py)、[风况接口](../../training/FASTFarm风况.md) | 场景／训练请求、实际输入与统计三层记录。平地回合风向及陆上解析风回合内指令，BTS 内容、覆盖与时长核对 | 专项原生探针可测环境风和扰动风，常规记录的 `statistics.farm_inflow` 仍待实现 |
 | 叶片响应 | [export_blade_response.py](../../../scripts/analysis/export_blade_response.py)、[imbalance.py](../../../blender_frontend/wfrl_blender/imbalance.py)、[farm_replay.py](../../../blender_frontend/wfrl_blender/panels/farm_replay.py) | 三叶位移、根部力／力矩的相位对齐统计；r 系标签；无效通道拒绝；明确不提供弹性扭转数值 | 弹性扭转分离、展向内力、材料应力和认证级疲劳评价待实现；已有研究用根部弯矩 DEL，不能由显示截面补造结构通道 |
 
 ## 雷达工程观测
@@ -61,15 +61,15 @@
 
 `WindRequestError` 在求解前拒绝无效方向或旋转域覆盖不足、TI、剪切、阵风、种子、输入模式／坐标及无效／不一致输入；稳态仅接受有限正标量风速，BTS 不接受标量覆盖。270°及其模360°等价值只标为 `MATCHES_FIXED_COORDINATES`，布局、风向量均不旋转。BTS 时长不足写入警告和 `exceeds_bts_duration`，当前仍允许交给 InflowWind 处理，不能写成已拒绝或已保证周期回绕安全。
 
-训练的非场景采样器拒绝 BTS 与标量调度并用；无场景的 `--wind-sched preset:turb` 报错，BTS 通过场景 `inflow.turbulence` 配置。探针的风速／BTS 参数互斥。场景的 `upstream_request.scene` 保存场景风向并标记 `wind_direction_role=case_generation`（方向在生成算例时以布局旋转应用），`requested` 保存实际交给求解器的请求；生效方向以底层 `application` 为准。训练 `--wind-direction` 经配置、调度和采样器完整传到底层，270°保持固定坐标，其他有限方向按平地布局旋转，超出BTS域覆盖时拒绝。具体入口和条件见[FAST.Farm 风况](../../training/FASTFarm风况.md)。
+训练 CLI 的 `--wind-direction` 设置回合初始来向，BTS 通过场景 `inflow.turbulence` 选择。固定来向记录标为 `case_generation`，陆上解析风标为 `live_vtk`。启用后可在 Python 提交回合内指令。以原生输入与 `application` 核对实际方向。见[FAST.Farm 风况](../../training/FASTFarm风况.md)。
 
 背景与阵风叠加统计只依赖明确标识的文件，不按文件名或 TI 反推来源。BTS 统计为完整文件时域中逐横向点的轮毂高度纵向风速统计；MPI 轮毂统计含尾流与瞬态，下游机组统计也不能单独分离尾流。`statistics.farm_inflow` 当前为 `unavailable`。
 
-**待实现：**运行中途风向变化、独立场内入流探针，以及全部入口的原始请求保留与一致拒绝。时间、空间、结构离散与尾流启动影响须按用途验证；控制周期、结构步长和保存频率不能互相替代，回放频率不代表雷达 chirp 频率。
+常规场内入流统计和各目标入口的完整请求追溯仍待验证。时间、空间、结构离散和尾流启动影响按用途验证。控制周期、结构步长、保存频率及雷达 chirp 频率各自记录。
 
 ## 叶片载荷与旋转参数
 
-当前保存回放对应的三份主输入使用 `CompElast=2`。其 [BeamDyn 输入](../../../__simul__/fastfarm/FastFarm__208s__3T_1789663025.003069/5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat) 为 `NNodeOuts=0`，`OutList` 声明根部力／力矩、叶尖位移与旋转参数；显示表面的截面数不是独立结构载荷输出数。
+预弯保存回放的三份主输入使用 `CompElast=2`，`NNodeOuts=0`，`OutList` 声明根部力／力矩、叶尖位移与旋转参数。直叶片工作区模型可提供额外站位的旋转和派生叶尖扭角。见[预弯样本](../../development/叶片响应与研究DEL.md#保存的预弯结果弹性扭转未提供)及[直叶片扭转](../../development/BeamDyn叶片弹性扭转.md)。
 
 导出器读取三叶有效 BeamDyn 通道，将根部力与现有位移／力矩共同作5°网格的相位对齐统计。读取器接受完整六项或完整九项指标，面板只在分析包提供时展示根部力。当前工作区内置T1／T2／T3分析包实际含全部九项指标；其他来源仍按分析包内容判断。
 
@@ -77,7 +77,7 @@
 
 `TipRDxr/yr/zr` 是无量纲 Wiener–Milenković 旋转参数。单个分量不能乘 `180/π` 作为扭角；参考叶片有1 m预弯，局部展向切线及受载弯曲方向随位置变化；现有端点通道在NNodeOuts=0时不能唯一确定沿程截面姿态，不能唯一分离刚体运动、变桨、预扭、弯曲与弹性扭转，当前面板不显示弹性扭转数值。具体消费合同见[离线不平衡分析](../../../blender_frontend/README.md#离线不平衡分析)。
 
-**弹性扭转与展向内力待实现：**在独立算例配置非零有效 `NNodeOuts`（当前输入允许0～9）、`OutNd` 节点列表和 `OutList` 节点三向位移／三向旋转，同时保存根部姿态及参考预弯／预扭；展向内力另请求节点内力／力矩，单独输出载荷不足以分离扭转。配置后需要重新求解，以纯弯曲／扭转及刚体算例验证。具体要求见[叶片响应与弹性扭转](../../development/叶片响应与研究DEL.md#弹性扭转待实现)。
+预弯回放的弹性扭转与展向内力仍待实现。在独立算例中配置有效 `NNodeOuts`、`OutNd` 和相应 `OutList`，保存根部姿态及参考预弯／预扭。展向内力需请求节点内力／力矩。重新求解后，以纯弯曲、纯扭转及刚体算例验证分离。见[预弯回放的输出要求](../../development/叶片响应与研究DEL.md#保存的预弯结果弹性扭转未提供)。
 
 ## 研究用 DEL
 
@@ -90,7 +90,7 @@
 | 积分与检测可解释 | [检测模型测试](../../../tests/radar_x100/test_detection.py)、[物理假设测试](../../../tests/radar_x100/test_detection_physics.py)、[采样测试](../../../tests/radar_x100/test_sampling.py)覆盖固定 RCS 远场功率缩放、面积权重、网格细分、积分预算、单元合并、门限、漏检、虚警与缺测合同；点数不按功率比例缩放，非相干模型不验证相位干涉；大规模场景收敛及实机标定仍需独立证据 |
 | 运动与坐标一致 | [表面检测测试](../../../tests/radar_x100/test_simulation_detection.py)核对静止场景中固定相位中心仅改变朝向不产生速度、安装杠杆臂运动只计一次，以及材料子集／完整几何差分一致；这些软件合同不代替真实时序和安装标定 |
 | 约束与观测分开评价 | [安装测试](../../../tests/radar_x100/test_installation.py)核对机械约束、来源、两类分母及旧／不完整报告拒绝；软件通过不等于实体安装批准 |
-| 风况实际应用可核对 | [风况测试](../../../tests/test_fastfarm_wind_conditions.py)核对请求、输入回读、BTS时长和统计范围；整体旋转等价性、多湍流种子及独立场内探针验证待实现 |
-| 无效值与物理语义正确 | [三叶响应测试](../../../blender_frontend/tests/test_imbalance.py)核对根部力、INVALID与旋转参数不被当成扭转；展向内力与弹性扭转的独立载荷算例待实现 |
+| 风况实际应用可核对 | [风况测试](../../../tests/test_fastfarm_wind_conditions.py)核对请求、输入回读、BTS 时长和统计范围。[原生风况结果](../../blender/发布状态与验证范围.md#fastfarm-工作区源码与原生验证)覆盖指定解析风工况，通用入流统计及不同布局的尾流误差仍待核验 |
+| 无效值与物理语义正确 | [三叶响应测试](../../../blender_frontend/tests/test_imbalance.py)核对预弯回放的根部力、无效值与旋转参数。预弯展向内力与弹性扭转的独立载荷算例待实现 |
 
 以上是检查入口和验收要求，不宣称当前文档对应的工作区已运行完整测试、FAST.Farm 工况、Blender 窗口或实机实验。

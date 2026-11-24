@@ -74,16 +74,24 @@ def prepare_diagnostics(farm, *, uniform_wind=False, step_scale=1., output_dt=No
 
 def read_native(path, seconds):
     """Read complete, finite native output after the caller has joined the solver."""
-    lines = Path(path).read_text(encoding='utf-8').splitlines(keepends=True)
-    header = next(i for i, line in enumerate(lines) if line.split()[:1] == ['Time'])
-    names = lines[header].split()
-    units = [s.strip('()') for s in lines[header + 1].split()]
-    if not lines[-1].endswith('\n'):
-        raise ValueError('Incomplete final native output row')
-    data = np.array([[float(s.replace('D', 'E')) for s in line.split()]
-                     for line in lines[header + 2:] if line.strip()])
-    if (data.ndim != 2 or data.shape[1] != len(names) or len(set(names)) != len(names)
-            or len(units) != len(names) or not np.isfinite(data).all()
+    def rows(stream):
+        for line in stream:
+            if not line.endswith('\n'):
+                raise ValueError('Incomplete final native output row')
+            yield line.replace('D', 'E')
+
+    with Path(path).open(encoding='utf-8') as stream:
+        for line in stream:
+            names = line.split()
+            if names[:1] == ['Time']:
+                break
+        else:
+            raise ValueError('Missing Time header in native output')
+        units = [s.strip('()') for s in next(stream, '').split()]
+        if len(units) != len(names) or len(set(names)) != len(names):
+            raise ValueError('Malformed native output header')
+        data = np.loadtxt(rows(stream), ndmin=2, comments=None)
+    if (not data.size or data.shape[1] != len(names) or not np.isfinite(data).all()
             or np.any(np.diff(data[:, 0]) <= 0)
             or abs(data[-1, 0] - seconds) > 5.1e-5):
         raise ValueError('Nonfinite, malformed or incomplete native output')
@@ -211,13 +219,28 @@ def classify_log(log):
                 normal_termination_count=log.count('FAST.Farm terminated normally.'))
 
 
+def _comparison_farm(report_dir, run):
+    """Use the case packaged with its comparison, including its repeat number."""
+    recorded = Path(run['farm_file'])
+    if not recorded.is_absolute() and (report_dir / recorded).is_file():
+        return report_dir / recorded
+    inputs = recorded.parent
+    case_name = inputs.parent.name
+    if inputs.name == 'FarmInputs' and case_name in (run['variant'], f"{run['variant']}-{run['repeat']}"):
+        packaged = report_dir / case_name
+        if packaged.is_dir():
+            return packaged / inputs.name / recorded.name
+    return recorded
+
+
 def summarize_comparison(path, discard=60.):
-    report = json.loads(Path(path).read_text(encoding='utf-8'))
+    path = Path(path).resolve()
+    report = json.loads(path.read_text(encoding='utf-8'))
     result = dict(seconds=report['seconds'], discard=discard, cases=[])
     for run in report['results']:
         if run['status'] != 'completed':
             raise ValueError('Only completed solver runs may be audited')
-        farm = Path(run['farm_file'])
+        farm = _comparison_farm(path.parent, run)
         series, units = read_native(farm.with_name('Case.T1.out'), report['seconds'])
         mask = series['Time'] >= discard
         if not mask.any() or series['Time'][mask][-1] <= series['Time'][mask][0]:

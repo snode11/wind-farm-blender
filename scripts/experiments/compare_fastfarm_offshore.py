@@ -12,22 +12,14 @@ import time
 import numpy as np
 
 from wfrl.mpi_runtime import configure_local_mpi, launcher_environment
+from wfrl.solver_outputs import read_native_table as native_table
 
 SEA_STATE = dict(model='oc3_monopile', hs_m=2., tp_s=8., direction_deg=0., seed=123456789)
 VARIANTS = {'off': {}, 'offshore': {'tower_flex': True},
+            'offshore_beam_reference': dict(tower_flex=True, blade_torsion=True, blade_torsion_fidelity='reference'),
+            'offshore_beam_fast': dict(tower_flex=True, blade_torsion=True),
+            'offshore_beam_compact24': dict(tower_flex=True, blade_torsion=True, blade_torsion_fidelity='compact24'),
             'offshore_aero': dict(tower_flex=True, dynamic_stall=True, tower_shadow=True)}
-
-
-def native_table(path, seconds):
-    from wfrl.solver_outputs import OutputReader
-    reader = OutputReader(path)
-    reader.advance(seconds + 1.)
-    if reader.error or not reader.interval or reader.partial or reader.future:
-        raise ValueError(f'Incomplete or invalid output: {path}: {reader.error}')
-    data = np.asarray([[float(x.replace('D', 'E')) for x in row] for _, row in reader.interval])
-    if abs(data[-1, 0] - seconds) > 5.1e-5 or not np.isfinite(data).all():
-        raise ValueError(f'Output did not finish at {seconds} s with finite values: {path}')
-    return reader.names, reader.units, data
 
 
 def summarize(path, seconds, offshore):
@@ -37,6 +29,10 @@ def summarize(path, seconds, offshore):
     if offshore:
         channels.update({'-ReactFXss': 'N', '-ReactFYss': 'N', '-ReactMXss': 'N*m', '-ReactMYss': 'N*m',
                          'PtfmSurge': 'm', 'PtfmPitch': 'deg', 'Wave1Elev': 'm'})
+    if 'B1TipRDzr' in names:
+        for blade in range(1, 4):
+            channels.update({f'B{blade}RootMyr': 'N-m', f'B{blade}TipTDxr': 'm'})
+            channels.update({f'B{blade}N6RD{axis}r': '-' for axis in 'xyz'})
     result = dict(window_seconds=[seconds / 2, seconds], samples=len(window), channels={})
     for name, unit in channels.items():
         i = names.index(name)
@@ -135,6 +131,8 @@ def main():
     parser.add_argument('--fastfarm', type=Path, required=True)
     parser.add_argument('--turbines', type=int, nargs='+', choices=(1, 3), default=[1, 3])
     parser.add_argument('--seconds', type=int, default=120)
+    parser.add_argument('--wind-direction', type=float, default=270.)
+    parser.add_argument('--wave-direction', type=float, default=0.)
     parser.add_argument('--timeout', type=float, default=600.)
     parser.add_argument('--variants', nargs='+', choices=tuple(VARIANTS), default=['off', 'offshore'])
     args = parser.parse_args()
@@ -153,10 +151,10 @@ def main():
     for count in args.turbines:
         for variant in args.variants:
             physics = VARIANTS[variant]
-            substructure = SEA_STATE if variant != 'off' else None
+            substructure = dict(SEA_STATE, direction_deg=args.wave_direction) if variant != 'off' else None
             farm = create_ff_case(dict(num_turbines=count, xcoords=[504. * i for i in range(count)],
                 ycoords=[0.] * count, max_iter=args.seconds // 3, dt=3, speed=8., wind_time_series=None,
-                physics=physics, substructure=substructure), str(output / f'{count}t-{variant}'))
+                physics=physics, substructure=substructure, direction=args.wind_direction), str(output / f'{count}t-{variant}'))
             prepare_case(farm, physics, substructure=substructure, tower_outputs=True)
             identity = configure_physics(farm, physics, substructure=substructure)
             result = dict(variant=variant, count=count, physics=identity,

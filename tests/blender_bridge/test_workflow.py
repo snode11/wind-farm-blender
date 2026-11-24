@@ -50,6 +50,34 @@ def test_overrides_validate_without_mutating_source():
     with pytest.raises(ValueError): configured_scene(source, {'layout': []})
 
 
+def test_bridge_scene_load_passes_live_wind_to_the_case():
+    source = load_scene('scenes/turb3_demo.yaml')
+    session = BackendSession(source)
+    session.command({'command': 'scene.load', 'arguments': {'scene': source.source_path,
+                     'scene_overrides': {'inflow': {'live_direction': True, 'direction': 320}}}})
+    assert session.scene.make_case().dict()['live_wind_bearing'] == 320
+    assert any('VTK' in note for note in session.scene.notes)
+    assert not source.live_direction
+    fixed = configured_scene(session.scene, {'inflow': {'live_direction': False}})
+    assert not fixed.live_direction and any('回合内保持' in note for note in fixed.notes)
+
+
+@pytest.mark.parametrize('overrides', [
+    {'inflow': {'live_direction': 'true'}},
+    {'inflow': {'live_direction': True, 'turbulence': 'box.bts'}},
+    {'backend': 'floris', 'inflow': {'live_direction': True}},
+    {'physics': {'tower_flex': True},
+     'substructure': {'model': 'oc3_monopile', 'hs_m': 2., 'tp_s': 8., 'direction_deg': 0., 'seed': 31},
+     'inflow': {'live_direction': True}},
+    {'inflow': {'unknown_field': True}},
+])
+def test_bridge_rejects_incompatible_inflow_without_changing_source(overrides):
+    source = load_scene('scenes/turb3_demo.yaml')
+    with pytest.raises(ValueError):
+        configured_scene(source, overrides)
+    assert not source.live_direction
+
+
 def test_replay_requires_existing_checkpoint_before_worker_creation(tmp_path):
     with pytest.raises(ValueError, match='ckpt_path'): validate_run_options('replay', {})
     with pytest.raises(ValueError, match='does not exist'):

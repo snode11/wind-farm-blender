@@ -124,7 +124,7 @@ class FastFarmDriver:
                  controls=("yaw",), load_coef=1.0, reward_shaper=None,
                  wake_vtk=False, wake_vtk_z=90.0, wind_time_series=None,
                  yaw_duty_sliding=True, yaw_duty_window=YAW_DUTY_WINDOW,
-                 yaw_duty_limit=YAW_DUTY_LIMIT, physics=None, substructure=None):
+                 yaw_duty_limit=YAW_DUTY_LIMIT, physics=None, substructure=None, live_wind=False):
         from wfrl.physics_options import validate_physics, validate_substructure
         self.physics = validate_physics({} if physics is None else physics)
         self.substructure = validate_substructure(substructure, self.physics)
@@ -205,6 +205,10 @@ class FastFarmDriver:
         self.cleanup_confirmed = False
         self.cleanup_error = None
         self._prepare_solver_outputs()
+        if live_wind:
+            if self.substructure is not None or 'floris' in env_id.lower():
+                raise ValueError('Live wind requires onshore FAST.Farm')
+            self.env.mdp.interface.enable_live_wind()
 
         # 偏航占空比：滑动窗口接管。把 yaw 从 mdp.ACTUATORS_RATE 移除 ⇒ env 的
         # `if not (control in ACTUATORS_RATE): continue`（multiagent_env.py:200）
@@ -219,6 +223,10 @@ class FastFarmDriver:
             rate.pop("yaw", None)
             # 实例属性覆盖类属性，只影响这个 env，不动上游默认
             self._uenv.mdp.ACTUATORS_RATE = rate
+
+    def set_wind_direction(self, bearing, *, transition_s=0.):
+        """Apply a meteorological bearing to the next available native ambient field."""
+        return self.env.mdp.interface.set_wind_direction(bearing, transition_s=transition_s)
 
     def _prepare_solver_outputs(self):
         self._solver_outputs = None
@@ -253,11 +261,7 @@ class FastFarmDriver:
         仍由 wind_speed、wind_direction 和 wind_parameters 逐项验证。
         """
         from wfcrl.interface import FastFarmInterface, WindRequestError, _wind_json
-        from wfcrl.fastfarm_direction import normalize_direction
-        if ((getattr(self, 'physics_record', None) or {}).get('substructure') is not None
-                and wind_direction is not None
-                and normalize_direction(wind_direction) != 270.):
-            raise ValueError('OC3 monopile currently requires wind_direction=270')
+        marine = (getattr(self, 'physics_record', None) or {}).get('substructure')
         itf = getattr(self.env.mdp, "interface", None)
         if getattr(self, "cleanup_error", None) is not None:
             raise RuntimeError("FAST.Farm cleanup is unconfirmed") from self.cleanup_error
@@ -306,6 +310,9 @@ class FastFarmDriver:
         reset_error = None
         try:
             self.env.reset(options=options or None)
+            if marine:
+                from wfcrl.fastfarm_physics import configure_physics
+                self.physics_record = configure_physics(itf._simul_file, self.physics, substructure=marine['requested'])
         except WindRequestError as exc:
             reset_error = exc
             raise

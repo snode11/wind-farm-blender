@@ -3,7 +3,7 @@ import argparse
 
 PHYSICS_KEYS = ('tower_flex', 'dynamic_stall', 'tower_shadow', 'blade_torsion')
 BLADE_TORSION_FIDELITY_KEY = 'blade_torsion_fidelity'
-BLADE_TORSION_FIDELITIES = ('reference', 'fast')
+BLADE_TORSION_FIDELITIES = ('reference', 'fast', 'compact24')
 BLADE_TORSION_DEFAULT_FIDELITY = 'fast'
 UA_PARAMETER_KEY = 'dynamic_stall_parameters'
 UA_PARAMETER_SETS = ('official', 'polar_consistent')
@@ -28,7 +28,7 @@ def validate_physics(value):
     for key, enabled in value.items():
         if key == BLADE_TORSION_FIDELITY_KEY:
             if not isinstance(enabled, str) or enabled not in BLADE_TORSION_FIDELITIES:
-                raise ValueError('physics.blade_torsion_fidelity must be reference or fast')
+                raise ValueError('physics.blade_torsion_fidelity must be reference, fast or compact24')
         elif key == UA_PARAMETER_KEY:
             if not isinstance(enabled, str) or enabled not in UA_PARAMETER_SETS:
                 raise ValueError(f'physics.{key} must be official or polar_consistent')
@@ -36,8 +36,8 @@ def validate_physics(value):
             raise ValueError(f'physics.{key} must be boolean true/false')
     if value.get(UA_PARAMETER_KEY) == 'polar_consistent' and value.get('dynamic_stall') is False:
         raise ValueError('polar_consistent requires dynamic_stall=True')
-    if value.get(BLADE_TORSION_FIDELITY_KEY) == 'reference' and value.get('blade_torsion') is False:
-        raise ValueError('reference fidelity requires blade_torsion=True')
+    if value.get(BLADE_TORSION_FIDELITY_KEY) in ('reference', 'compact24') and value.get('blade_torsion') is False:
+        raise ValueError(f'{value[BLADE_TORSION_FIDELITY_KEY]} fidelity requires blade_torsion=True')
     return dict(value)
 
 

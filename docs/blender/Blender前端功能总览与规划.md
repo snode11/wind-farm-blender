@@ -87,7 +87,7 @@ Bridge 后端 macOS/MPI 启动环境清除继承的 MPI 作业身份，保留显
 
 | 层次 | 关键目录／文件 | 职责与相互关系 |
 | --- | --- | --- |
-| 风场环境与物理驱动 | `wfcrl-env/`、`wfrl/fastfarm_driver.py` | WFCRL 环境提供观测、动作和奖励接口；驱动连接 FLORIS 稳态模型或 FAST.Farm 动态仿真。两后端的时间尺度及支持的控制量需分别核对。 |
+| 风场环境与物理驱动 | [WFCRL 恢复入口](../setup/setup_local.md#2-macos-完整-python-环境)、`wfrl/fastfarm_driver.py` | WFCRL 环境提供观测、动作和奖励接口；驱动连接 FLORIS 稳态模型或 FAST.Farm 动态仿真。两后端的时间尺度及支持的控制量需分别核对。 |
 | 场景与运行约束 | `scenes/`、`wfrl/scene/schema.py`、`wfrl/scene/runtime.py`、`wfrl/safety.py` | YAML 定义机组、来流、控制和数据通道；运行层推进场景，安全层记录指令被拒绝或限制的原因。这里的规则不是实机保护认证。 |
 | 强化学习 | `scripts/train/`、`wfrl/mappo_central.py`、`wfrl/mappo_sb3.py`、`wfrl/rewards.py` | 训练入口、采样与策略更新、观测归一化、奖励口径和检查点。集中式 critic 的 MAPPO 与参数共享 PPO 是不同实现路径，不能只看脚本中 MAPPO 的名称就混为同一种算法。 |
 | 训练及推理执行 | `wfrl/studio/trainer.py`、`scripts/train/train_fastfarm.py` | 已有 Trainer 提供策略推理及交互训练执行逻辑；正式训练由 CLI 路径启动。`wfrl.studio` 只导出 `Trainer` 与 `Snapshot`，不包含桌面窗口。 |
@@ -431,7 +431,7 @@ ZIP 中 `assets/examples/mappo_reconstruction_split.blend` 提供左侧 MAPPO、
 - 检查机组布局、来流、控制配置和运行需求。
 - 显示请求值与实际生效配置，保留不支持或被覆盖的提示。
 - 使前端场景与后端确认的配置对应。
-- 工作区源码的场景可选择 FAST.Farm 物理选项（塔架柔性、动态失速及其参数集、塔影、BeamDyn 叶片弹性扭转）、`inflow.direction` 风向、`inflow.turbulence` TurbSim 湍流盒和 OC3 单桩 `substructure`，均默认关闭；见[物理选项](../development/FASTFarm物理选项.md)、[风况](../training/FASTFarm风况.md)、[湍流盒](../training/TurbSim湍流盒.md)与[海上单桩](../development/OC3海上单桩与波浪.md)。
+- FAST.Farm 场景默认使用 270° 固定来向。场景可选其他回合风向、TurbSim 湍流盒，或为陆上解析风开启 `inflow.live_direction`。物理开关默认关闭，BeamDyn 可选择 49 站或 `compact24` 配置，OC3 单桩可组合斜来流与 BeamDyn。见[物理选项](../development/FASTFarm物理选项.md)、[风况](../training/FASTFarm风况.md)、[湍流盒](../training/TurbSim湍流盒.md)和[海上单桩](../development/OC3海上单桩与波浪.md)。
 
 **边界：** 地形显示不自动进入物理求解；FAST.Farm 请求风向的支持和湍流文件覆盖风速等情况必须看实际生效信息。
 

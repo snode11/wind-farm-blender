@@ -13,8 +13,8 @@ def configured_scene(scene, overrides):
     data = deepcopy(scene.to_dict())
     for key, value in overrides.items():
         if key == 'inflow':
-            if not isinstance(value, dict) or set(value) - {'speed', 'direction', 'turbulence'}:
-                raise ValueError('inflow supports speed, direction and turbulence only')
+            if not isinstance(value, dict):
+                raise ValueError('inflow must be an object')
             data['inflow'].update(value)
         elif key == 'physics':
             from wfrl.physics_options import validate_physics

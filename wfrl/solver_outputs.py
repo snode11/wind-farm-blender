@@ -84,7 +84,8 @@ def prepare_case(farm_path, physics=None, *, tower_outputs=False, substructure=N
         if tower_outputs:
             definitions[-1]['tower_outputs'] = True
         if physics['blade_torsion']:
-            definitions[-1]['blade_torsion'] = True
+            beam = FASTInputFile(str(primary_path.parent / primary['BDBldFile(1)'].strip('"')))
+            definitions[-1].update(blade_torsion=True, beamdyn_tip_node=int(beam['OutNd'][-1]))
         if substructure is not None:
             definitions[-1]['offshore_outputs'] = True
     if any(physics.values()) or substructure is not None:
@@ -194,6 +195,33 @@ class OutputReader:
             return None
 
 
+def read_native_table(path, seconds):
+    """Read all complete samples of a finished native file through its expected end time."""
+    reader = OutputReader(path)
+    try:
+        size = reader.path.stat().st_size
+    except OSError as exc:
+        raise ValueError(f'Cannot read native output: {path}: {exc}') from exc
+    chunks = []
+    while reader.offset < size:
+        previous = reader.offset
+        reader.advance(seconds + 1.)
+        if reader.error or reader.offset <= previous:
+            raise ValueError(f'Incomplete or invalid output: {path}: {reader.error or "unexpected EOF"}')
+        if reader.interval:
+            values = (float(word.replace('D', 'E')) for _, row in reader.interval for word in row)
+            chunk = np.fromiter(values, dtype=float).reshape(len(reader.interval), len(reader.names))
+            if not np.isfinite(chunk).all():
+                raise ValueError(f'Nonfinite native output: {path}')
+            chunks.append(chunk)
+    if not chunks or reader.partial or reader.future or reader.offset != size:
+        raise ValueError(f'Incomplete or invalid output: {path}')
+    if abs(reader.last_time - seconds) > 5.1e-5:
+        raise ValueError(f'Output did not finish at {seconds} s: {path}')
+    table = np.concatenate(chunks) if len(chunks) > 1 else chunks[0]
+    return reader.names, reader.units, table
+
+
 class SolverOutputs:
     """Per-run files supply direct measurements with their own source timestamps."""
     def __init__(self, farm_path, physics=None, *, substructure=None):
@@ -244,7 +272,7 @@ class SolverOutputs:
                 if key in TORSION_OUTPUT_CHANNELS:
                     provenance.update(channels=spec['components'], derivation=TORSION_DEFINITION,
                                       channel=', '.join(spec['components']), value_kind='DERIVED',
-                                      beamdyn_node=49, span_fraction=1., radius_from_root_m=61.5)
+                                      beamdyn_node=definition['beamdyn_tip_node'], span_fraction=1., radius_from_root_m=61.5)
                     provenance.pop('scale')
                 record = dict(value=None, unit=spec['unit'], validity='waiting',
                               error='No complete native output sample at or before the solver time',

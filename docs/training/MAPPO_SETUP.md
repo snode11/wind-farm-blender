@@ -38,9 +38,9 @@ Interactive 的 `episode_steps` 指每回合用于训练的控制步数，默认
 
 **有效要求：** reward 应使用同一步的功率和来流进行归一化。
 
-**实际状态：** FAST.Farm 的 MPI 路径经 `MDP.step_interface()` 调用 `avg_powers()`；[PowerBuffer.get_agg(window)](../../wfcrl-env/wfcrl/interface.py) 的切片包含当前位置及前 `window` 个位置。`window=1` 且已有两条样本时，功率取最近两条的均值；`get_measure("freewind_measurements")` 则经 `last_wind(window=0)` 只取最新一条。奖励分母虽然读取 `next_state`，分子与分母仍不严格同步，不能据此写成要求已满足。只有一条可用样本时，功率均值只含该条。
+**实际状态。** FAST.Farm 的 MPI 路径经 `MDP.step_interface()` 调用 `avg_powers()`。`wfcrl-env/wfcrl/interface.py` 中 `PowerBuffer.get_agg(window)` 的切片包含当前位置及前 `window` 个位置。`window=1` 且已有两条样本时，功率取最近两条的均值。`get_measure("freewind_measurements")` 经 `last_wind(window=0)` 只取最新一条，分子与分母仍未严格同步。只有一条可用样本时，功率均值只含该条。
 
-**当前决定：** 为保持与既有训练结果可比，暂不修改这一实现偏差；同一步归一化的要求仍有效。该偏差属于 MPI 功率缓冲路径，不应套用到直接读取当前稳态功率的 FLORIS 接口，也不同于 Trainer 或 SB3 在奖励之后执行的统计缩放。依据为 [MDP](../../wfcrl-env/wfcrl/mdp.py)、[多智能体环境](../../wfcrl-env/wfcrl/multiagent_env.py)及[单智能体环境](../../wfcrl-env/wfcrl/simple_env.py)的实际调用链。
+**当前决定。** 保持与既有训练结果可比，同一步归一化的要求仍有效。上述偏差属于 MPI 功率缓冲路径。FLORIS 读取当前稳态功率，Trainer 和 SB3 的统计缩放在奖励计算之后执行。调用链位于恢复后的 `wfcrl-env/wfcrl/` 下的 `mdp.py`、`multiagent_env.py` 与 `simple_env.py`。见[匹配依赖恢复](../setup/setup_local.md#2-macos-完整-python-环境)。
 
 ### 策略动作与 checkpoint
 
@@ -94,7 +94,7 @@ SB3 包装器在自动重置前保存各机组的完整 `terminal_observation`�
 
 正式 CLI 的 sampler 在初始化、预热或观测打包失败后关闭已获取的 driver；换回合须确认严格关闭成功。关闭失败保留 driver／runtime 归属并阻止下一回合，初始化清理失败的异常携带 `driver` 或 `sampler` 引用。PPO 的团队优势标准化对单元素使用零标准差，适用于单机单步和单元素尾批。
 
-自定义 Scene YAML 的 `dt` 使用有限正整数秒，小数步长在创建 case 前拒绝，case、runtime 与 limiter 使用同一步长。非 Scene 的 `--backend floris` 路径保留显式 `--wind-direction`，并在风况调度与实验身份中使用它；未指定方向时，`preset:veer` 等预设可提供 FLORIS 风向。FAST.Farm 的显式 `--wind-direction` 经配置、调度和采样器传到底层：平地稳态／BTS按回合旋转布局，270°保持原输入；域覆盖不足或运行中途变更方向时拒绝。Bridge Formal 仍只接受 FAST.Farm。
+自定义 Scene YAML 的 `dt` 使用有限正整数秒，小数步长在建例前拒绝，算例、运行时和限幅器共用同一时步。非场景 FLORIS 路径将显式 `--wind-direction` 写入调度和实验身份，省略时可由 `preset:veer` 等提供。FAST.Farm 的 `--wind-direction` 设置回合初始来向，固定输入旋转平地布局并校验实际域覆盖。陆上解析风的运行中指令使用场景或驱动 Python API，见[风况合同](FASTFarm风况.md#运行中指定风向)。Bridge Formal 仅接受 FAST.Farm。
 
 Blender Bridge 停止时等待训练线程、隔离 worker 或正式进程清理完成；资源归属未确认时保留错误状态并阻止重新启动。正式进程的信号、退出码和清理确认分别按[停止合同](../development/BlenderBridge协议.md#正式训练的停止与清理)处理。转矩修正同时满足单步与累计边界；当前值距 VS 包线过远时逐步接近，事件记录实际可提交的 float32 增量，不保证一步进入包线。缺失、布尔、非实数或非有限功率保留为 NaN，不补零。
 
@@ -120,7 +120,7 @@ Blender Bridge 停止时等待训练线程、隔离 worker 或正式进程清理
 
 FAST.Farm 的 `start_iter=S`、驱动 `max_steps=M` 对应总共 `S+M` 次 MPI 交换。`MDP.reset()` 消耗 `S+1` 次（含初始观测），之后只剩 `M−1` 次真实控制交换；调用方的 `warmup_steps=W` 也从这部分扣除，可供后续控制的交换为 `M−1−W`（预热须在可用预算内）。`max_steps` 不能直接解释为 reset 后还能训练的步数；CLI sampler 与 Studio 按训练预算另加预热和收尾余量。
 
-驱动在最后一次真实交换返回的测量中即报告 `done=True`，不需要再经过一次 AEC dead-agent 清理轮才结束。`M=1` 时 reset 即已用完预算；结束后再次调用 `step()` 不推进交换或增加控制步数。回合终止／截断标记也参与同一结束判断。依据为 [WFCRL 环境预算](../../wfcrl-env/wfcrl/multiagent_env.py)、[MDP reset](../../wfcrl-env/wfcrl/mdp.py)及[Driver 合同用例](../../tests/test_fastfarm_driver_bn_contract.py)。
+驱动在最后一次真实交换返回的测量中即报告 `done=True`，不需要再经过一次 AEC dead-agent 清理轮才结束。`M=1` 时 reset 即已用完预算；结束后再次调用 `step()` 不推进交换或增加控制步数。回合终止／截断标记也参与同一结束判断。依据为恢复后的 `wfcrl-env/wfcrl/multiagent_env.py`、`wfcrl-env/wfcrl/mdp.py` 及[Driver 合同用例](../../tests/test_fastfarm_driver_bn_contract.py)。
 
 ### 清理与算例保留
 
@@ -142,7 +142,7 @@ Studio 的 Replay 与 Interactive 在执行控制步后调用 `monitor()`，事�
 
 ## 2. 依赖与安装
 
-仓库的 `wfcrl-env/requirements-floris-local.txt` 保留 Windows + Python 3.11 的历史兼容组合：FLORIS 3.5、Gymnasium 0.29.1、PettingZoo 1.24.3、NumPy 1.26.4、SB3 2.3.2，以及训练和 GUI 依赖。根 [pyproject.toml](../../pyproject.toml) 将 PyYAML 与 psutil 声明为核心依赖；普通安装、editable 安装和 wheel 均提供内置机型 YAML。`train` / `gui` / `all` 是功能附加组，训练仍需匹配的 WFCRL 环境，FAST.Farm 路径另需外部求解器与控制器，不能用普通 Python 包或 Blender ZIP 代替。[安装范围见本地配置](../setup/setup_local.md#2-macos-完整-python-环境)。
+安装前先[恢复匹配的 WFCRL 源码](../setup/setup_local.md#2-macos-完整-python-环境)。恢复后的 `wfcrl-env/requirements-floris-local.txt` 提供 Windows + Python 3.11 兼容组合，包括 FLORIS 3.5、Gymnasium 0.29.1、PettingZoo 1.24.3、NumPy 1.26.4、SB3 2.3.2 及训练和 GUI 依赖。根 [pyproject.toml](../../pyproject.toml) 将 PyYAML 与 psutil 声明为核心依赖，普通安装、editable 安装和 wheel 均提供内置机型 YAML。`train` / `gui` / `all` 是功能附加组。FAST.Farm 训练另需匹配环境、外部求解器、MPI 与控制器。
 
 在独立 Python 3.11 环境、仓库根目录执行以下安装模板：
 

@@ -1,5 +1,6 @@
 """Accuracy diagnostics preserve defaults and reject incomplete or misleading evidence."""
 import hashlib
+import json
 from pathlib import Path
 
 import numpy as np
@@ -7,7 +8,7 @@ import pytest
 
 from scripts.experiments.audit_fastfarm_physics import (
     airfoil_audit, classify_log, compare_metrics, phase_binned_difference,
-    prepare_diagnostics, read_native, statistics,
+    prepare_diagnostics, read_native, statistics, summarize_comparison,
 )
 from scripts.experiments.check_tower_decay import decay_frequency
 from scripts.experiments.compare_fastfarm_physics import summarize
@@ -90,6 +91,38 @@ def test_native_audit_rejects_bad_or_partial_rows(tmp_path, problem):
     output.write_text(text, encoding='utf-8')
     with pytest.raises(ValueError):
         read_native(output, 180)
+
+
+def test_native_audit_reads_fortran_exponents_and_rejects_inline_comments(tmp_path):
+    output = tmp_path / 'native.out'
+    text = 'Time GenPwr\n(s) (kW)\n0 1.2D+02\n1 2.0D+01\n'
+    output.write_text(text, encoding='utf-8')
+    data, units = read_native(output, 1)
+    np.testing.assert_array_equal(data['GenPwr'], [120., 20.])
+    assert units['GenPwr'] == 'kW'
+    output.write_text(text.replace('1.2D+02', '1.2D+02 # extra'), encoding='utf-8')
+    with pytest.raises(ValueError):
+        read_native(output, 1)
+
+
+@pytest.mark.parametrize(('directory', 'repeat', 'old_dir_exists'), [('off', 1, False), ('off-2', 2, True)])
+def test_audit_reads_the_archived_variant_and_repeat(tmp_path, directory, repeat, old_dir_exists):
+    archive = tmp_path / 'archive'
+    farm = case(archive / directory)
+    native(farm.with_name('Case.T1.out'), [0, 1, 2])
+    farm.with_suffix('.solver.log').write_text('FAST.Farm terminated normally.\n', encoding='utf-8')
+    original = tmp_path / 'work' / farm.relative_to(archive)
+    if old_dir_exists:
+        original.parent.mkdir(parents=True)
+        original.touch()
+        original.with_name('Case.T1.out').write_text('incomplete\n', encoding='utf-8')
+    run = dict(status='completed', variant='off', repeat=repeat, farm_file=str(original))
+    manifest = archive / 'comparison.json'
+    manifest.write_text(json.dumps(dict(seconds=2, results=[run])), encoding='utf-8')
+    result = summarize_comparison(manifest, discard=0)['cases'][0]
+    assert result['repeat'] == repeat
+    assert result['samples'] == 3
+    assert result['metrics']['GenPwr']['mean'] == 101.
 
 
 def test_del_counts_half_cycles_and_keeps_zero_denominators_undefined():

@@ -67,7 +67,8 @@ class SceneRuntime:
     def reset(self, *, wind_direction=None, upstream_request=None) -> Dict[str, Any]:
         """确认旧 driver 关闭后重建传感器；失败时清理新 driver 并撤回读数。
 
-        场景风向在生成算例时以布局旋转应用（case_generation）；wind_direction 是回合重置时独立的显式求解请求。
+        固定风向通过算例布局坐标变换应用。实时解析风在固定场地坐标内生成 VTK 速度场。
+        wind_direction 可覆盖该回合的初始来向。
         """
         from wfrl.fastfarm_driver import FastFarmDriver
         if self.scene.backend != "fastfarm":
@@ -92,11 +93,12 @@ class SceneRuntime:
                 "wind_direction": self.scene.wind_direction,
                 "wind_time_series": self.scene.turbulence,
                 "wind_speed_role": "overridden_by_bts" if self.scene.turbulence else "solver_request",
-                "wind_direction_role": "case_generation",
+                "wind_direction_role": "live_vtk" if self.scene.live_direction else "case_generation",
             }
             m = self.driver.reset(
                 wind_speed=None if self.scene.turbulence else self.scene.wind_speed,
-                wind_direction=wind_direction, upstream_request=upstream_request)
+                wind_direction=(self.scene.wind_direction if wind_direction is None and self.scene.live_direction
+                                else wind_direction), upstream_request=upstream_request)
             self.u_inf = float(getattr(self.driver, "u_inf", np.nan))
             self.done = bool(m.get("done"))
             for _ in range(self.warmup_steps):        # 丢弃启动瞬态
@@ -168,6 +170,11 @@ class SceneRuntime:
             rate = dict(getattr(d._uenv.mdp, "ACTUATORS_RATE", {}))
             rate.pop("yaw", None)
             d._uenv.mdp.ACTUATORS_RATE = rate
+
+    def set_wind_direction(self, bearing, *, transition_s=0.):
+        if self.driver is None or self.done:
+            raise RuntimeError('A running scene is required')
+        return self.driver.set_wind_direction(bearing, transition_s=transition_s)
 
     def step(self, yaw_delta=None, pitch_delta=None, torque_delta=None,
              grab=None) -> Dict[str, Any]:

@@ -18,7 +18,7 @@
 | 实现与维护 | [前端维护说明](../blender_frontend/README.md)、[Blender 文档索引](blender/README.md) |
 | 待实施要求与验收 | [前端更新计划](../前端更新计划.md) |
 | 叶片重建算法 | [Blade Recon 0.2](../blade_recon0.2/README.md)、[材料点对应研究](../blade_recon0.2/docs/材料点对应实验报告_2026-10-11.md) |
-| 叶片响应与载荷研究 | [九项响应、弹性扭转输出要求及研究用DEL](development/叶片响应与研究DEL.md) |
+| 叶片响应与载荷研究 | [九项响应、扭转输出要求及研究用 DEL](development/叶片响应与研究DEL.md)、[三机偏航疲劳与单机动态失速](development/偏航疲劳与动态失速复验.md)、[世界模型工况、三叶全场数据及本地证据](development/世界模型工况与叶片时空数据.md) |
 | FAST.Farm 物理选项 | [塔架柔性、动态失速、塔影与短算例对比](development/FASTFarm物理选项.md)、[BeamDyn 叶片弹性扭转](development/BeamDyn叶片弹性扭转.md)、[OC3 海上单桩与波浪](development/OC3海上单桩与波浪.md) |
 | 表面与动态研究 | [表面研究入口](../research/blade-surface/README.md)、[动态研究模块](../wfrl/nrel_reconstruction/README.md) |
 | 雷达合同与计算 | [数据合同](../wfrl/lidar/REPLAY_FORMAT.md)、[雷达算法](../wfrl/lidar/README.md)、[TLS 研究](lidar/双束TLS候选实施与验证总报告.md) |
@@ -33,7 +33,7 @@
 | 对象 | 当前范围 |
 | --- | --- |
 | NREL 公开安装包 | **0.5.1**；安装使用 [v0.5.1 专用扩展 ZIP](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.1/wfrl_blender-0.5.1.zip)，包身份与适用验证见[交付身份](../publication/blender-0.5.1.json)。 |
-| 项目源码 | [`main`](https://github.com/snode11/wind-farm-blender/tree/main) 包含当前前端、后端、研究、测试与文档；源码分支不等于既有公开安装包或日常安装载荷；本地工作区提交的检查范围见[工作区源码验证](blender/发布状态与验证范围.md#工作区源码验证提交-bb470611)。 |
+| 项目源码 | [`main`](https://github.com/snode11/wind-farm-blender/tree/main) 提供前端、后端、研究、测试和文档。后端按[本地配置](setup/setup_local.md#2-macos-完整-python-环境)恢复对应依赖。验证数据见[FAST.Farm 工作区记录](blender/发布状态与验证范围.md#fastfarm-工作区源码与原生验证)。 |
 | 发布源码 | `v0.5.1` 源码标签及匹配归档；扩展 ZIP 可由该归档独立重建；软件合同、保存证据及适用范围见[源码软件合同与验证](blender/发布状态与验证范围.md#源码软件合同与验证)。 |
 | 本地日常安装 | **0.5.1 公开 ZIP 载荷**，实际模块 `bl_ext.user_default.wfrl_blender`；245 个文件与本地安装归档匹配。155 个新后台进程模块来源、持久启用及配置保护见[日常安装核对](../publication/daily-installation.json)。 |
 | X100 观测研究 | 扩展提供面积材料采样、工程检测、安装报告导入和有拒绝条件的叶片估计；配套源码提供有限候选搜索与离线评价。同源几何数值与原生画布证据见[研究验证](blender/发布状态与验证范围.md#x100-观测研究工作区验证)。 |

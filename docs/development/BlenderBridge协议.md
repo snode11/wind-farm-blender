@@ -24,6 +24,10 @@
 
 对应合同用例为 [队列故障与年龄](../../tests/blender_bridge/test_bridge_queue_faults.py)、[发送背压](../../tests/blender_bridge/test_server_backpressure.py)及[断连进度](../../tests/blender_bridge/test_disconnect_progress.py)。这些是代码核对入口，不表示当前环境已经运行过相应测试。
 
+## 场景风况覆盖
+
+`scene.load` 及使用场景的运行请求可传入 `scene_overrides.inflow`。该对象按字段覆盖场景副本，接受 `speed`、`direction`、`turbulence`、布尔型 `live_direction`，未知字段由场景 schema 拒绝。开启 `live_direction` 需要陆上 FAST.Farm 解析风，且不能同时指定 BTS 或 `substructure`。给出 `false` 可选择固定风向场景。配置通过校验后才生效。当前协议通过场景设置初始风况，回合中的指令由 Python 调用 `set_wind_direction()`。见[字段与本机证据](../training/FASTFarm风况.md#运行中指定风向)及[覆盖合同测试](../../tests/blender_bridge/test_workflow.py)。
+
 ## 正式训练的停止与清理
 
 Formal Training 运行独立的 `scripts/train/train_fastfarm.py`。其协作式中断在完整更新边界保存检查点，`save_interval=0` 仍保存；恢复前校验软件状态及进度计数，见[正式 CLI 的中断与恢复](../training/MAPPO_SETUP.md#正式-cli-的中断与恢复)。该模式不支持 Pause、Resume 或 Step，也不提供逐步三维遥测。

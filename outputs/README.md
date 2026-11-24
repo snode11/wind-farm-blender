@@ -11,12 +11,12 @@
 | MAPPO 同源重建 | [`blade-recon-mappo-two-camera-20261004-a02/`](blade-recon-mappo-two-camera-20261004-a02/) 与 `mappo-same-source-texture-20261007-a01/`（资源包目录）：保存的采集输入、重建及纹理再生成数据 |
 | NREL 单叶片与动态研究 | [`nrel-video-single-blade/`](nrel-video-single-blade/) 与 [`nrel-video-dynamic/`](nrel-video-dynamic/)：原始采集、标注、冻结代码、数值结果及研究查看器 |
 | 雷达研究 | [`dual-beam-tls-20261002/`](dual-beam-tls-20261002/)：保存源、候选算法结果、原始数值证据及独立验证 |
-| X100 同帧分析 | [`x100-analysis/`](x100-analysis/)：关键源码摘要、几何与窗口／RGB／生命周期／历史检查、显式双安装预设覆盖；本地工作区证据，范围见[源码验证](../docs/blender/发布状态与验证范围.md#x100-工作区源码验证)，不代表公开包、日常安装或实机验收 |
-| X100 观测研究 | [`x100-observation-research/`](x100-observation-research/)：`search-supported.json` 为有限安装搜索，`search-area.json` 为512／1024预算对照，`blade-evaluation-supported.json` 为独立叶片评价；`source-checks/`、`import-check/`、`window-geometry/` 保留最终报告、日志、源码摘要及画布图像。适用对象见[研究验证](../docs/blender/发布状态与验证范围.md#x100-观测研究工作区验证) |
+| X100 同帧分析 | 本机 `x100-analysis/` 保存关键源码摘要、几何、窗口、RGB、生命周期、历史检查及双安装预设覆盖。适用对象见[源码验证](../docs/blender/发布状态与验证范围.md#x100-工作区源码验证) |
+| X100 观测研究 | 本机 `x100-observation-research/` 保存有限安装搜索、512／1024 预算对照、独立叶片评价、最终报告和画布图像。适用对象见[研究验证](../docs/blender/发布状态与验证范围.md#x100-观测研究工作区验证) |
 | 机舱相机 | `nrel-nacelle-camera/`（本地证据目录，使用入口见[机舱相机](../docs/blender/NREL机舱相机.md)）：相机取景、原始渲染、诊断、对照页面与隔离安装包 |
 | GW184 试片 | `gw184-single/review/index.html`（本地查看页，来源及使用见[项目说明](../projects/gw184-single/README.md)）：试片、参数、参考帧与几何检查；下载入口使用 `delivery/GW184-trials.zip` |
 | 前端验证 | [`frontend-reliability-20261011-a01/`](frontend-reliability-20261011-a01/)、`reconstruction-*`、`blender-validation/`、`release-*` 等：按包身份解释的软件检查、截图和日志 |
-| 求解器与世界模型验证 | `validation/`（本地证据目录，Git 忽略）：FAST.Farm 求解器遥测、MPI 链路、扩展遥测、依赖及世界模型验证的原始输出与报告；摘要与派生 CSV 随 0.5.1 Release 分发，完整原始目录在本地保留，范围、数值摘要与下载见[实验资料](../publication/blender-0.5.1/experiment-summary.md) |
+| 求解器与世界模型验证 | 本机 `validation/` 保存 FAST.Farm 遥测、MPI、依赖、原生输出和验收报告。公开 0.5.1 的摘要、CSV 及输入附件见[公开实验资料](../publication/blender-0.5.1/experiment-summary.md)。当前分支工况及本机路径见[世界模型工况](../docs/development/世界模型工况与叶片时空数据.md#本地证据与复算) |
 | 当前公开扩展 | [安装与下载](../docs/blender/INSTALL.md)、[发布身份与验证范围](../docs/blender/发布状态与验证范围.md)；使用对应版本的专用 ZIP、inventory 和 SHA-256 |
 | 日常安装 | [安装核对](../publication/daily-installation.json)；0.5.1 安装载荷的文件身份、启用和后台注册按安装记录核对，正式归档由 `source_archive` 标识；恢复备份按安装记录保留，临时配置及检查脚本不作为运行依赖 |
 

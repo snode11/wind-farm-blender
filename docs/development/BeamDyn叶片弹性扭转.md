@@ -13,7 +13,7 @@ physics:
   tower_shadow: true
 ```
 
-四个布尔选项独立选择。`blade_torsion_fidelity` 为 `fast|reference`，省略时采用 `fast`；`reference` 要求同时开启 `blade_torsion`。场景、`FastFarmDriver(physics={"blade_torsion": True})`、低层 `create_ff_case()` 使用相同的物理配置。CLI、Bridge 与 Blender 启动器接受 `--blade-torsion` / `--no-blade-torsion`；未传参数保留场景值，`--blade-torsion-fidelity reference` 可显式选择精细配置；运行中不能切换模型。具体入口见 [物理选项](FASTFarm物理选项.md)。
+四个布尔选项独立选择。`blade_torsion_fidelity` 可选 `fast`、`reference` 或 `compact24`，默认使用 `fast`。后两种配置须同时开启 `blade_torsion`。场景、`FastFarmDriver(physics={"blade_torsion": True})`、低层 `create_ff_case()` 使用相同的配置。训练 CLI、Bridge 与 Blender 启动器接受 `--blade-torsion`、`--no-blade-torsion` 和 `--blade-torsion-fidelity`。省略参数时保留场景值。配置在启动前应用，见[物理选项](FASTFarm物理选项.md)。
 
 ## 模型与来源
 
@@ -28,29 +28,30 @@ physics:
 
 ## 积分与节点输出
 
-开启时设置 `CompElast=2`，三项 `BDBldFile` 指向同一 BeamDyn 输入。保留官方 `QuasiStaticInit=True`、`rhoinf=0`、`quadrature=2`、`refine=DEFAULT`（1）、`order_elem=5`、`DTBeam=DEFAULT` 以及 Newton 迭代设置。结构自由度由一个五阶单元的六个有限元节点描述；输出网格为 49 个梯形积分点，不能把六个输出站位误认为六个等间距有限元节点。
+开启时设置 `CompElast=2`，三项 `BDBldFile` 指向同一 BeamDyn 输入。保留官方 `QuasiStaticInit=True`、`rhoinf=0`、`quadrature=2`、`refine=DEFAULT`（1）、`order_elem=5`、`DTBeam=DEFAULT` 以及 Newton 迭代设置。结构自由度由一个五阶单元的六个有限元节点描述。梯形积分点数由截面配置决定，每片选取其中六个输出站位。
 
-[官方陆上 BeamDyn 算例](https://raw.githubusercontent.com/OpenFAST/r-test/v3.5.3/glue-codes/openfast/5MW_Land_BD_DLL_WTurb/5MW_Land_BD_DLL_WTurb.fst) 使用 `DT=0.0015 s`。项目的数值配置定义在 [BeamDyn_profiles.json](../../wfcrl-env/wfcrl/simulators/fastfarm/inputs/template/BeamDyn_profiles.json)，其中记录官方来源和整除推导。它只选择新生成 OpenFAST 主文件的 `DT`，不改写官方 BeamDyn 主文件、截面或气动输入。
+[官方陆上 BeamDyn 算例](https://raw.githubusercontent.com/OpenFAST/r-test/v3.5.3/glue-codes/openfast/5MW_Land_BD_DLL_WTurb/5MW_Land_BD_DLL_WTurb.fst) 使用 `DT=0.0015 s`。恢复后，`wfcrl-env/wfcrl/simulators/fastfarm/inputs/template/` 下的 `BeamDyn_profiles.json` 定义 49 站配置，`BeamDyn_compact24.json` 定义 24 站配置的来源、所选材料站和摘要。生成器在独立算例写入实际 `DT`，并为 `compact24` 写入截面子集及匹配的输出站号。生效配置、步长和材料表摘要见 `Case.physics.json`。[依赖恢复](../setup/setup_local.md#2-macos-完整-python-环境)
 
 | 配置 | OpenFAST DT / s | 每个 0.1 s 高分辨率耦合步的子步数 | 每个 0.25 s 输出间隔的子步数 |
 | --- | ---: | ---: | ---: |
 | `reference` | 0.00125 | 80 | 200 |
 | `fast`（默认） | 1/460 ≈ 0.002173913043478261 | 46 | 115 |
+| `compact24` | 1/520 ≈ 0.001923076923076923 | 52 | 130 |
 
-两者都保留 `InterpOrder=2`、`NumCrctn=0`、`DTBeam=DEFAULT`、五阶单元、梯形积分、`refine=1`、`rhoinf=0`、`NRMax=10`、`stop_tol=1e-5`、`n_fact=5`、`load_retries=20` 和完整站位输出。未启用扭转时保持 `DT=0.00625 s` 与默认生成字节；`blade_torsion_fidelity: fast` 不会隐式开启扭转。两种 BeamDyn 步长都必须整除实际 `DT_High` 和 `DT_Low`，否则生成输入拒绝。风场网格、控制周期、气动模型和结构属性不随数值配置改变。
+三种配置共用 `InterpOrder=2`、`NumCrctn=0`、`DTBeam=DEFAULT`、五阶单元、梯形积分、`refine=1`、`rhoinf=0`、`NRMax=10`、`stop_tol=1e-5`、`n_fact=5` 和 `load_retries=20`。步长必须整除实际 `DT_High` 和 `DT_Low`。`compact24` 保留选定原始材料站的刚度与质量矩阵。扭转关闭时使用所选模型的 ElastoDyn 步长，陆上默认值为 `0.00625 s`。`blade_torsion_fidelity: fast` 可与关闭扭转的配置共存。
 
-`fast` 是已测试且同时满足 8/12 m/s 判据的最快候选；其速度与精度证据见下文。默认选择它的依据是保留物理模型和输出合同，同时通过指定的 60 s 对照。`reference` 用于需要精细步长的对照及尚未覆盖的工况；短程通过不证明任意载荷、长时湍流或极端工况的稳定性。
+`fast` 在保留全部 49 个截面及现行输出合同的步长候选中，同时通过 8/12 m/s 的 60 s 判据，计时见下文。`reference` 用于精细步长对照。种子 73 的三机湍流中，`fast` 在 T2 变偏航时发生结构求解不收敛。研究用缩减截面采用单独的输入身份。[变偏航与截面研究](世界模型工况与叶片时空数据.md#三机偏航与计算耗时)
 
-`NNodeOuts=6`，`OutNd=1,10,19,28,37,49`。每片叶片请求六站位的 `NβRDxr/NβRDyr/NβRDzr` 完整向量；OpenFAST 合并输出名例如 `B1N6RDxr`。`β` 是输出序号，实际节点由 `OutNd` 映射。
+`NNodeOuts=6`。每片叶片请求六站位的 `NβRDxr/NβRDyr/NβRDzr` 完整向量，OpenFAST 合并输出名例如 `B1N6RDxr`。`β` 是输出槽号，`OutNd` 给出实际站号。三种配置使用相同的六个物理半径。
 
-| 输出序号 | 积分点号 | 叶根起算距离 / m | 展长比例 |
-| ---: | ---: | ---: | ---: |
-| 1 | 1 | 0 | 0 |
-| 2 | 10 | 8.201025 | 0.13335 |
-| 3 | 19 | 18.200925 | 0.29595 |
-| 4 | 28 | 36.200130 | 0.58862 |
-| 5 | 37 | 54.199950 | 0.88130 |
-| 6 | 49 | 61.500000 | 1 |
+| 输出序号 | 49 站配置 | `compact24` | 叶根起算距离 / m | 展长比例 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 1 | 0 | 0 |
+| 2 | 10 | 6 | 8.201025 | 0.13335 |
+| 3 | 19 | 10 | 18.200925 | 0.29595 |
+| 4 | 28 | 16 | 36.200130 | 0.58862 |
+| 5 | 37 | 21 | 54.199950 | 0.88130 |
+| 6 | 49 | 24 | 61.500000 | 1 |
 
 完整三叶片、六站位的原生向量保留在 `Case.Tn.out`，不改写求解器原始列。对比脚本另外导出 `Case.Tn.torsion.csv`，包括各时刻的 18 个角度列，单位度。输出间隔为 0.25 s，不等于积分步长；需要高频疲劳或振动分析时须另选采样率。
 
@@ -74,17 +75,17 @@ theta = 2*atan2(qv.z, qw) * 180/pi
 
 `SolverOutputs` 输出 `tip_torsion_1`、`tip_torsion_2`、`tip_torsion_3`，单位 `deg`。Driver 消费当前算例输出，经原有 Bridge 快照、LIVE TELEMETRY 搜索及 `Elastic tip torsion (blades 1–3)` 组图和导出传递。沿展向其他站位不增加实时消息大小。
 
-此路径沿用塔顶位移的原生文件旁路，并在 MPI 耦合时钟下消费；DISCON 的 12 元测量数组、控制器 ABI、奖励及训练观测维数保持原定义。来源记录包含三原始列、节点 49、展长比例、源时刻、`physics_identity`、`value_kind=DERIVED` 和 `beamdyn-relative-rotation-swing-twist-z.v1`。`DIRECT` 标记来源于真实求解器，几何派生过程在 provenance 中明确保留。缺列、错误单位、非有限向量、奇异姿态及过期输出不会填零。
+此路径从原生文件按 MPI 耦合时钟取样。来源记录包含三个原始列、实际 `OutNd` 末站编号、展长比例、源时刻、`physics_identity`、`value_kind=DERIVED` 和 `beamdyn-relative-rotation-swing-twist-z.v1`。`DIRECT` 标记原生求解器来源，`DERIVED` 标记角度由该来源计算。缺列、错单位、非有限向量、奇异姿态及过期输出保留无效状态。
 
 BeamDyn 下 ElastoDyn 的原生叶片位移及截面载荷列可为 `INVALID`，前端相应通道保留 unsupported，不改标签冒充 BeamDyn 坐标。叶根两向弯矩仍由既有 ServoDyn/MPI 路径传递。对比脚本从 BeamDyn 的根部力矩和叶尖位移向量进行桨距坐标旋转，得到共同的 coned `c` 坐标后比较；转换与 [OpenFAST SrvD_InputSolve](https://github.com/OpenFAST/openfast/blob/v3.5.3/modules/openfast-library/src/FAST_Solver.f90) 的根弯矩公式一致。
 
-训练配置在直接参数和场景两条路径中，都只为非默认 `reference` 序列化 `blade_torsion_fidelity`；显式 `fast` 与省略字段具有相同身份。全关闭及原有三项布尔配置不增加新字段。算例物理记录分别保存实际 DT、fidelity、配置定义摘要及输入摘要。旧 checkpoint 的配置身份保持兼容，不等于数值步长相同：已开启 BeamDyn、按 0.00125 s 生成的 checkpoint 不能仅因训练配置 hash 匹配就视作 `fast` 的同一积分条件；严格续训需核对原始算例身份，并由负责人决定 reference 配置身份的迁移方式。
+训练配置为非默认 `reference` 或 `compact24` 序列化 `blade_torsion_fidelity`，显式 `fast` 与省略字段具有相同配置身份。算例另存实际 DT、fidelity、配置定义及输入摘要。严格续训须核对原始算例所用步长与模型身份。按 0.00125 s 积分的既有 checkpoint 需要对应的 `reference` 数值条件，配置迁移待单独确认。
 
 ## 数值配置的精度与性能
 
 本节对象为 Apple M5 Pro（18 核）、macOS 27.2.1 arm64、FAST.Farm 内嵌 OpenFAST v3.5.3-dirty、GCC 12.3.0、单精度。求解器 SHA-256 为 `bed9651e19daf8ee6402100ff22b90867b756d96b72495ef9ee90df677a88d3f`。单机输入为零偏航指令、稳态 8/12 m/s、模板 `PLExp=0.2`、其余三项物理开关关闭，保留模板初始转速及控制器。全部 `.out` 均在正常结束标记出现且本算例原生进程退出后读取。
 
-以下门槛由本任务明确指定，只用于 fast 对 reference 的数值配置比较；[FAST.Farm 物理选项](FASTFarm物理选项.md) 中的其他精度标准仍为“建议，待确认”，不在这里改成正式要求。功率，以及三片叶片各自的 coned 坐标叶根挥舞/摆振弯矩、叶尖挥舞位移，分别要求均值相对差 ≤1%、总体标准差相对差 ≤5%；三片叶尖弹性扭角分别要求均值绝对差 ≤0.05°、总体标准差相对差 ≤10%。均值分母取 reference 均值的绝对值；零标准差不使用任意容差豁免。所有通道必须同时满足。
+数值配置与 `reference` 比较时，功率及三叶各自的 coned 坐标叶根挥舞／摆振弯矩、叶尖挥舞位移要求均值相对差 ≤1%、总体标准差相对差 ≤5%。三叶尖弹性扭角要求均值绝对差 ≤0.05°、总体标准差相对差 ≤10%。均值分母取参考均值绝对值，零标准差按零差比较。所有通道须同时满足。项目级物理精度标准见[建议门槛](FASTFarm物理选项.md#精度验收标准建议待确认)。
 
 单机各运行 60 s，丢弃前 30 s；统计包含 30 s 和 60 s，间隔 0.25 s，共 121 个样本。下表展示 B1，单位依列名；后面的判据表覆盖全部三片叶片。数值为均值 ± 总体标准差。
 
@@ -160,7 +161,7 @@ DT=1/440≈0.00227273、0.0025、0.005、0.01 s 在 8/12 m/s 均出现 BeamDyn N
 | 三机 fast | 3 | 15 | 21.495 | 4.047 | 4.092 |
 | 三机 fast | 6 | 15 | 21.435 | 4.037 | 4.069 |
 
-相同单线程下，单机 8/12 m/s 分别加速 1.68/1.70 倍，三机控制步平均加速 1.72 倍。三机已测最快为 OMP=6，平均每步 4.037 s、最慢 4.069 s。3 与 6 线程均约 4.04 s/步，单次测量差约 0.01 s，不支持确定性排序；3 线程已接近已测最高吞吐。**不能实时**：最佳三机和单机 fast 的平均控制步墙钟仍超过 3 s。配置选择不会修改进程的 OpenMP 环境；线程数由启动环境显式指定，不影响关闭扭转时的行为。不同 CPU、长时湍流、偏航变化、极端载荷以及充分发展尾流的精度与稳定性没有由这些结果证明；这些工况需另行验收。
+相同单线程下，单机 8/12 m/s 分别加速 1.68/1.70 倍，三机控制步平均加速 1.72 倍。三机已测最快为 OMP=6，平均每步 4.037 s、最慢 4.069 s。3 与 6 线程均约 4.04 s/步，单次测量差约 0.01 s，不支持确定性排序；3 线程已接近已测最高吞吐。该 49 站 `fast` 配置在三机和单机下的平均控制步耗时均超过 3 s。配置选择不会修改进程的 OpenMP 环境；线程数由启动环境显式指定，不影响关闭扭转时的行为。不同 CPU、长时湍流、偏航变化、极端载荷以及充分发展尾流的精度与稳定性没有由这些结果证明；这些工况需另行验收。
 
 ### 测量对象摘要
 
@@ -195,7 +196,7 @@ DW_PY=/opt/anaconda3/envs/wfrl-mac/bin/python
   --variants production_reference production_fast reference_omp3 fast_omp3 fast_omp6
 ```
 
-稳定性、空间离散及迭代参数候选名称见脚本 `CANDIDATES`。例如 `--variants reference dt0025 dt005 gauss5 gauss7 order3 order4 dt0021739` 使用完整 60 s 对照；`--seconds 12 --discard 6 --variants reference refine2 tol1e4 tol1e3 nr5 nr20 rho05 rho1 retry1 nfact1 nfact10 substep substep005 coarse_beam interp1 omp2 omp3 omp6 minimal` 对应短程筛选。`--settings` 可读取命名设置的 JSON 对象，`--reference-report` 可复用相同求解器、时长、统计窗口及机组数量的参考报告；复用时仍须核对输入来源和来流条件，不能仅按相同风速认定模型相同。
+研究候选名称见脚本 `CANDIDATES`。`--variants reference dt0025 dt005 gauss5 gauss7 order3 order4 dt0021739` 可用于完整 60 s 对照，短程筛选可指定 `--seconds 12 --discard 6`。`--settings` 读取额外命名配置。`production_reference`、`reference` 和 `reference_omp3` 都可作为参考，参考组先运行，按风速优先选择同线程数的参考，结果写入 `accuracy.reference_variant`。`--reference-report` 可复用同求解器摘要、时长、统计窗口和机组数的参考，复用时还须核对实际输入及来流。三机场景测量见[三机偏航与耗时](世界模型工况与叶片时空数据.md#三机偏航与计算耗时)。
 
 软件检查按 `PYTHONPATH=blender_frontend:.` 执行，143 项通过。范围包括默认算例完整字节、fidelity 严格校验、场景/CLI/训练身份、reference 步长保留、inspect 不写入、所有三片叶片的判据、完整旋转向量、原生进程完成约束、Driver 输入及已有遥测通道。
 
@@ -209,7 +210,7 @@ PYTHONPATH=blender_frontend:. "$DW_PY" -m pytest \
 
 四项布尔物理选项全开、使用 `fast`、12 m/s 单机的 12 s 组合算例正常完成，末半段平均功率 4857.025625 kW、塔顶前后位移 0.380813 m、B1 叶尖扭角 -0.271527°。这只证明该组合短程可运行，不替代两种配置在全开工况下的 60 s 精度或长时稳定性对照。其 physics identity 为 `e814e9512a55ae892ad5460cbe1ef68be119165e7117ecf7b890190ff7114f28`。
 
-本功能未达到三机实时目标。长时湍流、变化偏航、充分发展尾流及其他机型/主机仍需独立验收；不为达到实时目标放宽本节门槛。严格恢复既有 BeamDyn checkpoint 的数值身份迁移需要单独决定，默认配置身份兼容不授权忽略积分条件差异。
+上述 49 站配置未达到三机逐步 3 s 的要求。24 站配置在长时湍流、变化偏航和场景入口的计时见[三机偏航与计算耗时](世界模型工况与叶片时空数据.md#三机偏航与计算耗时)。充分发展尾流的绝对误差和其他机型、主机仍需独立验收。严格恢复既有 BeamDyn checkpoint 的数值身份迁移需要单独决定，默认配置身份兼容不授权忽略积分条件差异。
 
 ## Reference 与 ElastoDyn 的固定输入对比
 
@@ -236,7 +237,7 @@ PYTHONPATH=blender_frontend:. "$DW_PY" -m pytest \
 | 1 机 12 m/s off | 12 | 2.281 | 0.296 | 0.311 |
 | 1 机 12 m/s all_on | 12 | 26.977 | 6.582 | 6.623 |
 
-三机 `turb3_row` BeamDyn 的控制交换远超过 3 s，因此此主机的实测配置不能实时交互，适合离线运行。三机的 60 s 窗口短于相邻机组按自由来流估算的 63 s 输运时间，不能据此评价充分发展的尾流。单机的两种风速下也不满足实时要求；本节计时只对应单线程 reference；fast 与线程对照见上文。GPU、其他主机及长时稳定性能尚未验证。
+单线程 `reference` 在三机 `turb3_row` 上的控制交换耗时超过 3 s，适合离线运行。三机的 60 s 窗口短于相邻机组按自由来流估算的 63 s 输运时间，不能据此评价充分发展的尾流。单机的两种风速下也不满足实时要求；本节计时只对应单线程 reference；fast 与线程对照见上文。GPU、其他主机及长时稳定性能尚未验证。
 
 B1 沿展向扭角统计（均值 ± 总体标准差；括号为最小值至最大值，单位 °）：
 

@@ -32,6 +32,20 @@ def test_insufficient_or_invalid_grids_fail_before_turbsim(kwargs):
         generator.generation_parameters(8, 8, 42, **kwargs)
 
 
+def test_direction_coverage_includes_rotated_layout_and_full_rotor():
+    with pytest.raises(ValueError, match="0°"):
+        generator.generation_parameters(8, 8, 91, directions=[0])
+    _, _, coverage = generator.generation_parameters(
+        8, 8, 91, grid_width=1240., duration=400., simulation_seconds=150., directions=[0, 180, 360])
+    north, south = coverage["directions"]
+    assert [north["direction_deg"], south["direction_deg"]] == [0., 180.]
+    assert north["solver_positions_m"][0][1] == pytest.approx(-504.)
+    assert south["solver_positions_m"][0][1] == pytest.approx(504.)
+    for case in (north, south):
+        assert case["required_duration_s"] <= 400.
+        assert len(case["high_domain"]["Y0_High"]) == 3
+
+
 def test_template_bytes_are_preserved_except_requested_values():
     template = Path(template_dir()) / "90m_08mps.inp"
     before = template.read_bytes()
@@ -109,6 +123,31 @@ def test_failed_turbsim_does_not_publish_manifest_or_orphan_files(tmp_path, fake
                                    turbsim=executable, output_dir=root, scratch_root=tmp_path)
     assert not list(root.iterdir())
     assert not list(tmp_path.glob("wfrl-turbsim-*"))
+
+
+def test_coverage_audit_preserves_manifest_and_another_writers_lock(tmp_path, fake_turbsim, monkeypatch):
+    from scripts.inflow import audit_direction_coverage as audit
+
+    executable, _, _ = fake_turbsim
+    library = tmp_path / "library"
+    generator.generate_library(wind_speeds=[8], intensities=[8], seeds=[42], turbsim=executable,
+                               output_dir=library, scratch_root=tmp_path)
+    original = (library / "manifest.json").read_bytes()
+    lock = library / ".generation.lock"
+    lock.write_text("another writer")
+    with pytest.raises(FileExistsError):
+        audit.record(library, [0, 180])
+    assert lock.read_text() == "another writer"
+    lock.unlink()
+
+    def unreadable(path):
+        raise ValueError("invalid wind grid")
+
+    monkeypatch.setattr(audit, "TurbSimFile", unreadable)
+    with pytest.raises(ValueError, match="invalid wind grid"):
+        audit.record(library, [0, 180])
+    assert not lock.exists()
+    assert (library / "manifest.json").read_bytes() == original
 
 
 def test_manifest_write_failure_rolls_back_only_the_new_artifacts(tmp_path, fake_turbsim, monkeypatch):

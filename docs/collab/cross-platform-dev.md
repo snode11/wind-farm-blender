@@ -31,7 +31,7 @@ print([m.__file__ for n, m in sys.modules.items() if n.endswith('wfrl_blender')]
 
 完整环境、构建身份与原生检查入口见[项目技能](../../.agents/skills/windfarm-blender-dev/SKILL.md)和[验证入口](../../.agents/skills/windfarm-blender-dev/references/verification.md)。
 
-FAST.Farm 控制器是平台二进制：`servo_dll/DISCON_WT1.dll` 与 `SC_DLL.dll` 须在目标系统按同一份源码编译，不能跨 macOS／Windows 复制；修改 `DISCON.F90` 后各平台分别重编并核对。Windows 的 MPI、求解器定位与控制器编译要求见[Windows FAST.Farm 后端](../setup/setup_local.md#windows-fastfarm-后端)，该路线尚未实机验证。
+配置 FAST.Farm 前，从 `main` 的源码根恢复匹配的 WFCRL 基础包与分支补充包。控制器 `servo_dll/DISCON_WT1.dll` 和 `SC_DLL.dll` 按目标操作系统和架构编译。Windows 的 MPI、求解器和控制器部署仍待实机验证。见[依赖恢复](../setup/setup_local.md#2-macos-完整-python-环境)与[Windows 后端](../setup/setup_local.md#windows-fastfarm-后端)。
 
 ## 模块与接口
 

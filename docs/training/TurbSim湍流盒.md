@@ -31,7 +31,15 @@ TurbSim 的 `HubHt=180` 用于扩展网格，不表示风机轮毂升高。其 I
 
 `UsableTime="ALL"` 生成周期文件，默认分析时长 300 s。生成前按 `fastFarmBoxExtent` 预检，生成后按 `create_ff_case` 同参数的 `fastFarmTurbSimExtent` 核对实际网格：`D=126`、ElastoDyn `TowerHt=87.6`、`chord_max=5`、高分辨率范围系数 1.2、`Cmeander=1.9`。检查高分辨率域落在低分辨率域内，且低分辨率横向和竖向域未越出 BTS。时长保守要求为 `--simulation-seconds` 加完整低分辨率 X 域的平流时间，平流速度取 BTS 头中的人工中心速度。300 s 的集合按默认 60 s 预算检查，不自动保证长训练回合无周期重复。
 
-`--grid-spacing` 必须整除 680、340、80 m，确保完整网格和 90 m 层；风速较低时可能需要更细网格。过粗空间/时间离散、时长不足或网格超出脚本资源上限会在调用 TurbSim 前拒绝。覆盖检查不证明载荷收敛，也不改变算例的控制步长；其他布局、海上位移或机型需要单独核对。
+`--grid-spacing` 必须整除所选盒宽、340、80 m，确保完整网格和 90 m 层；风速较低时可能需要更细网格。过粗空间/时间离散、时长不足或网格超出脚本资源上限会在调用 TurbSim 前拒绝。覆盖检查不证明载荷收敛，也不改变算例的控制步长；其他布局、海上位移或机型需要单独核对。
+
+### 风向覆盖
+
+`--grid-width` 指定横向宽度，默认 680 m。`--directions` 按气象来向列出必须覆盖的方向，生成前及发布前分别检查三台转子、高低分辨率域和平流时长。实际 BTS 的布局和网格保存在 `coverage.directions`。
+
+对既有库执行 `python -m scripts.inflow.audit_direction_coverage --library /path/to/library`。默认按各盒清单中的时长预算核验 0° 至 345° 的 24 个离散方向，可用 `--directions` 指定角度。脚本核对实际 BTS，将通过角度、拒绝原因和文件摘要写入 `coverage.heading_scan`，持有库的生成锁并原子更新清单。[覆盖审计脚本](../../scripts/inflow/audit_direction_coverage.py)
+
+本地种子 42 的四个 680 m 盒在其 60 s 预算下，每隔 15° 检查一次时，各通过 60°–120°、240°–300° 内的十个角度。种子 91 的 1,240 m 盒（8 m/s、TI 8%、400 s、`ScaleIEC=2`）在 150 s 预算下覆盖全部 24 个采样方向；0°、180° 另有三机原生实跑。未采样角度仍由实际算例建网时核对。[几何清单与求解结果](../development/世界模型工况与叶片时空数据.md#风向与尾流)
 
 ## Manifest 与统计
 
@@ -47,7 +55,7 @@ TurbSim 的 `HubHt=180` 用于扩展网格，不表示风机轮毂升高。其 I
 | `sha256`、`size_bytes` | BTS 内容身份 |
 | `turbsim_version`、`turbsim_executable_sha256` | 实际可执行文件的版本与内容身份；带 `dirty` 的版本字符串原样保留 |
 | `statistics` | 90 m 完整文件时间窗内的纵向风速统计 |
-| `coverage` | 实际 FAST.Farm 域、布局、传播速度和时长预算 |
+| `coverage` | 实际 FAST.Farm 域、布局、传播速度与时长预算。按入口还可含 `directions` 和 `heading_scan` |
 
 统计先在每个时刻沿高度插值，再逐横向点计算 `mean(u)`、总体标准差 `std(u, ddof=0)` 和 `100×std/mean`。`mean_speed_mps` 为各点均值的平均；`mean_ti_percent` 为各点 TI 的平均；还保存中心线值、逐点值、TI 范围、网格范围、时间跨度和周期标志。不能用混合空间差异的方差代替时间 TI。
 

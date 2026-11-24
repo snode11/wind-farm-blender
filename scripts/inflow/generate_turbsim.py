@@ -43,7 +43,8 @@ def _positive(value, label):
 
 
 def generation_parameters(wind_speed, ti, seed, *, duration=300.0, time_step=0.1,
-                          grid_spacing=10.0, simulation_seconds=60.0, scale_iec=1):
+                          grid_spacing=10.0, simulation_seconds=60.0, scale_iec=1,
+                          grid_width=680.0, directions=()):
     """Set the grid and target longitudinal sigma at the actual 90 m hub height."""
     speed, ti, seed = turbulence_key(wind_speed, ti, seed)
     for value, label in ((duration, "duration"), (time_step, "time_step"),
@@ -52,11 +53,13 @@ def generation_parameters(wind_speed, ti, seed, *, duration=300.0, time_step=0.1
     if scale_iec not in (0, 1, 2):
         raise ValueError("scale_iec 必须为 0 / 1 / 2")
     # The 90 m layer lies on the grid; the tall box also contains wake meandering.
-    width, height, bottom, hub = 680.0, 340.0, 10.0, 90.0
+    width, height, bottom, hub = _positive(grid_width, "grid_width"), 340.0, 10.0, 90.0
     for length in (width, height, hub - bottom):
         if not math.isclose(length / grid_spacing, round(length / grid_spacing), abs_tol=1e-8):
-            raise ValueError("grid_spacing 必须整除 680、340 和 80 m，以保留轮毂层网格点")
+            raise ValueError("grid_spacing 必须整除盒宽、340 和 80 m，以保留轮毂层网格点")
     ny, nz = int(round(width / grid_spacing)) + 1, int(round(height / grid_spacing)) + 1
+    if ny < 2:
+        raise ValueError("横向网格至少需要两个点")
     if ny * nz > 20000 or duration / time_step > 100000:
         raise ValueError("网格/时间采样过大；本脚本限制 20000 个空间点和 100000 个时间点")
     artificial_hub = bottom + height / 2
@@ -93,6 +96,10 @@ def generation_parameters(wind_speed, ti, seed, *, duration=300.0, time_step=0.1
         raise ValueError(f"FAST.Farm 网格不适用；请减小 time_step 或 grid_spacing: {exc}") from exc
     coverage = check_coverage(grid, [-width / 2, width / 2], [bottom, bottom + height],
                               duration, center_speed, simulation_seconds)
+    if directions:
+        coverage["directions"] = direction_coverage(
+            np.linspace(-width / 2, width / 2, ny), np.linspace(bottom, bottom + height, nz),
+            [0., time_step, duration], speed, center_speed, simulation_seconds, directions)
     return parameters, target_ti, coverage
 
 
@@ -103,16 +110,27 @@ def _layout():
     return {"x": [t["x"] for t in scene["layout"]], "y": [t["y"] for t in scene["layout"]]}
 
 
-def check_coverage(grid, y_range, z_range, duration, advection_speed, simulation_seconds):
+def check_coverage(grid, y_range, z_range, duration, advection_speed, simulation_seconds,
+                   solver_positions=None):
     """Check the actual low/high domains, including the eight-diameter wake extent."""
-    for axis, bounds in (("Y", y_range), ("Z", z_range)):
+    for axis, bounds in (("X", None), ("Y", y_range), ("Z", z_range)):
+        if bounds is None and solver_positions is None:
+            continue
         low_min = float(grid[f"{axis}0_Low"])
         low_max = low_min + (grid[f"N{axis}_Low"] - 1) * grid[f"d{axis}_Low"]
         high_min = np.asarray(grid[f"{axis}0_High"])
         high_max = high_min + (grid[f"N{axis}_High"] - 1) * grid[f"d{axis}_High"]
-        if (low_min < bounds[0] - 1e-5 or low_max > bounds[1] + 1e-5
+        if ((bounds is not None and (low_min < bounds[0] - 1e-5 or low_max > bounds[1] + 1e-5))
                 or np.any(high_min < low_min - 1e-5) or np.any(high_max > low_max + 1e-5)):
             raise ValueError(f"BTS 的 {axis} 范围未覆盖 turb3_row 的 FAST.Farm 低/高分辨率域")
+        if solver_positions is not None and axis in ("Y", "Z"):
+            if axis == "Y":
+                lower, upper = solver_positions[:, 1] - 63., solver_positions[:, 1] + 63.
+            else:
+                # Cover both the FAST.Farm grid reference and the physical 90 m hub layer.
+                lower, upper = 87.6 - 63., 90. + 63.
+            if np.any(lower < high_min) or np.any(upper > high_max):
+                raise ValueError(f"{axis} 高分辨率域未覆盖完整转子")
     x_span = (grid["NX_Low"] - 1) * grid["dX_Low"]
     required = simulation_seconds + x_span / advection_speed
     if duration + 1e-4 < required:
@@ -123,6 +141,29 @@ def check_coverage(grid, y_range, z_range, duration, advection_speed, simulation
             "advection_speed_mps": float(advection_speed),
             "low_domain": {k: float(v) for k, v in grid.items() if k.endswith("_Low")},
             "high_domain": {k: np.asarray(v).tolist() for k, v in grid.items() if k.endswith("_High")}}
+
+
+def direction_coverage(y, z, t, hub_speed, advection_speed, simulation_seconds, directions):
+    """Check rotated solver domains, rotor disks and advection time on one wind grid."""
+    from openfast_toolbox.fastfarm import fastFarmBoxExtent
+    from wfcrl.fastfarm_direction import normalize_direction, rotate_layout
+
+    layout = _layout()
+    points = np.column_stack((layout["x"], layout["y"], np.zeros(len(layout["x"]))))
+    results = []
+    for direction in dict.fromkeys(normalize_direction(d) for d in directions):
+        turbines, _ = rotate_layout(points, direction)
+        grid = fastFarmBoxExtent(y, z, t, hub_speed, 87.6, 126., turbines[:, 0], turbines[:, 1],
+                                 Cmeander=1.9, chord_max=5, extent_X=1.2, extent_YZ=1.2)
+        try:
+            coverage = check_coverage(grid, (y[0], y[-1]), (z[0], z[-1]), t[-1] - t[0],
+                                      advection_speed, simulation_seconds, solver_positions=turbines)
+        except ValueError as exc:
+            raise ValueError(f"风向 {direction:g}°: {exc}") from exc
+        results.append(dict(direction_deg=direction, solver_positions_m=turbines.tolist(),
+                            required_duration_s=coverage["required_duration_s"],
+                            low_domain=coverage["low_domain"], high_domain=coverage["high_domain"]))
+    return results
 
 
 def _version(output):
@@ -149,7 +190,8 @@ def _write_manifest(path, data):
 def generate_library(*, wind_speeds, intensities, seeds, output_dir=None,
                      turbsim=DEFAULT_TURBSIM, template=None, scratch_root="/private/tmp",
                      duration=300.0, time_step=0.1, grid_spacing=10.0,
-                     simulation_seconds=60.0, scale_iec=1, threads=2, timeout=3600.0):
+                     simulation_seconds=60.0, scale_iec=1, threads=2, timeout=3600.0,
+                     grid_width=680.0, directions=()):
     """Generate all requested combinations without replacing existing inputs or boxes."""
     from openfast_toolbox.fastfarm import fastFarmTurbSimExtent
     from openfast_toolbox.io import TurbSimFile
@@ -169,7 +211,8 @@ def generate_library(*, wind_speeds, intensities, seeds, output_dir=None,
     for speed, ti, seed in combinations:
         parameters, target_ti, _ = generation_parameters(
             speed, ti, seed, duration=duration, time_step=time_step, grid_spacing=grid_spacing,
-            simulation_seconds=simulation_seconds, scale_iec=scale_iec)
+            simulation_seconds=simulation_seconds, scale_iec=scale_iec,
+            grid_width=grid_width, directions=directions)
         plans.append((speed, ti, seed, parameters, target_ti, replace_parameters(source, parameters)))
     root = turbulence_dir(output_dir)
     root.mkdir(parents=True, exist_ok=True)
@@ -217,6 +260,11 @@ def generate_library(*, wind_speeds, intensities, seeds, output_dir=None,
                                             extent_YZ=1.2, meanUAtHubHeight=True)
                 coverage = check_coverage(grid, statistics["y_range_m"], statistics["z_range_m"],
                                           statistics["time_span_s"], float(ts["uRef"]), simulation_seconds)
+                if directions:
+                    iy, iz = ts.closestPoint(y=0., z=87.6)
+                    coverage["directions"] = direction_coverage(
+                        ts.y, ts.z, ts.t, float(ts["u"][0, :, iy, iz].mean()), float(ts["uRef"]),
+                        simulation_seconds, directions)
                 entry = {
                     "name": name, "file": bts.name, "wind_speed_mps": speed, "ti": ti, "seed": seed,
                     "target_hub_ti_percent": target_ti, "input_parameters": parameters,
@@ -264,6 +312,9 @@ def main(argv=None):
     parser.add_argument("--duration", type=float, default=300.0, help="periodic analysis duration, seconds")
     parser.add_argument("--time-step", type=float, default=0.1)
     parser.add_argument("--grid-spacing", type=float, default=10.0, help="y/z spacing, metres")
+    parser.add_argument("--grid-width", type=float, default=680.0, help="lateral width, metres")
+    parser.add_argument("--directions", nargs="+", type=float, default=(),
+                        help="meteorological headings to require and record for turb3_row, degrees")
     parser.add_argument("--simulation-seconds", type=float, default=60.0, help="domain coverage budget")
     parser.add_argument("--scale-iec", type=int, choices=(0, 1, 2), default=1)
     parser.add_argument("--threads", type=int, default=2)

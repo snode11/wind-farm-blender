@@ -845,7 +845,7 @@ FAST.Farm & $2.731\pm0.060$ & $2.749$ & \textcolor{myred}{$-0.7\%$} \\
   \item 3D 场景可轨道/缩放/平移,机组按真实偏航姿态动画,并可\emphb{直接拖拽机组重定位}(松手即回填 FLORIS 重算尾流,见后两页);
   \item 尾流水平切面随策略\emph{实时刷新};
   \item 侧栏以“通道(等价 ROS topic)”订阅 yaw / power / vibration / wake 遥测;
-  \item FAST.Farm 后端:姿态/功率/载荷取\emph{气弹真值},尾流面用\emph{同布局 FLORIS-proxy} 渲染(因 FAST.Farm 不暴露实时流场)。
+  \item FAST.Farm 后端:姿态/功率/载荷取\emph{气弹真值},本页 RViz 示例的尾流面用\emph{同布局 FLORIS-proxy} 渲染。
 \end{itemize}
 \end{columns}
 \vspace{1mm}
@@ -870,7 +870,7 @@ FAST.Farm & $2.731\pm0.060$ & $2.749$ & \textcolor{myred}{$-0.7\%$} \\
 {\footnotesize
 左栏 = RViz 的 \emph{Displays}:四条通道(\texttt{yaw/power/vibration/wake})可独立开关;右栏 = 遥测表,每个控制步刷新;
 底部色标为轮毂高度水平切面风速。\emphb{同一个窗口类换后端只改数据源}——\texttt{FarmSource} 与 \texttt{FastFarmSource} 是 duck-type 的。
-FAST.Farm 那张的尾流面标注为 \emph{FLORIS-proxy}:FAST.Farm 不向 Python 暴露实时流场,只回传每台机组的测量。}
+右图的尾流面标注为 \emph{FLORIS-proxy}。这些稳态等值面用于示意，机组遥测来自该场景的 FAST.Farm 求解。}
 \end{frame}
 
 % ---------------------------------------------------------------------
@@ -982,12 +982,11 @@ $P_{T2}: 1.05\!\to\!1.48$, $P_{T3}: 0.52\!\to\!1.25$\,MW,全场 \emphb{$+19.5\%$
 \end{tabular}}
 \column{0.5\textwidth}
 \textbf{为什么这一栏不是 UI 美化}\\[1mm]
-FAST.Farm 不向 Python 暴露实时流场,画面上的尾流是\emph{同布局 FLORIS-proxy} —— 稳态解,没有输运时延也没有蜿蜒。
+本演示画面上的尾流是\emph{同布局 FLORIS-proxy}，稳态解不包含输运时延或蜿蜒。
 把它当成动态结果去解释,就会把\emph{渲染效果}当成\emph{物理结论}。
 \vspace{1.5mm}
 
 因此界面上每一路都带保真度标签与来源说明(悬停可见),\emphb{合成量进不了奖励与约束}。
-同理,场景面板专设“\emph{未计入物理}”一栏:地形只进渲染、风向在动态后端不可设 —— 看图的人不会自己知道这些。
 \vspace{1.5mm}
 
 \centering\footnotesize\color{mygray}

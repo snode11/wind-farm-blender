@@ -77,8 +77,7 @@ def test_incomplete_substructure_rejected(options):
         normalize_substructure(options)
 
 
-@pytest.mark.parametrize('physics,direction', [({}, 270), ({'tower_flex': False}, 270),
-    ({'tower_flex': True, 'blade_torsion': True}, 270), (PHYSICS, 240)])
+@pytest.mark.parametrize('physics,direction', [({}, 270), ({'tower_flex': False}, 240)])
 def test_unsupported_combinations_rejected_without_writes(tmp_path, physics, direction):
     with pytest.raises(ValueError, match='OC3'):
         create_ff_case(case_args(physics=physics, substructure=SEA, direction=direction), str(tmp_path / 'case'))
@@ -180,8 +179,7 @@ def test_driver_reads_scene_case_substructure_and_rejects_direction_override(tmp
     driver._prepare_solver_outputs()
     assert driver._solver_outputs.definitions[0]['offshore_outputs']
     assert driver.physics_record['substructure']['requested'] == normalize_substructure(SEA)
-    with pytest.raises(ValueError, match='wind_direction=270'):
-        driver.reset(wind_direction=240)
+    assert driver.physics_record['turbines'][0]['checks']['substructure']['wave_solver_deg'] == 0.
     with pytest.raises(ValueError, match='explicit substructure'):
         configure_physics(farm, PHYSICS)
 
@@ -223,3 +221,21 @@ def test_offshore_comparison_rejects_incomplete_and_unit_mismatch(tmp_path):
     path.write_text('Time GenPwr TwrBsMxt TwrBsMyt TTDspFA TTDspSS\n(s) (MW) (kN-m) (kN-m) (m) (m)\n120 1 2 3 4 5\n')
     with pytest.raises(ValueError, match='expected kW'):
         summarize(path, 120, False)
+
+
+def test_finished_native_table_spans_reads_and_checks_every_row(tmp_path, monkeypatch):
+    from scripts.experiments.compare_fastfarm_offshore import native_table
+    from wfrl.solver_outputs import OutputReader
+    monkeypatch.setattr(OutputReader, 'READ_LIMIT', 17)
+    path = tmp_path / 'Case.T1.out'
+    header = b'Time GenPwr\n(s) (kW)\n'
+    rows = b''.join(f'{i} {i}D+01\n'.encode('ascii') for i in range(40))
+    path.write_bytes(header + rows)
+    names, units, table = native_table(path, 39)
+    assert names == ['Time', 'GenPwr'] and units == ['s', 'kW']
+    np.testing.assert_array_equal(table, np.column_stack((np.arange(40), np.arange(40) * 10)))
+    for invalid in (rows[:-1], rows + b'40 2\n', rows.replace(b'1D+01', b'nan', 1),
+                    rows.replace(b'2 2D+01', b'1 2D+01', 1)):
+        path.write_bytes(header + invalid)
+        with pytest.raises(ValueError):
+            native_table(path, 39)

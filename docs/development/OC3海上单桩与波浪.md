@@ -27,21 +27,21 @@ substructure:
 | `model` | 仅 `oc3_monopile`，不是漂浮式平台 |
 | `hs_m` | 有效波高，有限数，0–6 m |
 | `tp_s` | 谱峰周期，有限数，4–20 s |
-| `direction_deg` | 波传播方向，有限数，(-180, 180]°；0°沿求解坐标 +X，90°沿 +Y，区别于风的气象来向 |
+| `direction_deg` | 波传播方向，有限数，(-180, 180]°；0° 沿固定场地 +X，90° 沿场地 +Y，区别于风的气象来向 |
 | `seed` | 有符号 32 位整数；拒绝布尔值和小数；所有机组共用此种子及 `RANLUX` |
 | `water_depth_m` | 可省略，固定 20 m，其他值拒绝 |
 
 数值范围是软件接口限制，不代表整个范围已通过波浪适用性或精度验收。未知字段、字符串数值、NaN/Inf、错误类型和不支持的组合均拒绝。波向定义依据 [HydroDyn v3.5.3 输入说明](https://openfast.readthedocs.io/en/v3.5.3/source/user/hydrodyn/input_files.html)。
 
-`tower_flex=true` 是海上模式的必要条件：OC3 塔架从海平面上方 10 m 的过渡段接到塔顶，使用海上塔架模态，并开放六个平台自由度。显式关闭或省略该开关会在生成前报错。`dynamic_stall` 和 `tower_shadow` 可独立组合，采用现有开关含义；`TwrAero=False`，不会额外打开塔架气动阻力。`blade_torsion=true` 的海上组合尚未验证，生成前拒绝。海上场景目前只支持 `inflow.direction=270`；Driver 也拒绝其他风向的 reset，避免风场坐标旋转与波向定义混用。直接绕过场景和 Driver 修改低层接口不在此合同内。
+`tower_flex=true` 是海上模式的必要条件。OC3 塔架从海平面上方 10 m 的过渡段接到塔顶，使用海上塔架模态，并开放六个平台自由度。`dynamic_stall` 和 `tower_shadow` 可独立选择，`TwrAero` 保持 `False`。启用 `blade_torsion` 时可选 `reference`、`fast` 或 `compact24`。非 270° 来流按固定场地原点旋转机位，并以同一角度旋转 HydroDyn 的波传播方向。波向在 `Case.physics.json` 中保留场地和求解器值。换向适用于建例或回合 reset，陆上实时 VTK 入口不用于此海上模式。
 
 通过现有训练或 Bridge 的 `--scene <场景.yaml>` 使用；Bridge `scene_overrides.substructure` 接受整组替换或 `null`。无场景的 Python 入口为 `FastFarmDriver(physics={"tower_flex": True}, substructure={...})`。低层 `create_ff_case()` 的参数字典接受同名字段；`configure_physics()`、`prepare_case()` 和 `SolverOutputs()` 接受关键字 `substructure`。对已生成海上算例调用这些接口时须提供其有效配置。改变模型时重新生成算例，不在求解中切换。
 
 ## 官方输入与结构切换
 
-模型唯一来源是 [OpenFAST/r-test v3.5.3](https://github.com/OpenFAST/r-test/tree/v3.5.3/glue-codes/openfast/5MW_OC3Mnpl_DLL_WTurb_WavesIrr)，固定提交 `548bf2143633a7066f4582167fdf4180951fd7f6`。新模型目录为 [`wfcrl-env/wfcrl/simulators/fastfarm/inputs/oc3_monopile/`](../../wfcrl-env/wfcrl/simulators/fastfarm/inputs/oc3_monopile/)，保留 24 个官方输入文件和上游 LICENSE。逐文件 URL、下载字节 SHA-256、CRLF 存储字节 SHA-256 见 [provenance.json](../../wfcrl-env/wfcrl/simulators/fastfarm/inputs/oc3_monopile/provenance.json)。存储只归一化行尾，不重建或推测模型系数。
+模型来源为 [OpenFAST/r-test v3.5.3](https://github.com/OpenFAST/r-test/tree/v3.5.3/glue-codes/openfast/5MW_OC3Mnpl_DLL_WTurb_WavesIrr)，固定提交 `548bf2143633a7066f4582167fdf4180951fd7f6`。恢复后的 `wfcrl-env/wfcrl/simulators/fastfarm/inputs/oc3_monopile/` 保留 24 个官方输入文件和上游 LICENSE。`provenance.json` 给出逐文件 URL、下载字节 SHA-256 和 CRLF 存储字节 SHA-256。包内存储归一化行尾。见[依赖恢复](../setup/setup_local.md#2-macos-完整-python-环境)。
 
-生成的每台机组有独立 `OC3/WTn/`，共用 `OC3/5MW_Baseline/` 中的官方叶片、翼型和气动几何。主 `.fst` 成套引用海上 ElastoDyn、塔架、HydroDyn、SubDyn 和 AeroDyn；开启 `CompHydro=1`、`CompSub=1`，保持 `CompMooring=0`。水深 20 m、水密度 1027 kg/m³、`MSL2SWL=0`、积分步长 0.005 s 均来自官方主输入。步长须整除 FAST.Farm 高低分辨率耦合间隔。
+每台机组使用独立 `OC3/WTn/`，共用 `OC3/5MW_Baseline/` 中的模型输入。主 `.fst` 引用海上 ElastoDyn、塔架、HydroDyn、SubDyn 和 AeroDyn，设置 `CompHydro=1`、`CompSub=1`、`CompMooring=0`。水深 20 m、水密度 1027 kg/m³、`MSL2SWL=0` 来自官方输入。ElastoDyn 叶片使用官方 0.005 s 步长，BeamDyn 叶片使用所选配置的步长。步长均须整除 FAST.Farm 高低分辨率耦合间隔。
 
 模型目录供生成器使用，其中官方主 `.fst` 用作参数来源，并不是可直接运行的完整 r-test 交付包。独立参考复现还需要上游的来流、ServoDyn 和控制器源文件。
 
@@ -60,6 +60,8 @@ FAST.Farm 生成算例保留项目 ServoDyn/DISCON，校验实际 DLL 与项目�
 本配置固定使用 `Mod_WaveField=2`，各机共用海况、种子及频率离散，描述同一入射波场在不同位置的采样。各机局部波面一般不同；不能把它们称为互不相关的独立随机海况，也不能声称各机同相。若改成模式 1，相同种子和输入会在各机局部原点产生同相序列；本接口不提供该切换。
 
 各机 HydroDyn/SubDyn 独立计算基础响应，当前条带理论 `PotMod=0` 配置不包含机组之间的水动力散射、辐射或共享基础耦合。三机 120 s 算例中 T1–T2、T1–T3、T2–T3 的波面零时差相关系数分别为 0.09824、0.04920、-0.01261，确认输出序列并非同一波面复制；这不是空间相位精度的专项验收。
+
+固定场地波向 35°、Hs 2 m、Tp 8 s、种子 123456789 的三机验证中，270° 与 300° 来流分别对应求解器波向 35° 与 65°。每台机组在两组运行中的 241 个波面输出逐点相同，机组之间仍有空间相位差。300° 组同时输出三叶扭转和泥线反力。单机 300° 来流下，`fast` 和 `compact24` 各完成 30 s，15–30 s 统计窗均有 61 个样本，包含三叶旋转和泥线载荷。各组水深为 20 m。坐标、波面和通道记录在本地 `outputs/validation/world-model-engineering/` 内的 `offshore-waves.json`、`offshore-profiles.json`，回合风向覆盖见 `offshore-episode-reset.json`。
 
 ## 输出与 Blender 主机合同
 

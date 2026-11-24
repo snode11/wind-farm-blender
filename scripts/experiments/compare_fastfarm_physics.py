@@ -161,11 +161,13 @@ def run_case(farm, seconds, turbines, executable, completion_timeout=60., wind_s
     start = time.perf_counter()
     itf.init(wind_speed=requested_speed)
     processes = owned_solver_processes(farm, executable)
-    steps = []
+    steps, clock_steps = [], []
     for _ in range(seconds // 3):
+        clock_boundary = time.time_ns()
         boundary = time.perf_counter()
         itf.update_command(yaw=np.zeros(turbines))
         steps.append(time.perf_counter() - boundary)
+        clock_steps.append((time.time_ns() - clock_boundary) / 1.e9)
     mpi_wall = time.perf_counter() - start
     wait_for_normal_termination(Path(farm).with_suffix('.solver.log'), completion_timeout)
     for process in processes:
@@ -174,7 +176,8 @@ def run_case(farm, seconds, turbines, executable, completion_timeout=60., wind_s
     blade_torsion = int(FASTInputFile(str(Path(farm).with_name('FFTest_WT1.fst')))['CompElast']) == 2
     result = dict(wall_seconds=wall, mpi_wall_seconds=mpi_wall,
                   completion_wait_seconds=wall - mpi_wall, completion='FAST.Farm terminated normally; owned native processes exited',
-                  control_step_wall_seconds=steps, solver_pids=[p.pid for p in processes],
+                  control_step_wall_seconds=steps, control_step_realtime_clock_seconds=clock_steps,
+                  solver_pids=[p.pid for p in processes],
                   turbine_outputs=[summarize(Path(farm).with_name(f'Case.T{i + 1}.out'), seconds, blade_torsion=blade_torsion, discard=discard)
                                    for i in range(turbines)])
     Path(farm).with_suffix('.comparison.json').write_text(

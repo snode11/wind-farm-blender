@@ -7,9 +7,9 @@
 | `tower_flex` | ElastoDyn 的 `TwFADOF1`、`TwFADOF2`、`TwSSDOF1`、`TwSSDOF2` 均为 `True` | 使用选定结构模型的 ElastoDyn 塔架；陆上模型可与 `blade_torsion` 组合，海上 OC3 必须显式开启 |
 | `dynamic_stall` | AeroDyn `AFAeroMod=2` | 要求模板 `UAMod=3`、`FLookup=True`、`CavitCheck=False`；默认 `official`，可显式选择预先推导的 `polar_consistent` |
 | `tower_shadow` | `TwrPotent=1`、`TwrShadow=1` | 标准势流与 Powles 塔影一起开启；`TwrAero` 保持模板值 `False`，不额外开启塔架气动阻力载荷 |
-| `blade_torsion` | `CompElast=2`、三叶片 BeamDyn；默认数值配置 `fast`：`DT=1/460 s≈0.00217 s`，`blade_torsion_fidelity: reference` 使用 `DT=0.00125 s` | 只支持已核对的 NREL 5MW 直叶片输入；`reference` 才写入训练身份；仍不能实时（三机 3 线程约 4.0 s／3 s 控制步）；[来源、扭角定义、精度与性能](BeamDyn叶片弹性扭转.md) |
+| `blade_torsion` | `CompElast=2`，三叶片 BeamDyn。默认 49 站 `fast` 为 1/460 s，49 站 `reference` 为 0.00125 s，`compact24` 为 24 站、1/520 s | 使用 NREL 5 MW 直叶片输入。非默认配置写入训练身份。49 站 `fast` 的三机控制步在已测主机约 4.0 s。`compact24` 的逐步耗时取决于实际求解器与环境。[来源、精度及计时](BeamDyn叶片弹性扭转.md) |
 
-陆上模型的四项可以分别开启，也可以组合。这里只支持当前 NREL 5MW 的 ElastoDyn / BeamDyn / AeroDyn v15 输入。独立 `substructure` 字段可选择 [OC3 海上单桩与波浪](OC3海上单桩与波浪.md)；其完整结构、必需的塔架柔性以及拒绝的 BeamDyn 组合按该模型合同执行。`UAMod=3` 对应 Beddoes–Leishman 的 Minnema/Pierce 扩展；势流扰动与下游塔影可叠加。[OpenFAST AeroDyn 输入说明](https://openfast.readthedocs.io/en/v3.5.3/source/user/aerodyn/input.html)
+陆上模型的四项可以分别开启，也可以组合。这里只支持当前 NREL 5MW 的 ElastoDyn / BeamDyn / AeroDyn v15 输入。独立 `substructure` 字段可选择 [OC3 海上单桩与波浪](OC3海上单桩与波浪.md)；海上塔架使用参考模态，可同时启用 BeamDyn 叶片。`UAMod=3` 对应 Beddoes–Leishman 的 Minnema/Pierce 扩展；势流扰动与下游塔影可叠加。[OpenFAST AeroDyn 输入说明](https://openfast.readthedocs.io/en/v3.5.3/source/user/aerodyn/input.html)
 
 ## 场景与启动
 
@@ -55,7 +55,7 @@ physics:
 
 ### 推导方法与资源
 
-推导脚本为 [`derive_polar_consistent_ua.py`](../../scripts/experiments/derive_polar_consistent_ua.py)。官方 8 个翼型原件只读；新资源位于 `wfcrl-env/wfcrl/simulators/fastfarm/inputs/polar_consistent/Airfoils/`，与 `template/` 并列。这个位置避免模板的整目录复制把新文件带入默认算例。显式选择时，将文件写入生成算例的 `5MW_Baseline/Airfoils/*_polar_consistent.dat`，只重定向 AeroDyn 的 `AFNames`。原始极曲线、坐标引用、其他参数及每行行尾均保留；两个圆柱文件完全不变，仍是 UA 自动关闭的非升力段。
+一致化翼型位于 `wfcrl-env/wfcrl/simulators/fastfarm/inputs/polar_consistent/Airfoils/`，与 `template/` 并列。显式选择后，生成算例的 `5MW_Baseline/Airfoils/` 写入 `*_polar_consistent.dat` 并重定向 AeroDyn 的 `AFNames`。原始极曲线、坐标引用、其余参数及行尾保留。两个圆柱截面使用官方原文件，按非升力段关闭 UA。[推导脚本](../../scripts/experiments/derive_polar_consistent_ua.py)
 
 公式来自 [OpenFAST v3.5.3 默认翼型参数说明](https://openfast.readthedocs.io/en/v3.5.3/source/user/aerodyn/theory_ua.html#calculating-default-airfoil-coefficients)及 [AirfoilInfo 的系数与分离函数计算](https://github.com/OpenFAST/openfast/blob/v3.5.3/modules/aerodyn/src/AirfoilInfo.f90)。离线实现明确固定插值、核与搜索区间，不把结果描述为求解器自行生成的默认值：
 
@@ -65,7 +65,7 @@ physics:
 4. 失速点使用 AirfoilInfo 默认参数推导的带偏置分离函数。`Cn_offset=[Cn(αLower)+Cn(αUpper)]/2`；在两侧用边界所在表格区间的切线外推 `Cn_att`，求 `f=[2 sqrt((Cn−Cn_offset)/(Cn_att−Cn_offset))−1]²=0.7` 的首个向外下降交叉，分别得到 `alpha1/alpha2`。用 0.01° 搜索括区、45 次二分求根；搜索限定在 ±45°，缺少交叉时拒绝生成。`Cn1=Cn(alpha1)`、`Cn2=Cn(alpha2)`，均按同一稳态表计算。此处的推导分离函数与 OpenFAST v3.5.3 `UAMod=3` 运行时 `Get_f_from_Lookup` 的无偏置直线公式有区别，不能声称运行时这些攻角必然恰好对应 `f=0.7`。
 5. 只替换 `alpha0/alpha1/alpha2/C_nalpha/Cn1/Cn2/Cd0/Cm0` 八个数值 token。`T_f0/T_V0/T_p/T_VL`、其他时间常数、经验参数、`DEFAULT` 和 `UACutout` 保留；它们需要非定常试验或独立基准，不能从稳态极曲线唯一确定。
 
-[`manifest.json`](../../wfcrl-env/wfcrl/simulators/fastfarm/inputs/polar_consistent/Airfoils/manifest.json) 记录方法身份 `polar-consistent-ua.v1`、脚本 SHA-256、每个官方输入与生成文件的 SHA-256、参数、拟合／搜索区间、线性区和极曲线零点。它是参数来源与内容身份，不是开发日志。`--check` 重新推导并逐字节核对所有文件；默认生成命令拒绝覆盖已有资源目录。
+恢复依赖后，`wfcrl-env/wfcrl/simulators/fastfarm/inputs/polar_consistent/Airfoils/manifest.json` 记录方法身份 `polar-consistent-ua.v1`、脚本 SHA-256、每个官方输入与生成文件的 SHA-256、参数、拟合／搜索区间、线性区和极曲线零点。`--check` 重新推导并逐字节核对所有文件，默认生成命令拒绝覆盖已有资源目录。见[依赖恢复](../setup/setup_local.md#2-macos-完整-python-环境)。
 
 | 翼型 | alpha0（°） | alpha1 / alpha2（°） | C_nalpha（rad⁻¹） | Cn1 / Cn2 | Cd0 / Cm0 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -76,7 +76,7 @@ physics:
 | DU40 | -0.848101 | 9.807878 / -1.395465 | 8.645161 | 1.339065 / 0.010572 | 0.011300 / -0.048510 |
 | NACA64 | -3.373134 | 9.682065 / -15.767864 | 6.997021 | 1.347591 / -1.087694 | 0.005200 / -0.089596 |
 
-DU40 的负攻角平台使上述带偏置推导得到 `Cn2=+0.010572`，尽管满足 OpenFAST 的 `Cn2<Cn1` 输入检查，它不满足运行时源注释中的通常符号假设 `Cn2<0`。本参数集不声称已经覆盖负攻角、深失速、偏航或反向流；这些范围需要独立翼型基准再决定是否调整负支推导。不能为了符号或通过门槛而任意截断该值。其余翼型也未经过非定常试验标定。
+DU40 的负攻角平台使带偏置推导得到 `Cn2=+0.010572`。它满足 OpenFAST 的 `Cn2<Cn1` 输入检查，运行时源码注释则假定通常有 `Cn2<0`。锁定停机算例记录到约 −20.10° 至 −7.77° 的原生攻角和升力系数。负攻角滞回的物理误差、深失速和反向流仍需用独立的非定常翼型试验标定。其余翼型的经验时间常数也缺少相应试验。[停机工况与数据](世界模型工况与叶片时空数据.md#长时湍流与失速)
 
 ## 输入检查与追溯
 
@@ -86,7 +86,7 @@ DU40 的负攻角平台使上述带偏置推导得到 `Cn2=+0.010572`，尽管�
 
 启用任意选项的生成算例带 `FarmInputs/Case.physics.json`，包含：
 
-- `requested`：四个归一化布尔请求，以及非默认时的 `dynamic_stall_parameters`；`turbines[].actual`：每台机组实际 DOF、AeroDyn 开关及 `TwrAero`。
+- `requested` 包含归一化布尔请求及非默认的 `dynamic_stall_parameters`、`blade_torsion_fidelity`。`turbines[].actual` 包含各机实际 DOF、AeroDyn 开关及 `TwrAero`。
 - `turbines[].checks`：所启用功能检查过的翼型或塔架节点信息；一致化参数包含参数集名称与推导清单的 SHA-256。
 - `inputs_sha256`：实际读取的主输入、ElastoDyn、AeroDyn 及所启用选项的依赖输入摘要。范围按清单列出，不代表完整交付包摘要。
 - `identity`：上述相对路径、请求、实际设置和摘要的内容身份，不包含时间或输出目录绝对路径。
@@ -126,7 +126,7 @@ MPLCONFIGDIR="$DQ_RUN/mpl" TMPDIR="$DQ_RUN" OMP_NUM_THREADS=1 \
 
 `--seconds` 支持 6、12、30、45、60；`--turbines` 支持 1、3；`--wind-speed` 支持 8、12 m/s，默认 8；`blade_torsion` 组只开叶片弹性，`all_on` 组开四项，`all` 组保留三项塔架／气动组合；`--variants off all` 可只比较关闭与全开，所选组必须含 `off` 且不能重复；`--prepare-only` 只生成并检查输入，不初始化 MPI。每组子进程有超时和进程组清理。每组原始输出、日志和元数据都在指定目录；提取所需证据后清理该临时目录。
 
-`comparison.json` 记录求解器摘要、MPI spawn 至确认原生进程退出的墙钟时间（`wall_seconds`，不含建例）、MPI 交换结束时间（`mpi_wall_seconds`）、等待原生收尾的时间（`completion_wait_seconds`）及相对关闭组的耗时变化。MPI 断连不代表输出已经写完；只有日志出现 `FAST.Farm terminated normally.` 且已识别的本次 FAST.Farm 原生进程退出后才读取输出。当前 45 s 算例的输出间隔为 0.25 s，末行应为 45.0000 s；末行 44.5 或 44.75 s 均拒绝，终止时刻误差只容许时间列四位小数的打印精度。未换行的残缺行和超出终止时刻的数据也拒绝。
+`comparison.json` 记录求解器摘要、初始化至原生进程退出的耗时（`wall_seconds`）、初始化至最后一次 MPI 交换返回的耗时（`mpi_wall_seconds`）、等待收尾耗时（`completion_wait_seconds`）及相对关闭组的变化。读取输出要求日志中有 `FAST.Farm terminated normally.` 且所属 FAST.Farm 进程确认退出。45 s 算例的输出间隔为 0.25 s，末行应在四位小数打印精度内到达 45 s。[完整表读取器](../../wfrl/solver_outputs.py)按块读取超过 16 MiB 的文本输出，校验字段、时间顺序、末时刻以及有限数值，拒绝残缺行。
 
 统计包含每台机组末半段仿真窗口的功率、B1 叶根两向弯矩、塔底两向弯矩、塔顶两向位移的均值、总体标准差、极值、绝对峰值和相对关闭组的差值。功率单位 kW，弯矩 kN·m，位移 m。短窗口包含启动瞬态，不能据此认定稳态性能、疲劳寿命或物理精度；单次墙钟结果也不能当作稳定性能基准。缺失通道、无效单位、非有限数或未到达终止时刻的输出会拒绝汇总。
 
@@ -239,7 +239,7 @@ WFCRL_FASTFARM_EXECUTABLE=/opt/anaconda3/envs/wfrl-mac/bin/FAST.Farm \
 
 ## 精度验收标准（建议，待确认）
 
-以下标准是供确认的建议，尚未被项目负责人采纳；采纳或修改后再改为正式要求。各项的当前测量、判读与限制见下方“当前已知结果”，通过建议门槛不等于门槛已被采纳。
+下表列出项目级建议门槛。种子 73 的单机研究复验已在求解前固定表中的 A3 和 A4，并按这两项判读。A1–A7 作为全项目统一精度要求仍待确认。[配对实验及原生输出复算](偏航疲劳与动态失速复验.md)
 
 **适用对象**：`dynamic_stall`、`tower_flex`、`tower_shadow` 及其组合，NREL 5MW 陆上模板，FAST.Farm v3.5.3。
 
@@ -253,7 +253,7 @@ WFCRL_FASTFARM_EXECUTABLE=/opt/anaconda3/envs/wfrl-mac/bin/FAST.Farm \
 | A6 | 塔影 | 叶片经过塔架时叶根弯矩出现每转一次的周期性下降；平均功率变化 ≤1% | 塔影只应带来局部周期扰动 |
 | A7 | 运行状态 | 全部算例正常结束；无 UA cutout 或翼型表越界警告；输出无 INVALID、NaN | 任一项失败即不通过 |
 
-**当前已知结果**：下列结论只按上述建议门槛判读，门槛仍为**建议，待确认**。默认 `official` 的 A1 通过，A2 和 A4 仍有越限项；显式 `polar_consistent` 在列明的 8/12 m/s 均匀风和湍流工况通过 A2/A4。A3 的六组按包含绝对容差的建议均通过，原相对变化完整保留。A5、A6、A7 只在各自列明对象与范围内通过；尚不能宣称所有物理选项组合或非定常气动精度已经验收，也不因此改变默认参数集。
+默认 `official` 通过 A1，在 A2 均匀风及 A4 两份湍流文件中均有越限项。显式 `polar_consistent` 通过列明的 8／12 m/s 均匀风 A2 和两组 A4。均匀风六组 A3 按含绝对容差的建议门槛通过。种子 73 湍流的 `polar_consistent` 另有 25 项 A3 比较，单用相对门槛全部通过。A5、A6、A7 的结论各自限于所列对象和工况。[种子 73 的均值、逐项判据与适用范围](偏航疲劳与动态失速复验.md#单机动态失速)
 
 ### 验证对象与统计口径
 
@@ -322,7 +322,7 @@ A2 使用 `PLExp=0` 的均匀风，与保留模板剪切的诊断分开：
 
 `polar_consistent` 相对 `official` 的均值变化：8 m/s 功率 +5.729875%、叶根挥舞 +4.347300%；12 m/s 功率 −0.001396%、叶根挥舞 −4.234609%。这些是两个当前可选模型的差异，不是实测误差。
 
-**结论边界**：这些诊断针对 `official` 模型／参数组合，解释可复现的稳态差异；不能把“官方输入同样如此”当作实测精度证明。显式 `polar_consistent` 的推导、结果及适用限制分别列出，官方原件与默认训练条件保持不变。精度门槛及 A3 绝对容差仍为“建议，待确认”。
+这些诊断解释 `official` 参数组的稳态数值差异。显式 `polar_consistent` 的推导、结果及适用限制见下文。评估真实动态失速的精度还需要独立的非定常气动试验。
 
 ### 各项检查的证据范围
 
@@ -367,7 +367,7 @@ A1 叶根通道按官方输出的 `b` 坐标系逐列比较；A2–A4 使用项�
 
 最大需要绝对容差解释的差异是 off 的塔底前后 DEL：17.616510 → 16.223976 kN·m，变化 1.392534 kN·m，仅为参考 RMS 的 0.004296%。建议的 0.01% 约为这一最大观测步长差的 2.3 倍；功率的相应差异更小，为参考 RMS 的 0.000031%–0.000195%。这是此单精度、均匀稳态、固定输出频率样本中的数值差异尺度，不是跨平台通用的随机噪声上界。采用 0.01% 而非直接删除功率或塔底指标，仍会拒绝超出实际尺度的变化；波动本身较大的通道仍主要由 5% 相对限制判断。
 
-按此建议六组均通过 A3；门槛仍为**建议，待确认**，通过结论仅按该建议表述。湍流、其他平台、不同输出采样或极端工况不能直接继承此判读。
+均匀风六组按组合门槛通过 A3。湍流在种子 73 的 `polar_consistent` 上有独立半步长复验，其他平台、输出采样与极端工况仍需各自验证。[湍流步长对照](偏航疲劳与动态失速复验.md#单机动态失速)
 
 **A4 湍流。** 三组使用同一个 `ts_u8_ti8_s42`：660 s、0.1 s、10 m 网格、种子 42、`ScaleIEC=1`，库轮毂层均值 8.0000 m/s、TI 8.051%。本组实际 BTS 整文件 SHA-256 为 `c7f3a6c34a0bcd1d30290c69786597e44826a71c465abfec9d821161fd0a028f`；该文件含 TurbSim 的生成时间说明。每组完整覆盖 360 s，统计 60–360 s 共 12001 点。名义风速不覆盖 BTS 样本。
 

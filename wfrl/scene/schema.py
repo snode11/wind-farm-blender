@@ -16,8 +16,9 @@
       - {id: T3, x: 1008, y: 0}
     inflow:
       speed: 8.0               # m/s；给 turbulence 时此项被 .bts 覆盖
-      direction: 270.0         # deg；仅 floris 后端可改（见 interface.py:437-441）
+      direction: 270.0         # 气象来向，正北为 0°，顺时针计量
       turbulence: null         # .bts 文件名，相对 FarmInputs/
+      live_direction: false    # 陆上 FAST.Farm 解析风可在运行中接收来向指令
     controls: [yaw]            # yaw | pitch | torque
     sensors:
       - {type: lidar, mount: nacelle, turbines: all}
@@ -146,6 +147,7 @@ class Scene:
     # Boolean switches plus enumerated parameter-set choices (e.g. dynamic_stall_parameters).
     physics: Dict[str, Union[bool, str]] = field(default_factory=dict)
     substructure: Optional[Dict[str, Any]] = None
+    live_direction: bool = False
 
     # ---- 派生量 ----------------------------------------------------------
     @property
@@ -170,11 +172,13 @@ class Scene:
 
     @property
     def notes(self) -> List[str]:
-        """这份场景里**没有**被物理算进去的东西。UI 与汇报都要显示。"""
+        """供界面和汇报说明场景配置的物理含义与限制。"""
         out = ["地形高程仅用于渲染，FAST.Farm 按平地求解"]
         if self.backend == "fastfarm":
-            out.append("风向在 FAST.Farm 后端不可设（interface.py:437-441），"
-                       "场景里的 direction 只影响渲染朝向")
+            if self.live_direction:
+                out.append("FAST.Farm 实时解析风以场景来向启动，运行中的风向指令从尚未发布的 VTK 时刻生效")
+            else:
+                out.append("FAST.Farm 以场景来向确定布局相对来流的朝向，回合内保持该方向")
         if self.turbulence:
             out.append(f"来流由湍流盒 {self.turbulence} 决定，speed 字段被忽略")
         if len(TURBINES) == 1:
@@ -194,6 +198,10 @@ class Scene:
                                                      direction=self.wind_direction)
         except ValueError as exc:
             raise SceneError(str(exc)) from exc
+        if type(self.live_direction) is not bool:
+            raise SceneError('inflow.live_direction must be boolean')
+        if self.live_direction and (self.backend != 'fastfarm' or self.turbulence is not None or self.substructure is not None):
+            raise SceneError('inflow.live_direction requires a flat onshore FAST.Farm scene with analytic inflow')
         if self.backend != 'fastfarm' and (any(self.physics.values()) or self.substructure is not None):
             raise SceneError('physics and substructure options require backend fastfarm')
         _text(self.name, "name")
@@ -291,10 +299,13 @@ class Scene:
                         params['physics'] = dict(case_self.physics)
                     if case_self.substructure is not None:
                         params['substructure'] = dict(case_self.substructure)
+                    if case_self.live_wind_bearing is not None:
+                        params['live_wind_bearing'] = case_self.live_wind_bearing
                     if case_self.direction != 270.:
                         params['direction'] = case_self.direction
                     return params
-            case_type = PhysicsCase if any(self.physics.values()) or self.substructure is not None or self.wind_direction != 270. else FastFarmCase
+            case_type = (PhysicsCase if (any(self.physics.values()) or self.substructure is not None
+                                        or self.wind_direction != 270. or self.live_direction) else FastFarmCase)
             case = case_type(
                 num_turbines=self.n, xcoords=self.xcoords, ycoords=self.ycoords,
                 dt=int(self.dt), buffer_window=1, t_init=100, max_iter=max_iter,
@@ -304,6 +315,7 @@ class Scene:
             if case_type is PhysicsCase:
                 case.physics = dict(self.physics)
                 case.substructure = None if self.substructure is None else dict(self.substructure)
+                case.live_wind_bearing = self.wind_direction if self.live_direction else None
                 case.direction = self.wind_direction
             return case
         case = FlorisCase(
@@ -345,7 +357,8 @@ class Scene:
             "layout": [{"id": t.id, "x": t.x, "y": t.y} for t in self.turbines],
             "inflow": {"speed": self.wind_speed,
                        "direction": self.wind_direction,
-                       "turbulence": self.turbulence},
+                       "turbulence": self.turbulence,
+                       **({"live_direction": True} if self.live_direction else {})},
             "controls": list(self.controls),
             "sensors": [{"type": s.type, "mount": s.mount, "turbines": s.turbines,
                          **({"params": s.params} if s.params else {})}
@@ -372,7 +385,7 @@ def from_dict(d: Dict[str, Any], source_path: str = None) -> Scene:
                                 x=_number(item["x"], path + ".x"),
                                 y=_number(item["y"], path + ".y")))
 
-    inflow = _mapping(d.get("inflow", {}), "inflow", {"speed", "direction", "turbulence"})
+    inflow = _mapping(d.get("inflow", {}), "inflow", {"speed", "direction", "turbulence", "live_direction"})
 
     sensors = []
     for k, item in enumerate(_list(d.get("sensors", []), "sensors")):
@@ -405,6 +418,7 @@ def from_dict(d: Dict[str, Any], source_path: str = None) -> Scene:
         wind_speed=_number(inflow.get("speed", 8.0), "inflow.speed"),
         wind_direction=_number(inflow.get("direction", 270.0), "inflow.direction"),
         turbulence=inflow.get("turbulence"),
+        live_direction=inflow.get("live_direction", False),
         controls=[_text(c, f"controls[{i}]").lower()
                   for i, c in enumerate(_list(d.get("controls", ["yaw"]), "controls"))],
         sensors=sensors,

@@ -8,26 +8,26 @@
 
 通过 **N → MAPPO → 打开几何重建示例…** 在同一分屏切换几何／同源纹理，也可查看三机柔性回放、三相机和 NREL 缺陷编辑器。601 样本同源纹理与独立 120 样本合成资源使用不同来源和时钟；独立合成工具不在统一重建侧栏显示。随包查看无需 conda、Bridge、FAST.Farm 或网络。
 
-项目源码可从 `main` 取得，本页 macOS 安装命令使用 `main`；GitHub 自动 Source code 不作为扩展安装包。日常安装的版本、逐文件身份和适用验证见[日常安装核对](../../publication/daily-installation.json)；源码和公开发布不会自动更新实际安装。操作见[前端说明](../../前端readme.md)。软件检查不代表重建精度、现场净空精度或稳定 60 FPS 验收。
+项目源码入口为 `main`。公开扩展使用 Release 的安装 ZIP，已发布源码按版本标签获取。日常安装的版本、逐文件身份和适用验证见[日常安装核对](../../publication/daily-installation.json)。操作见[前端说明](../../前端readme.md)。软件检查不代表重建精度、现场净空精度或稳定 60 FPS 验收。
 
 ## 2. macOS 完整 Python 环境
 
 从实际 Git 根目录 `wind farm RL` 工作。根项目支持普通安装 `python -m pip install .`；修改源码时使用 editable 安装 `python -m pip install -e .`。两种安装均提供 `wfrl` 模块和内置机型定义 `wfrl/turbines/*.yaml`、`*.yml`；直接构建的 wheel 及从 sdist 构建的 wheel 也包含这些机型资源，`load_turbine_spec("nrel5mw")` 从实际安装包读取定义。
 
-[requirements.txt](../../requirements.txt) 提供简要安装提示与 Python 依赖；[pyproject.toml](../../pyproject.toml) 保留普通包安装的核心与功能分组声明。先安装 [Miniforge](https://conda-forge.org/download/)（M 系列 Mac 选 **arm64**，Intel 选 **x86_64**），执行 `xcode-select --install` 并等待完成，重新打开终端。从[0.5.1 Release](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.1)下载 `wfcrl-dependency-0.5.1.tar.gz` 到下载目录，然后执行：
+[requirements.txt](../../requirements.txt) 提供简要安装提示与 Python 依赖。[pyproject.toml](../../pyproject.toml) 声明普通包的核心与功能分组。先安装 Miniforge（M 系列 Mac 选 **arm64**，Intel 选 **x86_64**），执行 `xcode-select --install` 并等待完成，重新打开终端。下载 WFCRL 基础包到下载目录，从 `main` 源码根目录执行下列命令。[Miniforge](https://conda-forge.org/download/) · [WFCRL 基础包](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.1/wfcrl-dependency-0.5.1.tar.gz)
 
 ```bash
 conda create -n wfrl-full -c conda-forge python=3.11 pip git openmpi "mpi4py>=3.1.5,<5" \
   openfast=3.5.3 "cmake<4" c-compiler cxx-compiler fortran-compiler ffmpeg
 conda activate wfrl-full
-git clone --branch main https://github.com/snode11/wind-farm-blender.git
-cd wind-farm-blender
-tar -xzf ~/Downloads/wfcrl-dependency-0.5.1.tar.gz
+python scripts/restore_wfcrl.py ~/Downloads/wfcrl-dependency-0.5.1.tar.gz
 python -m pip install -r requirements.txt
 python -m pip check
 ```
 
-资源下载位置不同则调整解压路径；已有源码时跳过克隆并进入实际仓库根目录。`wfcrl-env/` 由资源包恢复，pip 同时安装它与根项目的可编辑包。Conda 安装 OpenFAST **3.5.3**（含原生 `FAST.Farm`）、OpenMPI、编译工具、FFmpeg 与 `pythonw`；[OpenFAST 官方文档](https://openfast.readthedocs.io/en/dev/source/install/)支持通过 conda-forge 安装。`cmake<4` 用于编译资源包中的控制器工程，控制器编译和后端检查见下节；Blender 单独安装。
+工作区的[恢复脚本](../../scripts/restore_wfcrl.py)校验公开 0.5.1 基础包与[随源码分发的补充包](../../dependencies/wfcrl-workspace-sources.tar.gz)，将两者还原为 `wfcrl-env/`。补充包提供实时风向、海上方向变换和 `compact24` 等研究入口所需的源码与模板。目标目录已存在时，同一条命令逐文件核对并列出缺失或内容不同的路径，保留本地修改、编译产物和其他额外文件。可用 `--destination /path/to/new-dir` 恢复独立副本。复现已发布的 0.5.1 时，从 `v0.5.1` 标签取得项目源码，在其根目录直接解压同版依赖包。公开附件见[交付说明](../PUBLICATION.md)。
+
+pip 同时安装 WFCRL 与根项目的可编辑包。Conda 安装 OpenFAST **3.5.3**（含原生 `FAST.Farm`）、OpenMPI、编译工具、FFmpeg 与 `pythonw`。[OpenFAST 官方安装说明](https://openfast.readthedocs.io/en/dev/source/install/)。`cmake<4` 用于编译资源包中的控制器工程，控制器编译和后端检查见下节。Blender 单独安装。
 
 数值组合使用 NumPy 1.26.4、FLORIS 3.5、Gymnasium 0.29.1、PettingZoo 1.24.3、SB3 2.3.2 和 OpenCV 4.11；同一环境只安装 `opencv-python`，不同时安装其他提供 `cv2` 的包。Intel macOS 的 PyTorch 固定为 2.2.2，Apple Silicon 使用 `torch>=2.2,<3`；Python、MPI、求解器和控制器须使用相同 CPU 架构，避免混用 Rosetta 与原生二进制。MPI 安装方式见 [mpi4py 官方说明](https://mpi4py.github.io/mpi4py/stable/html/install.html)。
 
@@ -83,7 +83,7 @@ mpiexec -n 1 python scripts/experiments/smoke_fastfarm.py
 
 M 系列 Mac 的文件类型应包含 `arm64`，Intel 为 `x86_64`。短仿真须正常退出、打印测量数据并出现 `SMOKE_OK`；这些命令是安装与检查入口，不代表目标机器已经通过验收。生成新来流还需可用的 TurbSim，Blender 5.2+ 及扩展按[安装说明](../blender/INSTALL.md)准备。手动视频监管要求 `os.waitid` / `os.WNOWAIT`；已检查的 macOS Python 3.11 环境不具备这些接口，不能据此环境声明该功能可用。
 
-机组控制器 [DISCON.F90](../../wfcrl-env/wfcrl/simulators/fastfarm/src/DISCON/DISCON.F90) 的基线行为：未下发外部变桨指令时，集体变桨 PI 按 8 °/s 速率上限从上一指令推进，并限制在 0–90°；发电机转速达到额定，或原生桨距不小于 1° 时，转矩取恒功率段。下发外部变桨时，实际桨距取外部指令与基线 PI 输出的较大值，转矩分段只按转速判定；下发外部转矩时直接替换基线转矩。修改控制器源码后须在各平台重新编译 `DISCON_WT1.dll`。在本机 macOS arm64 单机算例的控制窗口中，8 m/s 为 9.04 rpm、0°、1.707 MW，12 m/s 为 12.10 rpm、约 3.0°、5.000 MW，28 m/s 为 12.10 rpm、约 25.9°、5.000 MW；这些是该平台的运行结果，不是其他平台的验收结论。
+机组控制器 `wfcrl-env/wfcrl/simulators/fastfarm/src/DISCON/DISCON.F90` 的基线行为：未下发外部变桨指令时，集体变桨 PI 按 8 °/s 速率上限从上一指令推进，并限制在 0–90°；发电机转速达到额定，或原生桨距不小于 1° 时，转矩取恒功率段。下发外部变桨时，实际桨距取外部指令与基线 PI 输出的较大值，转矩分段只按转速判定；下发外部转矩时直接替换基线转矩。修改控制器源码后须在各平台重新编译 `DISCON_WT1.dll`。在本机 macOS arm64 单机算例的控制窗口中，8 m/s 为 9.04 rpm、0°、1.707 MW，12 m/s 为 12.10 rpm、约 3.0°、5.000 MW，28 m/s 为 12.10 rpm、约 25.9°、5.000 MW；这些是该平台的运行结果，不是其他平台的验收结论。
 
 macOS 本机求解通过 [MPI 环境配置](../../wfrl/mpi_runtime.py) 默认使用 `OMPI_MCA_btl=self,tcp` 和 `OMPI_MCA_btl_tcp_if_include=lo0`，避免动态生成的求解器进程选择不可达的数据接口。Blender 启动器、隔离 worker、`FastFarmDriver` 和上面的冒烟入口共用此配置；直接脚本须在导入 `mpi4py` 或 `wfcrl` 前调用 `configure_local_mpi()`。已有 BTL、PML 和 TCP 接口包含／排除配置保持优先，Linux 与 Windows 不添加这些默认值。新建 MPI 作业会清除继承的作业身份，已在运行的 MPI rank 保留自身身份。此默认值适用于同一台 Mac，多主机运行须显式配置可达接口；它不设置 PRTE 的管理通信接口。修改配置后重新启动后端进程。
 

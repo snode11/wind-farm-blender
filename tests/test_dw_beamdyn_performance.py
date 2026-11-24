@@ -9,6 +9,21 @@ import pytest
 from scripts.experiments.benchmark_beamdyn import compare_metrics, prepare
 
 
+def test_threaded_beamdyn_reference_selection():
+    from scripts.experiments.benchmark_beamdyn import CANDIDATES, is_reference, select_reference
+    assert is_reference('reference_omp3', CANDIDATES['reference_omp3'])
+    assert not is_reference('reference_omp3', {'DT': .01})
+    assert not is_reference('fast_omp3', CANDIDATES['fast_omp3'])
+    three = {'variant': 'reference_omp3'}
+    one = {'variant': 'production_reference'}
+    refs = {(8, 'reference_omp3'): three}
+    assert select_reference(refs, 12, 3) is None
+    assert select_reference(refs, 8, 1) is three
+    refs[8, 'production_reference'] = one
+    assert select_reference(refs, 8, 3) is three
+    assert select_reference(refs, 8, 1) is one
+
+
 def statistics():
     metrics = {'power': dict(unit='kW', mean=1700., std=.3)}
     for blade in (1, 2, 3):

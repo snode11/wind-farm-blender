@@ -1,6 +1,18 @@
 # FAST.Farm 风况请求、输入与统计
 
-本文描述工作区 [fastfarm_driver.py](../../wfrl/fastfarm_driver.py) 与 [interface.py](../../wfcrl-env/wfcrl/interface.py) 的风况接口。支持平地条件下按算例／回合指定稳态风和 BTS 的来流方向；不支持运行中途改变方向。输入核对和短算例对比不代表数值收敛或实机验证。
+本文描述工作区 [FastFarmDriver](../../wfrl/fastfarm_driver.py) 与恢复后的 `wfcrl-env/wfcrl/interface.py`。平地算例支持按回合指定稳态风和 BTS 风向。陆上解析风还支持在同一回合内接收风向指令。后端文件的取得方式见[依赖恢复](../setup/setup_local.md#2-macos-完整-python-环境)。
+
+## 运行中指定风向
+
+陆上场景用 `inflow: {speed: 8, direction: 300, live_direction: true}` 选择固定场地的解析风。Bridge 的 `scene.load` 和支持场景的运行请求也可用 `scene_overrides` 覆盖该段，接口见[场景风况覆盖](../development/BlenderBridge协议.md#场景风况覆盖)。初始来向为 `inflow.direction`，轮毂风速、参考高度和幂律切变来自实际输入。运行中在两次 MPI 交换之间调用 `SceneRuntime.set_wind_direction(bearing)` 或 `FastFarmDriver.set_wind_direction(bearing)`。直接构造驱动可传 `live_wind=True`，使用低层接口时在初始化前调用 `FastFarmInterface.enable_live_wind()`。角度按气象来向解释，270° 对应速度沿场地 +X。
+
+回执中的 `effective_native_time_s` 是第一帧达到目标方向的仿真秒数。已发布的帧保留各自的来流，同一未发布窗口采用最后接收的指令。可传入有限非负的 `transition_s` 沿最短圆弧在低分辨率原生时钟上转向，多步时回执另给出 `first_change_native_time_s`、`transition_steps`。剩余窗口不足会拒绝指令。转子和尾流在固定机位连续演化，机舱偏航指令独立。跨北向渐变和近 90° 突变的原生失稳记录见[本机风向验证](../blender/发布状态与验证范围.md#fastfarm-工作区源码与原生验证)。
+
+解析风以 `Mod_AmbWind=1` 消费低／高分辨率 VTK 速度场，水平匀质，垂向遵循输入幂律剖面。回合内可改参数为来向。已有 BTS 的速度分量随文件时钟播放。为避免 v3.5.3 ASCII VTK 读取的线程竞争，启动设置向原生 FAST.Farm 子进程传 `OMP_NUM_THREADS=1`，父进程的线程设置独立配置。
+
+默认按已完成的 MPI 交换回收旧 VTK 帧，保留当前低分辨率时段、前两个时段及已发布的预读帧。`wind_conditions.live_wind` 保存网格、时钟、`frame_retention` 和带交换序号的指令回执。需要保存全部 VTK 输入时，在低层接口启动前使用 `enable_live_wind(keep_frames=True)`，或给下列复算命令加 `--keep-wind-frames`，并保留算例目录。
+
+从仓库根目录运行 `python -m scripts.experiments.live_wind_case --stdin --output /tmp/live-wind-case --fastfarm /path/to/FAST.Farm`。在最后两个交换前，收到功率反馈时可输入角度，回车继续原方向。结束后用三个轮毂高度的环境风与扰动风探针核对结果。输出目录须为新路径。见[试验脚本](../../scripts/experiments/live_wind_case.py)及[原生读取实现](https://github.com/OpenFAST/openfast/blob/v3.5.3/modules/awae/src/AWAE.f90)。
 
 ## 三层记录与保存
 
@@ -22,16 +34,16 @@
 
 - YAML `inflow.direction` 通过 `Scene.make_case()` 的 `direction` 传入算例，支持稳态风和 `inflow.turbulence` 指定的 BTS。
 - `FastFarmDriver.reset(wind_direction=300.)`、`FastFarmInterface.init(wind_direction=300.)` 和训练 CLI `--wind-direction 300` 为显式回合请求，优先于算例默认方向。未指定时使用算例方向；默认算例仍为270°。
-- `create_ff_case({... , "direction": 300.}, output_dir=...)` 为直接算例生成接口。省略 `direction` 或给270°及其等价值时，使用原有生成路径，不写方向 sidecar，生成文件字节保持一致。
+- `create_ff_case({... , "direction": 300.}, output_dir=...)` 为直接算例生成接口。陆上算例省略 `direction` 或给270°及其等价值时，不写方向 sidecar，生成文件字节保持一致。
 - 场景 YAML 范围为 `[0, 360)`；接口接受有限实数并模360°规范化，与270°相差不超过 `1e-8°` 时按270°处理。
 
 `application.wind_direction` 保存实际方向与来源（`reset_request` / `case_direction`）；非270°算例还保存 `<主输入名>.direction.json`。该文件包含原始世界机位、求解机位、旋转矩阵、平移、偏航显示偏移、域覆盖和270°参考网格，重新加载或多次 reset 不累计旋转。保留该 sidecar 才能重新加载非270°算例的世界坐标身份。运行记录的 `loaded_inputs.direction_identity` 保存其摘要；`coordinates.transform` 保存相同坐标合同。FAST.Farm 主输入中的机位始终是实际求解坐标。旋转算例与270°算例使用同一套环境风场网格构造（模板 `dY_Low`／`dZ_Low`／`NY_Low`／`NZ_Low`、`DT_High/10` 采样、高分辨率域 `extent_YZ=1.2D`），因此方向改变只改变机位和低分辨率域长度，不改变网格分辨率；横向宽度在需要时按旋转后机位跨度加 2.4D 余量扩展。
 
-**上层标记：**`SceneRuntime.reset()` 把场景方向记为 `upstream_request.scene.wind_direction_role=case_generation`，表示方向在生成算例时以布局旋转应用。应以 `application`、`coordinates.transform` 和回读输入判定生效方向。未显式请求时 `requested.wind_direction=None` 表示使用算例默认值，不表示忽略 YAML。BTS 的标量场景风速仍为 `overridden_by_bts`。
+固定来向场景的 `upstream_request.scene.wind_direction_role` 为 `case_generation`，未传显式方向时 `requested.wind_direction=None`，采用生成算例的初始值。解析风使用 `live_vtk`，初始来向由 reset 传入，运行时 `application.wind_direction` 随已消费时刻更新。BTS 的场景标量风速标为 `overridden_by_bts`。以 `application`、坐标记录和回读输入判定实际工况。
 
 ## 接受与拒绝的请求
 
-接口当前接受 `Mod_AmbWind=2`，且 InflowWind 为稳态 `WindType=1` 或 BTS `WindType=3`，要求 `PropagationDir=0`、`VFlowAng=0`。`WindRequestError` 保存 `record` 和逐项 `not_applied` 原因，在启动求解器之前拒绝以下情况：
+按回合设置风况时使用 `Mod_AmbWind=2`，且 InflowWind 为稳态 `WindType=1` 或 BTS `WindType=3`，要求 `PropagationDir=0`、`VFlowAng=0`。`WindRequestError` 保存 `record` 和逐项 `not_applied` 原因，在启动求解器之前拒绝以下情况：
 
 - 风速为布尔、字符串、非有限、零或负数；BTS 模式指定任意标量风速，即使等于文件均值；调用方风速与环境转发值不一致。
 - 风向为布尔、字符串或非有限数值；调用方方向未转发或与环境转发值不一致；旋转后域覆盖不足，或非平地（`WT_Z != 0`）输入。
@@ -40,15 +52,15 @@
 - 输入不可读、BTS 缺失／内容与选择不符、风速写入回读不符、准备时风场文件身份变化；BTS 网格／时间轴或统计高度无效、回合时长非正或非有限。
 - 非法 `bts_role`，稳态模式提供 BTS 证据，或在未声明 `gust_superposed` 时提供独立 `background_bts`。
 
-请求预检失败不写入风速；准备和回读失败时恢复 InflowWind、主输入和方向 sidecar 的原字节，不启动求解器。可执行文件校验或 MPI 启动错误另存 failed 并抛出相应异常，不能统一称作 `WindRequestError`。
+请求预检失败时保持输入。准备和回读失败时恢复 InflowWind、主输入、方向 sidecar，以及已修改的海上波向输入与物理记录。可执行文件校验或 MPI 启动错误记录为 `failed` 并抛出相应异常。
 
 稳态模式允许有限正风速并核对 `HWindSpeed`；未指定时，驱动保留环境的风速抽样，记录中不会把抽样值冒充用户请求。BTS 以实际加载文件为准，不使用模板里未生效的 `HWindSpeed` 覆盖风场。
 
 ## 平地坐标变换与偏航
 
-设气象风向为 `d`，世界来流的流向角为 `270°−d`。先围绕布局包围盒中心把 XY 旋转 `d−270°`，再平移，使求解坐标的最小 X 保持原值、横向 Y 包围盒居中于0；Z 和机组编号不变。`solver_xy = R @ world_xy + translation`，逆变换为 `world_xy = R.T @ (solver_xy − translation)`。平移不改变平地、水平齐次来流下的机组相对几何。
+设气象风向为 `d`，世界来流的流向角为 `270°−d`。陆上固定来向将 XY 旋转 `d−270°` 后平移，保持最小 X，并将横向 Y 包围盒居中于 0。OC3 使用绕固定场地原点的旋转，保留波场相位原点，并按同一角度变换 HydroDyn 波向。Z 和机组编号固定。`solver_xy = R @ world_xy + translation`，逆变换为 `world_xy = R.T @ (solver_xy − translation)`。见[海上波场合同](../development/OC3海上单桩与波浪.md#fastfarm-波浪场合同)。
 
-求解器继续使用 `Mod_AmbWind=2`、`PropagationDir=VFlowAng=0`，风沿求解 +X 传播。低／高分辨率网格均由旋转后机位传给 `fastFarmBoxExtent` / `fastFarmTurbSimExtent` 重算；不改变 OpenFAST 结构、控制步长、BTS 样本或默认270°网格。非270°高分辨率横向／垂向目标宽度使用1.3D，并检查取整后的实际网格包含叶轮且处于低分辨率域内。高分辨率时间步保留对应输入的采样时间步。
+固定来向使用 `Mod_AmbWind=2`、`PropagationDir=VFlowAng=0`，风沿求解 +X 传播。低／高分辨率网格由实际机位传给 `fastFarmBoxExtent` 或 `fastFarmTurbSimExtent` 核对。范围系数 `extent_X=extent_YZ=1.2` 与 270° 构造一致。检查离散后的高分辨率网格包含叶轮，并落在低分辨率域内。
 
 选择布局旋转是为了让稳态和 TurbSim 共用一条风对齐路径。直接修改 `PropagationDir` 会使湍流盒与 FAST.Farm 网格失去对齐；`Mod_AmbWind=3` 还需要同步各高低分辨率输入，本接口未实现该路径。依据：[FAST.Farm 输入约束](https://openfast.readthedocs.io/en/main/source/user/fast.farm/InputFiles.html)、[OpenFAST 维护者关于布局旋转与湍流网格的说明](https://forums.nlr.gov/t/wind-wave-propagationdir/1440?page=2)。
 
@@ -56,7 +68,7 @@
 
 前端 snapshot 保留世界机位，以实际 `application.wind_direction` 替换场景显示方向；偏航通道的 provenance 携带世界角偏移。实时姿态、来流示意箭头和 DisXY 网格消费同一变换；DisXY 只旋转网格坐标，不改变标量速度值。原始 `.out`、VTK 和载荷／位移向量仍在其求解器声明坐标系，不自动转换为世界分量。前端验证为宿主合同，不包含可见窗口。
 
-显式270°记为 `MATCHES_FIXED_COORDINATES`；未指定且算例为270°时记为 `input_file`。非270°及从旋转态恢复270°完成回读后记为 `applied`。运行中的方向变更由 `init` 拒绝，`update_wind` 明确抛出 `NotImplementedError`；须结束／关闭当前回合再 reset。
+显式270°记为 `MATCHES_FIXED_COORDINATES`；未指定且算例为270°时记为 `input_file`。非270°及从旋转态恢复270°完成回读后记为 `applied`。运行中的解析风选择 `live_direction` 后，通过 `set_wind_direction` 或 `update_wind(wind_direction=…)` 提交风向。固定输入使用下一次 reset 更换方向。
 
 ## 湍流盒横向覆盖
 
@@ -74,7 +86,7 @@ BTS 在风对齐求解坐标中使用，文件不被旋转、重采样或扩宽�
 
 MPI 统计在接口 running 状态下按接收交换累计，保留无效样本数量；风速采用总体标准差，风向采用圆周均值及合向量长度。记录保留初始化／预热／关闭排空范围的说明，首个接收样本为时间原点，绝对求解时刻没有随 MPI 传入。`control_start_sample_index` 在驱动重置返回前记录，调用方之后追加的预热不会自动重新标记。
 
-`statistics.turbine_hub` 是 DISCON 轮毂风速，不是背景纵向风速、转子面积均值或独立自由来流。`downstream_wake_affected` 选择求解坐标中 X 大于最前机组的机组，统计包含湍流、阵风、尾流和瞬态，不能单独分离尾流亏损。`statistics.farm_inflow` 与运行统计核对请求自由入流的结论仍为 **unavailable**；独立场内入流探针**待实现**。驱动的 BTS 参考 `u_inf` 来自完整文件轮毂层均值，供正式 CLI 的 `power_norm` 诊断使用，不是本回合场内入流采样，也不是环境 reward 的分母。
+`statistics.turbine_hub` 是 DISCON 轮毂风速，包含湍流、阵风、尾流与瞬态。固定来向的 `downstream_wake_affected` 按求解坐标中的 X 选择位于首台下游的机组。实时解析风的机组归因随方向变化，该字段为 `unavailable`，保留各机轮毂统计。内置 `statistics.farm_inflow` 仍为 `unavailable`，专项原生探针单独输出环境风及扰动风。BTS 的 `u_inf` 来自完整文件轮毂层均值，用于正式 CLI 的 `power_norm` 诊断。
 
 reward 的有效要求是同一步功率与来流归一化；实际 MPI 路径在 `PowerBuffer.get_agg(window=1)` 中对最近两条功率取均值，而来流只取最新一条，未严格同步。为保持与既有训练结果可比，暂不修改该偏差；[归一化要求与实际状态](MAPPO_SETUP.md#奖励归一化要求与实际状态)记录调用链和限制。
 
@@ -87,9 +99,9 @@ reward 的有效要求是同一步功率与来流归一化；实际 MPI 路径�
 
 训练在 `upstream_request.training` 保存原始 `wind_speed`、`wind_direction`、`wind_sched` 及用途。风速按入口标为 `overridden_by_scene`、`overridden_by_schedule` 或 `solver_request`；方向标为 `solver_request`。显式CLI方向优先于风速调度所带方向，未提供时保留调度方向；场景模式未显式提供方向则使用算例中的 YAML 方向。训练CLI的非场景、稳态场景和BTS场景均沿该求解请求链传递方向，由底层决定接受或拒绝。
 
-**要求与入口限制：**不支持的显式风况应可追溯并明确拒绝。场景、训练请求与生效输入分别核对；独立场内入流探针、运行中途风向变化和非平地旋转未实现。
+**要求与入口限制：**不支持的显式风况应可追溯并明确拒绝。场景、训练请求与生效输入分别核对；固定场地的解析风有原生环境风探针与回合内指令验证。BTS 文件按已保存的速度分量和时钟运行，非平地旋转仍待实现。
 
-静态行为依据还包括 [风况合同测试](../../tests/test_fastfarm_wind_conditions.py) 与 [训练完整性测试](../../tests/test_fastfarm_training_integrity.py)。[方向合同测试](../../tests/test_fastfarm_direction.py) 覆盖逐字节默认兼容、旋转／逆变换、域覆盖、回合请求和回读回滚；[前端宿主合同](../../blender_frontend/tests/test_frontend_wind_direction.py) 覆盖世界机位、实际方向、偏航与 DisXY。独立场内探针尚未提供。
+软件检查入口包括[风况合同](../../tests/test_fastfarm_wind_conditions.py)、[训练完整性](../../tests/test_fastfarm_training_integrity.py)、[坐标与回合方向](../../tests/test_fastfarm_direction.py)、[实时解析风与 VTK 回收](../../tests/test_world_model_engineering.py)及[前端坐标合同](../../blender_frontend/tests/test_frontend_wind_direction.py)。
 
 ## 使用示例
 

@@ -13,6 +13,7 @@ import numpy as np
 
 REFERENCE_DT = .00125
 PRIMARY_SETTINGS = ('DT', 'InterpOrder', 'NumCrctn')
+REFERENCE_VARIANTS = ('production_reference', 'reference', 'reference_omp3')
 CANDIDATES = {
     'reference': {},
     'dt0025': {'DT': .0025},
@@ -56,7 +57,19 @@ CANDIDATES = {
     'reference_omp3': {'profile': 'reference', 'threads': 3},
     'fast_omp3': {'profile': 'fast', 'threads': 3},
     'fast_omp6': {'profile': 'fast', 'threads': 6},
+    'sections_stride2': {'section_stride': 2, 'DT': 1 / 460, 'threads': 3},
+    'sections_stride3': {'section_stride': 3, 'DT': 1 / 460, 'threads': 3},
+    'sections24': {'section_count': 24, 'DT': 1 / 460, 'threads': 3},
+    'sections28': {'section_count': 28, 'DT': 1 / 460, 'threads': 3},
+    'sections30_regular': {'section_stride': 2, 'section_count': 30, 'DT': 1 / 460, 'threads': 3},
+    'sections31_regular': {'section_stride': 2, 'section_count': 31, 'DT': 1 / 460, 'threads': 3},
+    'projected_stride2': {'section_stride': 2, 'project_sections': True, 'DT': 1 / 460, 'threads': 3},
+    'projected_stride3': {'section_stride': 3, 'project_sections': True, 'DT': 1 / 460, 'threads': 3},
 }
+for _count in (20, 22, 24, 26, 28, 32):
+    CANDIDATES[f'span{_count}'] = {'section_count': _count, 'uniform_span': True, 'DT': 1 / 460, 'threads': 3}
+for _denominator in (500, 520):
+    CANDIDATES[f'span24_{_denominator}'] = {**CANDIDATES['span24'], 'DT': 1 / _denominator}
 for _order in (3, 4):
     for _dt in (.0025, .005):
         CANDIDATES[f'order{_order}_dt{str(_dt).split(".")[1]}'] = {'order_elem': _order, 'DT': _dt}
@@ -74,29 +87,35 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def summarize_metrics(path, seconds, *, blade_torsion=True, discard=30.):
+def is_reference(name, settings):
+    return name in REFERENCE_VARIANTS and settings == CANDIDATES[name]
+
+
+def select_reference(references, speed, threads):
+    available = [references[speed, name] for name in REFERENCE_VARIANTS if (speed, name) in references]
+    for result in available:
+        if CANDIDATES[result['variant']].get('threads', 1) == threads:
+            return result
+    return available[0] if available else None
+
+
+def summarize_metrics(path, seconds, *, blade_torsion=True, discard=30., expected_dt=None):
     """Called only after the native solver exits; keep every blade's acceptance metrics."""
-    from wfrl.solver_outputs import OutputReader
+    from wfrl.solver_outputs import read_native_table
     from wfrl.blade_torsion import elastic_twist_degrees
-    reader = OutputReader(path)
-    rows = []
-    size = Path(path).stat().st_size
-    while reader.offset < size and not reader.error:
-        reader.advance(seconds + 1.)
-        rows.extend(reader.interval)
-    if reader.error or not rows or reader.partial or reader.future:
-        raise ValueError(f'Incomplete output: {path}: {reader.error}')
-    data = np.array([[float(x.replace('D', 'E')) for x in row] for _, row in rows])
-    if not np.isfinite(data).all() or abs(data[-1, 0] - seconds) > 5.1e-5:
-        raise ValueError('Nonfinite or unfinished native output')
+    names, units, data = read_native_table(path, seconds)
+    if expected_dt is not None:
+        ticks = np.arange(round(seconds / expected_dt) + 1) * expected_dt
+        if data.shape[0] != len(ticks) or not np.allclose(data[:, 0], ticks, atol=1.e-8, rtol=0):
+            raise ValueError(f'Expected complete {expected_dt:g} s native output clock: {path}')
     window = data[(data[:, 0] >= discard) & (data[:, 0] <= seconds)]
     if len(window) < 2:
         raise ValueError('Insufficient statistics window')
 
     def series(name, unit):
-        i = reader.names.index(name)
-        if reader.units[i] != unit:
-            raise ValueError(f'{name}: expected {unit}, got {reader.units[i]}')
+        i = names.index(name)
+        if units[i] != unit:
+            raise ValueError(f'{name}: expected {unit}, got {units[i]}')
         return window[:, i]
 
     values = {'power': ('kW', series('GenPwr', 'kW'))}
@@ -140,8 +159,112 @@ def compare_metrics(current, reference):
     return dict(passed=all(v['passed'] for v in checks.values()), checks=checks)
 
 
+def material_stations(properties, required, count, *, uniform_span=False):
+    """Refine the longest unresolved span interval or the largest material interpolation error."""
+    span = properties['span']
+    keep = sorted(set(required))
+    if (type(count) is not int or not keep or keep[0] != 0 or keep[-1] != len(span)-1
+            or not len(keep) <= count <= len(span) or np.any(np.diff(span) <= 0)):
+        raise ValueError('section_count must cover all gauges and fit the native property table')
+    if not uniform_span:
+        tables = np.column_stack([properties[k].reshape(len(span), -1) for k in ('K', 'M')])
+        scale = np.max(np.abs(tables), axis=0)
+        tables = tables[:, scale > 0]
+        floor = .001 * scale[scale > 0]
+    while len(keep) < count:
+        if uniform_span:
+            intervals = [(a, b) for a, b in zip(keep, keep[1:]) if b > a + 1]
+            a, b = max(intervals, key=lambda ab: span[ab[1]] - span[ab[0]])
+            midpoint = (span[a] + span[b]) / 2
+            index = a + 1 + int(np.argmin(np.abs(span[a+1:b] - midpoint)))
+        else:
+            interpolated = np.column_stack([np.interp(span, span[keep], column[keep]) for column in tables.T])
+            errors = np.max(np.abs(tables - interpolated) / np.maximum(np.abs(tables), floor), axis=1)
+            errors[keep] = -1.
+            index = int(np.argmax(errors))
+        keep = sorted([*keep, index])
+    return keep
+
+
+def project_sections(properties, keep):
+    """Fit linear sectional matrices with fixed ends and conserved span integrals."""
+    span = properties['span']
+    coarse = span[keep]
+    lengths = np.diff(span)
+    offsets = np.array([.5 - .5 / np.sqrt(3.), .5 + .5 / np.sqrt(3.)])
+    points = (span[:-1, None] + lengths[:, None] * offsets).ravel()
+    weights = np.repeat(lengths / 2., 2)
+    def basis(knots):
+        return np.column_stack([np.interp(points, knots, col) for col in np.eye(len(knots))])
+    fine, shape = basis(span), basis(coarse)
+    interior, ends = shape[:, 1:-1], shape[:, [0, -1]]
+    integrals = interior.T @ weights
+    gram = interior.T @ (weights[:, None] * interior)
+    system = np.block([[gram, integrals[:, None]], [integrals[None, :], np.zeros((1,1))]])
+    result = {'span': coarse}
+    for key in ('K', 'M'):
+        original = properties[key].reshape(len(span), 36)
+        residual = fine @ original - ends @ original[[0,-1]]
+        rhs = np.vstack((interior.T @ (weights[:, None] * residual), weights @ residual))
+        fit = np.linalg.solve(system, rhs)[:-1]
+        matrices = np.vstack((original[0], fit, original[-1])).reshape(len(coarse),6,6)
+        if np.any(np.linalg.eigvalsh(matrices) <= 0):
+            raise ValueError(f'Projection gives a nonpositive {key} tensor')
+        result[key] = matrices
+    return result
+
+
+def apply_candidate(farm, settings):
+    """Write a research blade deck and redirect every turbine in an already prepared case."""
+    from wfcrl.simul_utils import FASTInputFile
+    entries = FASTInputFile(str(farm))['WindTurbines']
+    primary_files = [farm.parent / str(row[3]).strip('"') for row in entries]
+    first = FASTInputFile(str(primary_files[0]))
+    original = (farm.parent / first['BDBldFile(1)'].strip('"')).resolve()
+    bd = FASTInputFile(str(original))
+    derived = original.with_name('DW_BeamDyn.dat')
+    for key, value in settings.items():
+        if key not in (*PRIMARY_SETTINGS, 'threads', 'minimal', 'section_stride', 'section_count', 'project_sections', 'uniform_span'):
+            bd[key] = value
+    if 'section_stride' in settings or 'section_count' in settings:
+        stride = settings.get('section_stride', 2)
+        if type(stride) is not int or stride < 2 or int(bd['quadrature']) != 2:
+            raise ValueError('section_stride requires trapezoidal quadrature and an integer stride of at least two')
+        blade = FASTInputFile(str(original.parent / bd['BldFile'].strip('"')))
+        properties = blade['BeamProperties']
+        stations = len(properties['span'])
+        gauges = [int(n) - 1 for n in bd['OutNd']]
+        required = {0, 1, stations-2, stations-1, *gauges}
+        if 'section_stride' in settings:
+            required.update(range(0, stations, stride))
+        keep = (material_stations(properties, required, settings['section_count'], uniform_span=settings.get('uniform_span', False))
+                if 'section_count' in settings else sorted(required))
+        blade['BeamProperties'] = (project_sections(properties, keep) if settings.get('project_sections') else
+                                   {key: values[keep] for key, values in properties.items()})
+        blade['station_total'] = len(keep)
+        section_file = original.with_name('DW_SectionProperties.dat')
+        blade.write(str(section_file))
+        bd['BldFile'] = f'"{section_file.name}"'
+        bd['OutNd'] = [keep.index(index) + 1 for index in gauges]
+    if settings.get('minimal') or int(bd['quadrature']) == 1:
+        bd['NNodeOuts'] = 0
+        bd['OutList'] = ['', 'RootMxr', 'RootMyr', 'TipTDxr', 'TipTDyr', 'TipRDxr', 'TipRDyr', 'TipRDzr']
+    elif settings.get('refine') == 2:
+        bd['OutNd'] = [1, 19, 37, 55, 73, 97]
+    bd.write(str(derived))
+    for path in primary_files:
+        primary = FASTInputFile(str(path))
+        for key in PRIMARY_SETTINGS:
+            if key in settings:
+                primary[key] = settings[key]
+        for blade in (1, 2, 3):
+            primary[f'BDBldFile({blade})'] = '"../5MW_Baseline/DW_BeamDyn.dat"'
+        primary.write(str(path))
+    return derived
+
+
 def prepare(output, settings, seconds, turbines, speed):
-    from wfcrl.simul_utils import FASTInputFile, create_ff_case
+    from wfcrl.simul_utils import create_ff_case
     from wfcrl.fastfarm_physics import normalize_physics
     from wfrl.solver_outputs import prepare_case
     physics = {'blade_torsion': True}
@@ -160,28 +283,7 @@ def prepare(output, settings, seconds, turbines, speed):
     if 'profile' in settings:
         hashes = {str(p.relative_to(output)): sha256(p) for p in sorted(output.rglob('*')) if p.is_file()}
         return farm, hashes
-    primary_files = [farm.with_name(f'FFTest_WT{i + 1}.fst') for i in range(turbines)]
-    first = FASTInputFile(str(primary_files[0]))
-    original = (farm.parent / first['BDBldFile(1)'].strip('"')).resolve()
-    bd = FASTInputFile(str(original))
-    derived = original.with_name('DW_BeamDyn.dat')
-    for key, value in settings.items():
-        if key not in (*PRIMARY_SETTINGS, 'threads', 'minimal'):
-            bd[key] = value
-    if settings.get('minimal') or int(bd['quadrature']) == 1:
-        bd['NNodeOuts'] = 0
-        bd['OutList'] = ['', 'RootMxr', 'RootMyr', 'TipTDxr', 'TipTDyr', 'TipRDxr', 'TipRDyr', 'TipRDzr']
-    elif settings.get('refine') == 2:
-        bd['OutNd'] = [1, 19, 37, 55, 73, 97]
-    bd.write(str(derived))
-    for path in primary_files:
-        primary = FASTInputFile(str(path))
-        for key in PRIMARY_SETTINGS:
-            if key in settings:
-                primary[key] = settings[key]
-        for blade in (1, 2, 3):
-            primary[f'BDBldFile({blade})'] = '"../5MW_Baseline/DW_BeamDyn.dat"'
-        primary.write(str(path))
+    apply_candidate(farm, settings)
     # Experimental inputs intentionally bypass the production profile validator.
     # Their own complete file hashes replace, rather than reuse, the pre-patch identity.
     farm.with_suffix('.physics.json').unlink(missing_ok=True)
@@ -307,8 +409,10 @@ def main():
         if (old['seconds'], old['discard'], old['turbines'], old['solver_sha256']) != (
                 args.seconds, args.discard, args.turbines, sha256(args.fastfarm)):
             parser.error('reference duration, window, turbines or solver does not match')
-        references = {r['wind_speed']: r for r in old['results']
-                      if r['variant'] in ('reference', 'production_reference') and r['status'] == 'completed'}
+        for r in old['results']:
+            name = r['variant']
+            if r['status'] == 'completed' and is_reference(name, r.get('settings', CANDIDATES.get(name))):
+                references[r['wind_speed'], name] = r
     report = dict(seconds=args.seconds, discard=args.discard, turbines=args.turbines,
         solver=str(args.fastfarm), solver_sha256=sha256(args.fastfarm),
         sampling='0.25 s; inclusive window; population standard deviation; all three blades',
@@ -318,7 +422,7 @@ def main():
     def save():
         target.write_text(json.dumps(report, indent=2, allow_nan=False) + '\n', encoding='utf-8')
 
-    for name, settings in candidates.items():
+    for name, settings in sorted(candidates.items(), key=lambda item: not is_reference(*item)):
         for speed in args.winds:
             args.wind_speed = speed
             result = dict(variant=name, settings=settings, wind_speed=speed, status='preparing')
@@ -331,10 +435,13 @@ def main():
                 save()
                 result.update(execute(farm, args, settings.get('threads', 1)))
                 result['status'] = 'completed'
-                if name in ('reference', 'production_reference'):
-                    references[speed] = result
-                if speed in references:
-                    result['accuracy'] = compare_metrics(result['turbine_outputs'], references[speed]['turbine_outputs'])
+                baseline = is_reference(name, settings)
+                reference = result if baseline else select_reference(references, speed, settings.get('threads', 1))
+                if reference is not None:
+                    result['accuracy'] = compare_metrics(result['turbine_outputs'], reference['turbine_outputs'])
+                    result['accuracy']['reference_variant'] = reference['variant']
+                if baseline:
+                    references[speed, name] = result
             except Exception as exc:
                 result.update(status='failed', error=str(exc))
             save()

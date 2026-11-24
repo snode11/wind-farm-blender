@@ -50,6 +50,8 @@ FAST.Farm 实时遥测提供按求解器采样时间对齐的曲线与 JSON 导�
 
 ## 工作区训练与后端
 
+当前 `main` 支持用 `inflow.direction` 设置平地算例的回合风向，并为陆上解析风提供回合内风向指令。风场工具可按指定方向核对 TurbSim 盒的覆盖。直叶片 BeamDyn 可选 `compact24`，固定式 OC3 单桩可组合 BeamDyn 与斜来流。用法、实跑条件和适用范围见[风况接口](docs/training/FASTFarm风况.md)、[世界模型工况](docs/development/世界模型工况与叶片时空数据.md)及[工作区 FAST.Farm 验证](docs/blender/发布状态与验证范围.md#fastfarm-工作区源码与原生验证)。
+
 正式 CLI 与 Studio 检查点通过同目录临时文件校验后原子发布，CLI 拒绝覆盖已有文件；SB3 参数共享 IPPO 使用同代模型／归一化文件和清单原子切换，其他 SB3 入口的限制见[保存合同](docs/training/MAPPO_SETUP.md#检查点写入与产物选择)。正式 CLI 的协作式中断在完整更新边界保存，`save_interval=0` 也保存，恢复计数不一致时在启动后端前拒绝。
 
 Bridge 在 fatal 后停止向当前连接接纳新快照／训练统计，保留可发送的可靠事件供恢复补发；正式进程停止分别核对任务结果与资源清理，Windows 实机尚未验证。详见[Bridge 消息与停止合同](docs/development/BlenderBridge协议.md)。Driver 的缺测、角度单位、交换预算与算例保留见[接口说明](docs/training/MAPPO_SETUP.md#fastfarmdriver-测量与交换预算)。
@@ -86,13 +88,14 @@ GW184 使用[独立包操作说明](docs/blender/GW184三相机与缺陷编辑�
 | --- | --- |
 | `blender_frontend/` | Blender 扩展、正式离线资产及前端检查 |
 | `wfrl/`、`scripts/`、`tests/`、`scenes/` | 后端、训练、数据工具、合同测试与场景配置 |
+| `dependencies/` | 当前源码的 WFCRL 补充包，与指定公开基础包一同恢复 |
 | `blade_recon/`、`blade_recon0.2/`、`research/`、`projects/` | 独立研究实现、对照基线与机型输入；按各自 README 使用 |
 | `docs/` | 当前操作、实现合同、待实施要求及按对象解释的验证说明 |
 | `publication/`、`evidence/` | 发布与安装身份、原始软件验证及来源证据 |
 | `outputs/`、`results/` | 保存输入、研究结果和本地运行产物；已跟踪资产须按引用与资源清单保留 |
 | `dist/`、`slides/` | 独立净空演示清单、包身份旁文件与演示材料 |
 
-完整项目的 Python 环境统一使用根目录 [requirements.txt](requirements.txt)，文件顶部提供 macOS 简要安装命令。使用匹配架构的 Miniforge，由 conda 安装 Python 3.11、OpenMPI 与 OpenFAST 3.5.3（含原生 FAST.Farm）；恢复 WFCRL 资源后安装 Python 依赖，动态后端还需本机编译两个控制器。下载、编译与短仿真检查见[完整环境配置](docs/setup/setup_local.md#2-macos-完整-python-环境)。
+完整项目的 Python 环境统一使用根目录 [requirements.txt](requirements.txt)，文件顶部提供 macOS 简要安装命令。由 conda 安装匹配架构的 Python 3.11、OpenMPI 与 OpenFAST 3.5.3（含原生 FAST.Farm）。从 `main` 部署时，使用 [恢复脚本](scripts/restore_wfcrl.py)核对并合成公开基础包与仓库补充包，再安装 Python 依赖。动态后端还需本机编译两个控制器。下载、恢复、编译与短仿真检查见[完整环境配置](docs/setup/setup_local.md#2-macos-完整-python-环境)。
 
 当前源码、测试、研究工具与文档使用 [`main`](https://github.com/snode11/wind-farm-blender/tree/main) 分支。运行资源与证据分别随 Git 或 [project-resources-v1](https://github.com/snode11/wind-farm-blender/releases/tag/project-resources-v1) 提供，具体位置及取得方式见[分发说明](docs/PUBLICATION.md)。NREL 离线扩展构建所需正式载荷随 Git 提供；其他入口按需恢复对应资源。
 
