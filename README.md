@@ -1,6 +1,6 @@
 # Wind Farm Blender
 
-发布版本为 **0.5.1**（GitHub 标签 `v0.5.1`，Blender manifest 为 `0.5.1`）。安装与公开载荷身份以 `publication/daily-installation.json` 和发布交付记录为准。
+发布版本为 **0.5.1**（GitHub 标签 `v0.5.1`，Blender manifest 为 `0.5.1`）。安装与公开载荷身份以 `publication/daily-installation.json` 和发布交付记录为准。GitHub 主分支的后端、研究工具与依赖见 [main 分支的 FAST.Farm 源码](#main-分支的-fastfarm-源码)。
 
 面向风场仿真观察、相机数据制作和叶片重建研究的 Blender 工作台。公开扩展包含 [X100 仿真、文件回放与本地采集通道](docs/blender/X100雷达.md)，厂家设备解码与实测验收尚未完成。项目包含两个独立产品，均要求 **Blender 5.2+**。
 
@@ -14,6 +14,23 @@
 公开扩展的 **N → X100** 提供几何仿真、工程检测仿真、文件回放和本地采集通道。原安装位置、机舱侧面、T1 Down 相机位和尾部吊物口切换同一台雷达。机舱 XZ 显示同帧塔筒侧壁距离和可选零载荷参考。覆盖评价使用配套源码的离线工具。操作见[X100 雷达](docs/blender/X100雷达.md)。
 
 扩展可导入同源安装搜索报告，显示基于同帧塔面、声明的根部姿态和名义叶尖半径的叶片关联与叶尖估计。原始点云与模型结果分别显示；同源几何评价的叶尖位置误差仍为米级。命令、预算和限制见[X100 观测研究](docs/blender/X100观测研究.md)，保存结果见[研究验证](docs/blender/发布状态与验证范围.md#x100-观测研究工作区验证)。
+
+## main 分支的 FAST.Farm 源码
+
+下表是 GitHub 主分支提供的源码和工具。公开 **0.5.1** 扩展对应 `v0.5.1` 标签，本机日常安装按其实际载荷识别。[公开交付](publication/blender-0.5.1.json) · [本机安装](publication/daily-installation.json)
+
+| 功能 | 主分支提供什么 |
+| --- | --- |
+| 风向与 VTK 风场 | 平地算例可设初始来向。陆上解析风可在运行中通过 Python 指定新来向和过渡时长。VTK 默认滚动回收，可选保留整段输入。[风况接口](docs/training/FASTFarm风况.md#运行中指定风向) |
+| TurbSim 湍流盒 | 按风速、湍流强度和种子生成风盒，可指定宽度和所需方向。覆盖工具核查已有风盒的转子、计算域和平流时长。[生成与覆盖](docs/training/TurbSim湍流盒.md#风向覆盖) |
+| BeamDyn 叶片 | NREL 5 MW 直叶片可选 `fast`、`reference` 或 24 站、1/520 s 的 `compact24`。三叶叶尖扭角由原生旋转分量推导，性能工具可复用匹配的三线程参考 `reference_omp3`。[配置与对照](docs/development/BeamDyn叶片弹性扭转.md) |
+| OC3 海上单桩 | 20 m 水深的固定式 OC3 可同时使用斜来流和 BeamDyn，按场地坐标变换波传播方向，输出波面和泥线载荷。[海上模型](docs/development/OC3海上单桩与波浪.md) |
+| Blender 与 Bridge | Bridge 的场景配置可覆盖初始风向和实时解析风开关。工作区扩展的遥测卡标明叶尖扭角的派生来源，详情保留站号、原生分量和采样时刻。[场景配置](docs/development/BlenderBridge协议.md#场景风况覆盖) · [遥测操作](前端readme.md#10-连接后端与维护) |
+| 实验与数据工具 | 支持复算旧格式和带计时的偏航 CSV，分块读取超过 16 MiB 的完整原生输出，并导出发电、空转和锁定停机的三叶展向数据。仓库提供偏航疲劳、动态失速和世界模型工况的脚本、协议与摘要，原始长时序保存在本地。[脚本入口](scripts/README.md) · [实验摘要与证据](docs/development/世界模型工况与叶片时空数据.md) |
+
+从 `main` 配置后端时，用 `python scripts/restore_wfcrl.py /path/to/wfcrl-dependency-0.5.1.tar.gz` 恢复 `wfcrl-env/`。脚本会校验并合并 0.5.1 公开基础包与仓库补充包，后续按目标系统安装 Python 依赖并编译控制器。[源码补充包](dependencies/wfcrl-workspace-sources.tar.gz) · [完整安装步骤](docs/setup/setup_local.md#2-macos-完整-python-环境)
+
+本机源码回归记录为 **787 项通过**。三机 36 s 算例在两种 VTK 保留方式下原生数值逐值一致。三机 `compact24` 的 3 s 步进预算验证适用于记录中的 Apple M5 Pro、本机编译求解器和指定工况。[验证环境、结果与限制](docs/blender/发布状态与验证范围.md#fastfarm-工作区源码与原生验证)
 
 ## 当前身份与安装来源
 
@@ -49,8 +66,6 @@ FAST.Farm 实时遥测提供按求解器采样时间对齐的曲线与 JSON 导�
 0.5.1 随附[中文实验摘要](publication/blender-0.5.1/experiment-summary.md)、偏航／高风速 CSV、四组 TurbSim 来流及匹配的后端依赖源码。摘要覆盖风向／尾流、动态失速参数、BeamDyn 扭转、OC3 单桩、偏航和高风速；完整时序是否保留、统计窗口、失败状态与待确认门槛分别说明。附件见 [0.5.1 Release](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.1)。
 
 ## 工作区训练与后端
-
-当前 `main` 支持用 `inflow.direction` 设置平地算例的回合风向，并为陆上解析风提供回合内风向指令。风场工具可按指定方向核对 TurbSim 盒的覆盖。直叶片 BeamDyn 可选 `compact24`，固定式 OC3 单桩可组合 BeamDyn 与斜来流。用法、实跑条件和适用范围见[风况接口](docs/training/FASTFarm风况.md)、[世界模型工况](docs/development/世界模型工况与叶片时空数据.md)及[工作区 FAST.Farm 验证](docs/blender/发布状态与验证范围.md#fastfarm-工作区源码与原生验证)。
 
 正式 CLI 与 Studio 检查点通过同目录临时文件校验后原子发布，CLI 拒绝覆盖已有文件；SB3 参数共享 IPPO 使用同代模型／归一化文件和清单原子切换，其他 SB3 入口的限制见[保存合同](docs/training/MAPPO_SETUP.md#检查点写入与产物选择)。正式 CLI 的协作式中断在完整更新边界保存，`save_interval=0` 也保存，恢复计数不一致时在启动后端前拒绝。
 
