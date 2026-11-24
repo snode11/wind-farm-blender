@@ -17,7 +17,7 @@
 
 ## main 分支的 FAST.Farm 源码
 
-下表是 GitHub 主分支提供的源码和工具。公开 **0.5.1** 扩展对应 `v0.5.1` 标签，本机日常安装按其实际载荷识别。[公开交付](publication/blender-0.5.1.json) · [本机安装](publication/daily-installation.json)
+主分支 FAST.Farm 源码交付日期为 **2026-11-24（台北时间）**。公开 **0.5.1** 扩展对应 `v0.5.1` 标签，本机日常安装按其实际载荷识别。[公开交付](publication/blender-0.5.1.json) · [本机安装](publication/daily-installation.json)
 
 | 功能 | 主分支提供什么 |
 | --- | --- |
