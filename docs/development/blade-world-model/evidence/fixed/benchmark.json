@@ -1,0 +1,16 @@
+{
+  "true_h": 0.015,
+  "wm_h": 0.014408607835527538,
+  "fd_h": 0.014882874974848548,
+  "wm_native_residual_ratio": 0.039266270141956584,
+  "fd_native_residual_ratio": 0.007766366631724358,
+  "decision_limit": 0.1,
+  "wm_online_including_wind_read_seconds": 0.16459329100325704,
+  "wm_native_confirmation_seconds": 21.665162042016163,
+  "direct_native_seconds": 65.2117910409579,
+  "online_ratio": 396.1995695174931,
+  "end_to_end_with_native_confirmation_ratio": 2.9872891402644055,
+  "threads": 1,
+  "native_solves_for_fd": 3,
+  "native_solves_for_wm_confirmation": 1
+}

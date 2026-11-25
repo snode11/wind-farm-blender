@@ -6,6 +6,7 @@
 
 | 研究对象 | 当前结论与入口 |
 | --- | --- |
+| 单叶等效刚度 | 1 号叶片 35%–55% 展向区间已有单机预测、求导和有健康参照的反演结果。建议优先核验跨风种子的弯矩导数和对健康参照的依赖。[研究判断与原生观测](../development/blade-world-model/README.md#研究判断与优先问题) |
 | 静态NREL单叶片 | 正式v2保留，坐标及RGB边界候选未采用，完整几何验收待建立；[模块说明](../../wfrl/nrel_reconstruction/README.md) |
 | 动态NREL叶片 | `REVIEW_ONLY`、`DY1 NOT PASSED`，仅四个保存估计时刻，其余未插值；[动态方案](reconstruction/NREL_视频动态叶片与叶尖面外读数验证方案_v0.1.md) |
 | 共享材料点表面研究 | P2b `FAILED_GATE / REVIEW_ONLY`、主增益null；自动长身份延续失败，32帧联合几何数值结论不确定，局部恢复未执行；[当前研究与合同](../../research/blade-surface/README.md) |

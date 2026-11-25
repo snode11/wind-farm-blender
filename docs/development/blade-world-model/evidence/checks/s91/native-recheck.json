@@ -1,0 +1,11 @@
+{
+  "channels": [
+    "B1N049_TDxr",
+    "B1N025_MyL"
+  ],
+  "retained_rms_fraction": [
+    0.0443853200536217,
+    0.040848590685680176
+  ],
+  "native_full_source_sha256": "83e9cb90ada175830eecd43f8ec4a31b482fb9502b956dd52d0e8f32afa2cf2c"
+}

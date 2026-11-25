@@ -1,0 +1,17 @@
+{
+  "seed": 137,
+  "true_stiffness_change": 0.015,
+  "max_wind_difference_from_example_mps": 8.881784197001252e-16,
+  "world_model_estimate": 0.014408607835527538,
+  "direct_estimate": 0.014882874974848548,
+  "world_model_native_residual_ratio": 0.039266270141956584,
+  "direct_native_residual_ratio": 0.007766366631724358,
+  "residual_limit": 0.1,
+  "both_meet_limit": true,
+  "world_model_online_s": 0.17530462495051324,
+  "world_model_native_confirmation_s": 21.80718204099685,
+  "world_model_total_s": 21.982486665947363,
+  "direct_native_total_s": 65.90404291590676,
+  "online_speed_ratio": 375.9401267052185,
+  "validated_speed_ratio": 2.998024923995401
+}

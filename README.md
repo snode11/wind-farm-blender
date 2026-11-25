@@ -32,6 +32,10 @@
 
 本机源码回归记录为 **787 项通过**。三机 36 s 算例在两种 VTK 保留方式下原生数值逐值一致。三机 `compact24` 的 3 s 步进预算验证适用于记录中的 Apple M5 Pro、本机编译求解器和指定工况。[验证环境、结果与限制](docs/blender/发布状态与验证范围.md#fastfarm-工作区源码与原生验证)
 
+## 叶片可微世界模型
+
+本仓库提供单机叶片刚度研究的技术报告、逐种子记录和配对观测。可运行的 FAST.Farm 模块、冻结模型与参考包位于开发机独立的 OpenFAST 工作树。新风种子 137 上，10 秒叶尖位移和截面弯矩预测 NRMSE 为 **1.97% 和 2.26%**。固定控制、有可比健康参照时，**−1.50%** 的软化估得 **−1.4579%**，原生复核后的加权残差为初始值的 **2.82%**。两个正向闭环算例在只使用绝对观测时均触及参数上界。[模型、反演的适用条件与研究判断](docs/development/blade-world-model/README.md)
+
 ## 当前身份与安装来源
 
 GitHub 默认分支为 [`main`](https://github.com/snode11/wind-farm-blender/tree/main)；该分支包含前端、后端、重建研究、测试和配套文档。NREL 的 [v0.5.1 Release](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.1) 提供专用扩展 ZIP；安装使用 `wfrl_blender-0.5.1.zip`，发布源码使用 `v0.5.1` 标签。源码提交、构建 ZIP 与本机安装分别识别，GitHub 自动 Source code 用于源码查看与构建。
