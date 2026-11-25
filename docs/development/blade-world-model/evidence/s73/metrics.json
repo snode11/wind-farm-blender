@@ -1,0 +1,255 @@
+{
+  "case": "NREL 5 MW straight blade, one generating turbine, FAST.Farm v3.5.3-dirty with BeamDyn reference",
+  "wind": {
+    "nominal_m_s": 8,
+    "nominal_TI_percent": 8,
+    "seed": 73
+  },
+  "perturbation": "Scale the entire B1 sectional stiffness matrix by 1+delta at property stations within [0.35,0.55] of the radius from the blade root. All mass tables and damping input coefficients are fixed.",
+  "nominal_initialization": "Common prescribed startup inputs, coupled closed-loop forward runs from t=0, no restored interior window.",
+  "completed_reference_runs": 6,
+  "completed_dt_refined_runs": 4,
+  "rejected_input_configurations_before_trajectory": 2,
+  "integration_dt_s": [
+    0.00125,
+    0.000625
+  ],
+  "controller_DLL_interval_s": 0.00125,
+  "farm_command_interval_s": 3,
+  "output_dt_s": 0.025,
+  "native_run_seconds": 12,
+  "native_samples_per_run": 481,
+  "analysis_window_seconds": [
+    0,
+    10
+  ],
+  "analysis_samples_per_run": 401,
+  "relative_difference_definition": "norm(D0.01-D0.02,2)/norm(D0.02,2)",
+  "signal_definition": "RMS((y_plus0.01 - y_minus0.01)/2) on the native time grid",
+  "invalid_native_channels_checked": [
+    "RootMyc1"
+  ],
+  "measurements": {
+    "B1N049_TDxr": {
+      "native_unit": "m",
+      "relative_l2_dt_change_on_one_percent_over_fine": 0.003796369298415558,
+      "relative_l2_dt_change_on_two_percent_over_fine": 0.00117007192934226,
+      "fine_param_step_relative_l2_over_two_percent": 0.004295416037586131,
+      "fine_one_percent_half_difference_rms": 0.008610094328230384,
+      "cosine_coarse_vs_fine_one_percent": 0.9999933137378111,
+      "one_percent_half_difference_rms": 0.008618817114146304,
+      "relative_l2_difference_over_two_percent_slope": 0.0009159548848340465,
+      "cosine_between_slopes": 0.9999995805573533,
+      "base_repeat_max_abs_difference": 0.0,
+      "plus_minus_one_percent_max_abs_difference": 0.022752284999999706,
+      "all_runs_range": [
+        0.2274036407,
+        3.750566006
+      ]
+    },
+    "B1N049_TDyr": {
+      "native_unit": "m",
+      "relative_l2_dt_change_on_one_percent_over_fine": 0.003454955559402348,
+      "relative_l2_dt_change_on_two_percent_over_fine": 0.0018831127202145585,
+      "fine_param_step_relative_l2_over_two_percent": 0.004545264507076605,
+      "fine_one_percent_half_difference_rms": 0.0015204699560746253,
+      "cosine_coarse_vs_fine_one_percent": 0.9999945896701219,
+      "one_percent_half_difference_rms": 0.001522068030912227,
+      "relative_l2_difference_over_two_percent_slope": 0.0012037000627781729,
+      "cosine_between_slopes": 0.9999992822965248,
+      "base_repeat_max_abs_difference": 0.0,
+      "plus_minus_one_percent_max_abs_difference": 0.0059959292000000275,
+      "all_runs_range": [
+        -0.8683220744,
+        0.1684753448
+      ]
+    },
+    "B1N049_TDzr": {
+      "native_unit": "m",
+      "relative_l2_dt_change_on_one_percent_over_fine": 0.00395022231211741,
+      "relative_l2_dt_change_on_two_percent_over_fine": 0.0015170215190867219,
+      "fine_param_step_relative_l2_over_two_percent": 0.0045702552084506045,
+      "fine_one_percent_half_difference_rms": 0.0007673615856364017,
+      "cosine_coarse_vs_fine_one_percent": 0.999993205654067,
+      "one_percent_half_difference_rms": 0.0007684458120565781,
+      "relative_l2_difference_over_two_percent_slope": 0.000998568155487779,
+      "cosine_between_slopes": 0.9999995026209021,
+      "base_repeat_max_abs_difference": 0.0,
+      "plus_minus_one_percent_max_abs_difference": 0.002320170399999988,
+      "all_runs_range": [
+        -0.1954903752,
+        0.004810146522
+      ]
+    },
+    "B1N025_TDxr": {
+      "native_unit": "m",
+      "relative_l2_dt_change_on_one_percent_over_fine": 0.0052952065655295765,
+      "relative_l2_dt_change_on_two_percent_over_fine": 0.001956567305681129,
+      "fine_param_step_relative_l2_over_two_percent": 0.006452999240912893,
+      "fine_one_percent_half_difference_rms": 0.0008130305118022999,
+      "cosine_coarse_vs_fine_one_percent": 0.9999865002548127,
+      "one_percent_half_difference_rms": 0.0008138486296930782,
+      "relative_l2_difference_over_two_percent_slope": 0.00171427060907389,
+      "cosine_between_slopes": 0.9999985312904494,
+      "base_repeat_max_abs_difference": 0.0,
+      "plus_minus_one_percent_max_abs_difference": 0.002212673399999976,
+      "all_runs_range": [
+        0.03823454678,
+        0.5164467692
+      ]
+    },
+    "B1N025_MxL": {
+      "native_unit": "N-m",
+      "relative_l2_dt_change_on_one_percent_over_fine": 0.0098710499379803,
+      "relative_l2_dt_change_on_two_percent_over_fine": 0.006562790574841647,
+      "fine_param_step_relative_l2_over_two_percent": 0.014977637136308843,
+      "fine_one_percent_half_difference_rms": 830.983227140642,
+      "cosine_coarse_vs_fine_one_percent": 0.9999529829743874,
+      "one_percent_half_difference_rms": 832.4777174158954,
+      "relative_l2_difference_over_two_percent_slope": 0.007179754820749988,
+      "cosine_between_slopes": 0.9999755371514686,
+      "base_repeat_max_abs_difference": 0.0,
+      "plus_minus_one_percent_max_abs_difference": 3731.25,
+      "all_runs_range": [
+        -547536.625,
+        566031.25
+      ]
+    },
+    "B1N025_MyL": {
+      "native_unit": "N-m",
+      "relative_l2_dt_change_on_one_percent_over_fine": 0.015178271032125183,
+      "relative_l2_dt_change_on_two_percent_over_fine": 0.008101924913636196,
+      "fine_param_step_relative_l2_over_two_percent": 0.02325721407479392,
+      "fine_one_percent_half_difference_rms": 1040.45644174539,
+      "cosine_coarse_vs_fine_one_percent": 0.9999471146642269,
+      "one_percent_half_difference_rms": 1028.7868263982627,
+      "relative_l2_difference_over_two_percent_slope": 0.010043522914084838,
+      "cosine_between_slopes": 0.9999502709418241,
+      "base_repeat_max_abs_difference": 0.0,
+      "plus_minus_one_percent_max_abs_difference": 7749.25,
+      "all_runs_range": [
+        101838.1172,
+        1832138.625
+      ]
+    },
+    "B1RootMyr": {
+      "native_unit": "N-m",
+      "relative_l2_dt_change_on_one_percent_over_fine": 0.026810417411937376,
+      "relative_l2_dt_change_on_two_percent_over_fine": 0.014790599133027629,
+      "fine_param_step_relative_l2_over_two_percent": 0.04179361317824669,
+      "fine_one_percent_half_difference_rms": 2523.518286181441,
+      "cosine_coarse_vs_fine_one_percent": 0.9997300488979657,
+      "one_percent_half_difference_rms": 2489.0775954252936,
+      "relative_l2_difference_over_two_percent_slope": 0.01798583858466671,
+      "cosine_between_slopes": 0.9998398983853458,
+      "base_repeat_max_abs_difference": 0.0,
+      "plus_minus_one_percent_max_abs_difference": 22233.0,
+      "all_runs_range": [
+        585281.0625,
+        6598212.5
+      ]
+    },
+    "GenPwr": {
+      "native_unit": "kW",
+      "relative_l2_dt_change_on_one_percent_over_fine": 0.032824177870197035,
+      "relative_l2_dt_change_on_two_percent_over_fine": 0.020027695780773052,
+      "fine_param_step_relative_l2_over_two_percent": 0.021048428676980566,
+      "fine_one_percent_half_difference_rms": 0.13082267020666927,
+      "cosine_coarse_vs_fine_one_percent": 0.9994937981107922,
+      "one_percent_half_difference_rms": 0.12969945932736218,
+      "relative_l2_difference_over_two_percent_slope": 0.015178477344625158,
+      "cosine_between_slopes": 0.9998849259122862,
+      "base_repeat_max_abs_difference": 0.0,
+      "plus_minus_one_percent_max_abs_difference": 0.6492920000000595,
+      "all_runs_range": [
+        1547.471558,
+        1691.804199
+      ]
+    },
+    "GenTq": {
+      "native_unit": "kN-m",
+      "relative_l2_dt_change_on_one_percent_over_fine": 0.057594529888113116,
+      "relative_l2_dt_change_on_two_percent_over_fine": 0.0359015547956033,
+      "fine_param_step_relative_l2_over_two_percent": 0.03661722539069371,
+      "fine_one_percent_half_difference_rms": 0.0008561392323536488,
+      "cosine_coarse_vs_fine_one_percent": 0.9984876422359232,
+      "one_percent_half_difference_rms": 0.0008401472090118629,
+      "relative_l2_difference_over_two_percent_slope": 0.027462878208638145,
+      "cosine_between_slopes": 0.9996238859102231,
+      "base_repeat_max_abs_difference": 0.0,
+      "plus_minus_one_percent_max_abs_difference": 0.004768370000000743,
+      "all_runs_range": [
+        18.42943954,
+        19.54523277
+      ]
+    },
+    "RotSpeed": {
+      "native_unit": "rpm",
+      "relative_l2_dt_change_on_one_percent_over_fine": 0.008562560155738946,
+      "relative_l2_dt_change_on_two_percent_over_fine": 0.005012539691769207,
+      "fine_param_step_relative_l2_over_two_percent": 0.00854009959787399,
+      "fine_one_percent_half_difference_rms": 0.0002063357589817949,
+      "cosine_coarse_vs_fine_one_percent": 0.9999693898098655,
+      "one_percent_half_difference_rms": 0.00020561176247115885,
+      "relative_l2_difference_over_two_percent_slope": 0.00610532982577586,
+      "cosine_between_slopes": 0.9999815868319185,
+      "base_repeat_max_abs_difference": 0.0,
+      "plus_minus_one_percent_max_abs_difference": 0.001113891999999339,
+      "all_runs_range": [
+        8.798362732,
+        9.020171165
+      ]
+    },
+    "BlPitch1": {
+      "native_unit": "deg",
+      "relative_l2_dt_change_on_one_percent_over_fine": null,
+      "relative_l2_dt_change_on_two_percent_over_fine": null,
+      "fine_param_step_relative_l2_over_two_percent": null,
+      "fine_one_percent_half_difference_rms": 0.0,
+      "cosine_coarse_vs_fine_one_percent": null,
+      "one_percent_half_difference_rms": 0.0,
+      "relative_l2_difference_over_two_percent_slope": null,
+      "cosine_between_slopes": null,
+      "base_repeat_max_abs_difference": 0.0,
+      "plus_minus_one_percent_max_abs_difference": 0.0,
+      "all_runs_range": [
+        0.0,
+        0.0
+      ]
+    },
+    "BlPitch2": {
+      "native_unit": "deg",
+      "relative_l2_dt_change_on_one_percent_over_fine": null,
+      "relative_l2_dt_change_on_two_percent_over_fine": null,
+      "fine_param_step_relative_l2_over_two_percent": null,
+      "fine_one_percent_half_difference_rms": 0.0,
+      "cosine_coarse_vs_fine_one_percent": null,
+      "one_percent_half_difference_rms": 0.0,
+      "relative_l2_difference_over_two_percent_slope": null,
+      "cosine_between_slopes": null,
+      "base_repeat_max_abs_difference": 0.0,
+      "plus_minus_one_percent_max_abs_difference": 0.0,
+      "all_runs_range": [
+        0.0,
+        0.0
+      ]
+    },
+    "BlPitch3": {
+      "native_unit": "deg",
+      "relative_l2_dt_change_on_one_percent_over_fine": null,
+      "relative_l2_dt_change_on_two_percent_over_fine": null,
+      "fine_param_step_relative_l2_over_two_percent": null,
+      "fine_one_percent_half_difference_rms": 0.0,
+      "cosine_coarse_vs_fine_one_percent": null,
+      "one_percent_half_difference_rms": 0.0,
+      "relative_l2_difference_over_two_percent_slope": null,
+      "cosine_between_slopes": null,
+      "base_repeat_max_abs_difference": 0.0,
+      "plus_minus_one_percent_max_abs_difference": 0.0,
+      "all_runs_range": [
+        0.0,
+        0.0
+      ]
+    }
+  }
+}

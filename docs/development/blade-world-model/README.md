@@ -6,7 +6,7 @@
 
 | 对象 | 能力与证据范围 |
 | --- | --- |
-| 上游物理基线 | FAST.Farm 编排来流与控制，OpenFAST/BeamDyn 计算逐叶响应。立项依据中的 15 条单机轨迹使用本机 v3.5.3-dirty 构建和风种子 73。10 条用于整段刚度与步长对照，5 条用于两个子区段及共同基准。整段 ±1% 的叶尖位移半差为 8.619 mm RMS。拟合共同刚度、零偏和时移后，两个子区段的叶尖差异仅为 0.0926 mm RMS。这组轨迹与区段拟合记录保存在本地，上游源码参照为 [OpenFAST v3.5.3，6a7a543790f3](https://github.com/OpenFAST/openfast/commit/6a7a543790f3cad4a65b87242a619ac5b34b4c0f)。 |
+| 上游物理基线 | FAST.Farm 编排来流与控制，OpenFAST/BeamDyn 计算逐叶响应。种子 73 的 15 条单机轨迹来自本机 v3.5.3-dirty 构建。整段 ±1% 的叶尖位移半差为 8.619 mm RMS。拟合共同刚度、零偏和时移后，内外两个子区段的叶尖差异为 0.0926 mm RMS。仓库成员可以下载全部轨迹并离线复算。[轨迹、脚本与复算条件](#种子-73-的原生轨迹) · [上游源码参照 OpenFAST v3.5.3](https://github.com/OpenFAST/openfast/commit/6a7a543790f3cad4a65b87242a619ac5b34b4c0f) |
 | 本机研究实现 | 基于上述提交的本地 `blade-world-model` 工作树在 FAST.Farm 中提供 `--world-model` 入口。每步用隐式中点法更新健康和扰动两组模态状态。接口可保存、续算状态，计算刚度、逐时刻输入和初态的方向导数，以及加权轨迹输出对这些量的梯度。反演使用冻结系数和有界 Gauss–Newton 法。 |
 | 申报指标参照 | 申报稿拟定 10 秒形变与挥舞弯矩 NRMSE 各 ≤10%，关键刚度梯度相对误差 ≤20%，同等反演精度下总用时加速 ≥3 倍，门槛待先导定标。以下给出各窗口的实测值，研究优先级按刚度估计的可靠性判断。 |
 
@@ -53,7 +53,37 @@
 
 ## 如何复核
 
-**在本仓库核对数字。** 九份 JSON 按参考包的原字节保存。相对误差、残差比和参数变化以小数记录，乘以 100 得百分数。总加速取直接差分耗时除以模型含原生复核耗时。配对读数 CSV 摘录参考包 `test/s91/` 和 `test/s137/` 下 `healthy/native.out`、`plus1_5/native.out` 中 0–10 s 的两个通道，保留原数值精度，位移为 m，弯矩为 N·m。仓库读取权限沿用项目设置。
+### 种子 73 的原生轨迹
+
+NREL 5 MW 陆上单机在 8 m/s、湍流强度 8% 的同一来流和控制律下启动。整段试验改变 1 号叶片 35%–55% 展向内六个材料站的刚度。分区试验把这六站分为内、外各三站，分别施加 ±1% 扰动。资源附件含 15 份原字节 `Case.T1.out`，每份覆盖 0–12 s，40 Hz，共 481 行数据、871 列（含时间）。[下载 15 条原生轨迹，38.85 MB](https://github.com/snode11/wind-farm-blender/releases/download/project-resources-v1/blade-stiffness-s73-native-outputs-v1.tar.zst) · [SHA-256 校验文件](evidence/s73/native-outputs.sha256)
+
+| 可复算的问题 | 使用的轨迹与采样窗 | 结果 |
+| --- | --- | --- |
+| 整段刚度变化的叶尖信号有多大 | `runs/` 中 10 条。常规步长 0.00125 s 下有基准、重复和 ±1%、±2% 四种扰动。步长减半后重复四种扰动。分析用 0–10 s 的 401 点 | 常规步长下，±1% 两条叶尖 x 位移之差的一半为 8.619 mm RMS。[整段指标](evidence/s73/metrics.json) |
+| 零偏和时移能解释多少信号 | 同一整段试验。中心差分估计基准轨迹的时间导数，取 0.025–9.975 s 的 399 点 | 单看叶尖，拟合常数零偏和时移后余下 1.209 mm RMS。若叶尖与中段共用平移零偏和时钟，两点位移之差拟合时移后余下 7.806 mm RMS。[零偏与时移脚本](evidence/s73/timing_offset_check.py) |
+| 叶尖能否分辨刚度变化的位置 | `split/` 中 5 条，含共同基准与内、外区段各一对扰动，并与整段轨迹对齐 | 401 点内两区段叶尖响应的方向余弦为 0.99948。用 399 个内点拟合共同刚度、常数零偏和时移后，区分位置的叶尖差异为 0.0926 mm RMS。[分区指标](evidence/s73/split-metrics.json) |
+
+从本仓库根目录运行下列命令，需要有仓库读取权限的 GitHub CLI、Python 3.10+、NumPy、`shasum` 和支持 zstd 的 `tar`。脚本在临时目录读取已保存的轨迹，输出 JSON。重新生成这些轨迹另需匹配的 FAST.Farm、WFCRL 控制器、种子 73 风盒和材料输入。[整段复算脚本](evidence/s73/recompute.py) · [分区复算脚本](evidence/s73/evaluate_split.py)
+
+```bash
+evidence="$PWD/docs/development/blade-world-model/evidence/s73"
+(
+  set -e
+  work=$(mktemp -d)
+  cd "$work"
+  archive=blade-stiffness-s73-native-outputs-v1.tar.zst
+  gh release download project-resources-v1 --repo snode11/wind-farm-blender --pattern "$archive"
+  shasum -a 256 -c "$evidence/native-outputs.sha256"
+  tar -xf "$archive"
+  python3 "$evidence/recompute.py" .
+  python3 "$evidence/evaluate_split.py" . split
+  python3 "$evidence/timing_offset_check.py" "$archive"
+)
+```
+
+### 种子 91 和 137 的可微模型
+
+**在本仓库核对数字。** 这两个种子的九份 JSON 按参考包的原字节保存。相对误差、残差比和参数变化以小数记录，乘以 100 得百分数。总加速取直接差分耗时除以模型含原生复核耗时。配对读数 CSV 摘录参考包 `test/s91/` 和 `test/s137/` 下 `healthy/native.out`、`plus1_5/native.out` 中 0–10 s 的两个通道，保留原数值精度，位移为 m，弯矩为 N·m。仓库读取权限沿用项目设置。
 
 **在配有研究工作树的机器复算。** 从 OpenFAST 的 `blade-world-model` 工作树根目录运行下列命令，需要编入研究模块的 FAST.Farm、Python 3.10+ 和 NumPy。本机可执行文件为 macOS arm64。研究源码、可执行文件及模型和参考包保存在该工作树。仅检出上游 v3.5.3 或安装 Blender 0.5.1 均缺少这个运行入口。
 

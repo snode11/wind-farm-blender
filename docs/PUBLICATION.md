@@ -37,7 +37,9 @@
 
 `main` 提供[世界模型工况摘要](development/世界模型工况与叶片时空数据.md)、[偏航疲劳与动态失速报告](development/偏航疲劳与动态失速复验.md)以及相应研究脚本和协议。原生求解输入、长时序、数组和实验归档保存在本地 `outputs/validation/`。复核逐项使用记录中对应的源、时钟、求解器和采样窗。
 
-叶片可微世界模型随 `main` 提供技术报告、九份原始 JSON 和一份逐时刻 CSV。JSON 覆盖两种风种子、软化反演和含原生复核的计时，CSV 提供两个闭环窗口的健康与扰动配对读数。本地 OpenFAST 的 `blade-world-model` 工作树另存 Fortran 研究模块、复算脚本、冻结模型和参考包。[技术报告、文件摘要与复算条件](development/blade-world-model/README.md#如何复核)
+叶片刚度的种子 73 物理基线提供 15 条单机原生输出。资源 Release 保存完整时序，`main` 提供整段与分区指标、三个离线复算脚本和压缩包校验文件。将此附件解压到独立工作目录即可复算。[下载原生输出](https://github.com/snode11/wind-farm-blender/releases/download/project-resources-v1/blade-stiffness-s73-native-outputs-v1.tar.zst) · [采样窗、指标和复算命令](development/blade-world-model/README.md#种子-73-的原生轨迹)
+
+可微模型在种子 91 和 137 上的证据随 `main` 提供。九份原始 JSON 覆盖预测、刚度梯度、软化反演和含原生复核的计时，一份逐时刻 CSV 提供两个闭环窗口的健康与扰动配对读数。本地 OpenFAST 的 `blade-world-model` 工作树另存 Fortran 研究模块、复算脚本、冻结模型和参考包。[技术报告、文件摘要与复算条件](development/blade-world-model/README.md#种子-91-和-137-的可微模型)
 
 ## 恢复与使用
 
