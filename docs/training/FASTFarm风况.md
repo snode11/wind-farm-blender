@@ -10,9 +10,9 @@
 
 解析风以 `Mod_AmbWind=1` 消费低／高分辨率 VTK 速度场，水平匀质，垂向遵循输入幂律剖面。回合内可改参数为来向。已有 BTS 的速度分量随文件时钟播放。为避免 v3.5.3 ASCII VTK 读取的线程竞争，启动设置向原生 FAST.Farm 子进程传 `OMP_NUM_THREADS=1`，父进程的线程设置独立配置。
 
-默认按已完成的 MPI 交换回收旧 VTK 帧，保留当前低分辨率时段、前两个时段及已发布的预读帧。`wind_conditions.live_wind` 保存网格、时钟、`frame_retention` 和带交换序号的指令回执。需要保存全部 VTK 输入时，在低层接口启动前使用 `enable_live_wind(keep_frames=True)`，或给下列复算命令加 `--keep-wind-frames`，并保留算例目录。
+默认按已完成的 MPI 交换回收旧 VTK 帧，保留当前低分辨率时段、前两个时段及已发布的预读帧。同一接口开始下一回合时，若上一回合的求解器已断开，删除上一回合的 VTK 目录。实时风向回合运行期间，基础算例文件切换为 `Mod_AmbWind=1` 并指向该回合的 VTK 目录；求解器断开后恢复为原来的 `Mod_AmbWind=2` 输入，可被新接口重新打开。`wind_conditions.live_wind` 保存网格、时钟、`frame_retention` 和带交换序号的指令回执。需要保存全部 VTK 输入时，在低层接口启动前使用 `enable_live_wind(keep_frames=True)`，或给下列复算命令加 `--keep-wind-frames`，并保留算例目录。
 
-从仓库根目录运行 `python -m scripts.experiments.live_wind_case --stdin --output /tmp/live-wind-case --fastfarm /path/to/FAST.Farm`。在最后两个交换前，收到功率反馈时可输入角度，回车继续原方向。结束后用三个轮毂高度的环境风与扰动风探针核对结果。输出目录须为新路径。见[试验脚本](../../scripts/experiments/live_wind_case.py)及[原生读取实现](https://github.com/OpenFAST/openfast/blob/v3.5.3/modules/awae/src/AWAE.f90)。
+从仓库根目录运行 `python -m scripts.experiments.live_wind_case --stdin --output /tmp/live-wind-case --fastfarm /path/to/FAST.Farm`。在最后两个交换前，收到功率反馈时可输入角度，回车继续原方向；非数值或非有限的输入会提示并忽略。脚本异常退出时终止本算例的原生求解器。结束后用三个轮毂高度的环境风与扰动风探针核对结果。输出目录须为新路径。见[试验脚本](../../scripts/experiments/live_wind_case.py)及[原生读取实现](https://github.com/OpenFAST/openfast/blob/v3.5.3/modules/awae/src/AWAE.f90)。
 
 ## 三层记录与保存
 

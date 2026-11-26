@@ -159,11 +159,12 @@ class TrainingProgressReader:
                         record = validate_training_stats_payload(json.loads(line))
                         if record['run_id'] != self.run_id:
                             raise ValueError('progress run_id mismatch')
+                        # Counters order records; wall-clock timestamps only measure source age.
                         order = tuple(record[k] for k in ('iteration', 'step', 'agent_step'))
                         stamp = record['timestamp']['value']
-                        if self.previous and (any(a < b for a, b in zip(order, self.previous[0])) or stamp < self.previous[1]):
+                        if self.previous and any(a < b for a, b in zip(order, self.previous)):
                             raise ValueError('progress record order regressed')
-                        self.previous = order, stamp
+                        self.previous = order
                         age = max(0., time.time() - stamp)
                         record['source_age_seconds'] = max(record['source_age_seconds'], age)
                         for channel in record['stats'].values():

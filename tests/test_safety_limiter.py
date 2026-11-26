@@ -352,6 +352,33 @@ def test_torque_command_and_state_use_float32_representable_deltas(torque_measur
     assert events == []
 
 
+def test_float64_torque_inside_envelope_has_no_rounding_events(torque_measure):
+    limiter = SafetyLimiter(_scene(("torque",)))
+    requested = np.array([500.1, -937.37, 0.0])
+    command, events = limiter.apply({"torque": requested}, torque_measure)
+    expected = requested.astype(np.float32).astype(float)
+    assert not np.array_equal(expected, requested)
+    np.testing.assert_array_equal(command["torque"], expected)
+    assert events == []
+
+
+@pytest.mark.parametrize("measure", [
+    None,
+    {"rotor_speed": [np.nan, 9.0, 9.0], "torque": [20000.0, np.nan, 40000.0]},
+])
+def test_torque_without_speed_and_torque_readback_is_not_corrected(measure):
+    limiter = SafetyLimiter(_scene(("torque",)))
+    requested = np.array([0.0, 300.0, 0.0])
+    command, events = limiter.apply({"torque": requested}, measure)
+    if measure is None:
+        np.testing.assert_array_equal(command["torque"], requested)
+        assert events == []
+    else:
+        np.testing.assert_array_equal(command["torque"], [0.0, 300.0, -1000.0])
+        assert [(e.turbine, e.rule) for e in events] == [("W3", "转矩超运行上限（防失速）")]
+    np.testing.assert_array_equal(limiter.state["torque"], command["torque"])
+
+
 @pytest.mark.parametrize("measure", [
     None,
     {"rotor_speed": [9.0, 9.0, 9.0], "torque": [0.0, 40000.0, 0.0]},

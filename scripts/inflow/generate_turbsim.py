@@ -23,6 +23,11 @@ from wfrl.inflow import (bts_statistics, file_sha256, load_turbulence_manifest,
                          template_dir, turbulence_dir, turbulence_key, turbulence_name)
 
 DEFAULT_TURBSIM = "/opt/anaconda3/envs/wfrl-mac/bin/turbsim"
+# NREL 5 MW rotor in turb3_row: FAST.Farm grid reference height, physical hub layer, diameter.
+GRID_HUB_HEIGHT_M = 87.6
+HUB_HEIGHT_M = 90.0
+ROTOR_DIAMETER_M = 126.0
+ROTOR_RADIUS_M = ROTOR_DIAMETER_M / 2
 
 
 def replace_parameters(source, parameters):
@@ -53,7 +58,7 @@ def generation_parameters(wind_speed, ti, seed, *, duration=300.0, time_step=0.1
     if scale_iec not in (0, 1, 2):
         raise ValueError("scale_iec 必须为 0 / 1 / 2")
     # The 90 m layer lies on the grid; the tall box also contains wake meandering.
-    width, height, bottom, hub = _positive(grid_width, "grid_width"), 340.0, 10.0, 90.0
+    width, height, bottom, hub = _positive(grid_width, "grid_width"), 340.0, 10.0, HUB_HEIGHT_M
     for length in (width, height, hub - bottom):
         if not math.isclose(length / grid_spacing, round(length / grid_spacing), abs_tol=1e-8):
             raise ValueError("grid_spacing 必须整除盒宽、340 和 80 m，以保留轮毂层网格点")
@@ -90,7 +95,7 @@ def generation_parameters(wind_speed, ti, seed, *, duration=300.0, time_step=0.1
     try:
         grid = fastFarmBoxExtent(
             np.linspace(-width / 2, width / 2, ny), np.linspace(bottom, bottom + height, nz),
-            np.array([0., time_step, duration]), speed, 87.6, 126., scene["x"], scene["y"],
+            np.array([0., time_step, duration]), speed, GRID_HUB_HEIGHT_M, ROTOR_DIAMETER_M, scene["x"], scene["y"],
             Cmeander=1.9, chord_max=5, extent_X=1.2, extent_YZ=1.2)
     except Exception as exc:
         raise ValueError(f"FAST.Farm 网格不适用；请减小 time_step 或 grid_spacing: {exc}") from exc
@@ -125,10 +130,10 @@ def check_coverage(grid, y_range, z_range, duration, advection_speed, simulation
             raise ValueError(f"BTS 的 {axis} 范围未覆盖 turb3_row 的 FAST.Farm 低/高分辨率域")
         if solver_positions is not None and axis in ("Y", "Z"):
             if axis == "Y":
-                lower, upper = solver_positions[:, 1] - 63., solver_positions[:, 1] + 63.
+                lower, upper = solver_positions[:, 1] - ROTOR_RADIUS_M, solver_positions[:, 1] + ROTOR_RADIUS_M
             else:
                 # Cover both the FAST.Farm grid reference and the physical 90 m hub layer.
-                lower, upper = 87.6 - 63., 90. + 63.
+                lower, upper = GRID_HUB_HEIGHT_M - ROTOR_RADIUS_M, HUB_HEIGHT_M + ROTOR_RADIUS_M
             if np.any(lower < high_min) or np.any(upper > high_max):
                 raise ValueError(f"{axis} 高分辨率域未覆盖完整转子")
     x_span = (grid["NX_Low"] - 1) * grid["dX_Low"]
@@ -153,7 +158,7 @@ def direction_coverage(y, z, t, hub_speed, advection_speed, simulation_seconds, 
     results = []
     for direction in dict.fromkeys(normalize_direction(d) for d in directions):
         turbines, _ = rotate_layout(points, direction)
-        grid = fastFarmBoxExtent(y, z, t, hub_speed, 87.6, 126., turbines[:, 0], turbines[:, 1],
+        grid = fastFarmBoxExtent(y, z, t, hub_speed, GRID_HUB_HEIGHT_M, ROTOR_DIAMETER_M, turbines[:, 0], turbines[:, 1],
                                  Cmeander=1.9, chord_max=5, extent_X=1.2, extent_YZ=1.2)
         try:
             coverage = check_coverage(grid, (y[0], y[-1]), (z[0], z[-1]), t[-1] - t[0],
@@ -255,13 +260,13 @@ def generate_library(*, wind_speeds, intensities, seeds, output_dir=None,
                 statistics = bts_statistics(bts, z_hub=90.)
                 ts = TurbSimFile(str(bts))
                 layout = _layout()
-                grid = fastFarmTurbSimExtent(str(bts), 87.6, 126., layout["x"], layout["y"],
+                grid = fastFarmTurbSimExtent(str(bts), GRID_HUB_HEIGHT_M, ROTOR_DIAMETER_M, layout["x"], layout["y"],
                                             Cmeander=1.9, chord_max=5, extent_X=1.2,
                                             extent_YZ=1.2, meanUAtHubHeight=True)
                 coverage = check_coverage(grid, statistics["y_range_m"], statistics["z_range_m"],
                                           statistics["time_span_s"], float(ts["uRef"]), simulation_seconds)
                 if directions:
-                    iy, iz = ts.closestPoint(y=0., z=87.6)
+                    iy, iz = ts.closestPoint(y=0., z=GRID_HUB_HEIGHT_M)
                     coverage["directions"] = direction_coverage(
                         ts.y, ts.z, ts.t, float(ts["u"][0, :, iy, iz].mean()), float(ts["uRef"]),
                         simulation_seconds, directions)

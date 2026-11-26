@@ -181,3 +181,19 @@ def test_invalid_stop_timeout_is_rejected_before_state_mutation(timeout):
     finally:
         trainer.running = False
         join_drain(session)
+
+
+def test_stop_timeout_reason_is_rewritten_once_late_cleanup_is_confirmed():
+    session = BackendSession(scene())
+    trainer = SimpleNamespace(runtime=None, running=True, error=None, stop=Mock())
+    session._trainer = trainer
+    session.lifecycle('RUNNING')
+    session.stop(0)
+    join_drain(session)
+    assert session.status == 'FAILED' and 'restart blocked' in session._lifecycle_reason
+    assert not session.synchronization_state()['cleanup_confirmed']
+    trainer.running = False  # the worker finishes its own shutdown after the deadline
+    session.poll()
+    state = session.synchronization_state()
+    assert state['cleanup_confirmed'] and session.status == 'FAILED'
+    assert session._lifecycle_reason == 'Stop timeout: backend cleanup finished after the stop deadline'

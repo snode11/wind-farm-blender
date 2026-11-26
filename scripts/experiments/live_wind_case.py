@@ -5,6 +5,7 @@ import json
 import math
 import os
 from pathlib import Path
+import sys
 
 import numpy as np
 
@@ -61,36 +62,18 @@ def main():
         3, str(farm), max_iter=steps, fast_farm_executable=str(exe), default_avg_window=1
     )
     itf.enable_live_wind(keep_frames=args.keep_wind_frames)
-    itf.init()
-    processes = owned_solver_processes(farm, exe)
-    if len(processes) != 1:
-        raise RuntimeError('Expected a single active native farm')
-    with (root / 'feedback.jsonl').open('x', encoding='utf-8') as trace:
-        for exchange in range(1, steps + 1):
-            itf.update_command(yaw=np.zeros(3))
-            power = itf.get_measure('power').tolist()
-            sample = dict(
-                exchange=exchange, hub_speed_mps=itf.get_measure('wind_speed').tolist(), power_w=power
-            )
-            bearing = None
-            if args.stdin and exchange < steps - 2:
-                print(json.dumps(sample), flush=True)
-                try:
-                    value = input().strip()
-                except EOFError:
-                    value = ''
-                if value:
-                    bearing = float(value)
-            elif not args.stdin and exchange in (steps // 3, 2 * steps // 3):
-                # The requested angle depends on the native feedback received at this exchange.
-                delta = 10.0 + abs(math.fmod(power[1] / 1000.0, 7.0))
-                bearing = 270.0 + (delta if exchange == steps // 3 else -delta)
-            if bearing is not None:
-                sample['command'] = itf.set_wind_direction(bearing)
-            trace.write(json.dumps(sample, allow_nan=False) + '\n')
-            trace.flush()
-    for process in processes:
-        process.wait(timeout=120)
+    processes = []
+    try:
+        itf.init()
+        processes = owned_solver_processes(farm, exe)
+        if len(processes) != 1:
+            raise RuntimeError('Expected a single active native farm')
+        run_exchanges(itf, root, steps, args.stdin)
+        for process in processes:
+            process.wait(timeout=120)
+    except BaseException:
+        stop_solver(processes or _live_processes(farm, exe))
+        raise
     (root / 'completion.json').write_text(
         json.dumps(
             dict(
@@ -104,6 +87,71 @@ def main():
         + '\n',
         encoding='utf-8',
     )
+
+
+def _live_processes(farm, exe):
+    try:
+        return owned_solver_processes(farm, exe)
+    except RuntimeError:
+        return []
+
+
+def stop_solver(processes, timeout=10.0):
+    """Terminate this case's native solver so a failed run leaves no orphaned MPI rank."""
+    import psutil
+
+    for process in processes:
+        try:
+            process.terminate()
+        except psutil.NoSuchProcess:
+            pass
+    _, alive = psutil.wait_procs(processes, timeout=timeout)
+    for process in alive:
+        try:
+            process.kill()
+        except psutil.NoSuchProcess:
+            pass
+    psutil.wait_procs(alive, timeout=timeout)
+
+
+def read_bearing():
+    """Return a finite bearing, or None for a blank, unreadable or invalid line."""
+    try:
+        value = input().strip()
+    except EOFError:
+        return None
+    if not value:
+        return None
+    try:
+        bearing = float(value)
+    except ValueError:
+        bearing = math.nan
+    if not math.isfinite(bearing):
+        print(f'Ignored invalid bearing: {value!r}', file=sys.stderr, flush=True)
+        return None
+    return bearing
+
+
+def run_exchanges(itf, root, steps, use_stdin):
+    with (root / 'feedback.jsonl').open('x', encoding='utf-8') as trace:
+        for exchange in range(1, steps + 1):
+            itf.update_command(yaw=np.zeros(3))
+            power = itf.get_measure('power').tolist()
+            sample = dict(
+                exchange=exchange, hub_speed_mps=itf.get_measure('wind_speed').tolist(), power_w=power
+            )
+            bearing = None
+            if use_stdin and exchange < steps - 2:
+                print(json.dumps(sample), flush=True)
+                bearing = read_bearing()
+            elif not use_stdin and exchange in (steps // 3, 2 * steps // 3):
+                # The requested angle depends on the native feedback received at this exchange.
+                delta = 10.0 + abs(math.fmod(power[1] / 1000.0, 7.0))
+                bearing = 270.0 + (delta if exchange == steps // 3 else -delta)
+            if bearing is not None:
+                sample['command'] = itf.set_wind_direction(bearing)
+            trace.write(json.dumps(sample, allow_nan=False) + '\n')
+            trace.flush()
 
 
 if __name__ == '__main__':

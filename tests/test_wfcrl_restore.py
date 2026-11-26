@@ -34,3 +34,6 @@ def test_dependency_restore_validates_both_packages_and_preserves_local_files(tm
     with pytest.raises(ValueError, match='wfcrl/interface.py'):
         restore_wfcrl.restore(base, dest)
     assert interface.read_bytes() == b'local edits' and extra.read_bytes() == b'user file'
+    nested = tmp_path / 'new' / 'parent' / 'dependency'
+    restore_wfcrl.restore(base, nested)
+    assert (nested / 'wfcrl/interface.py').is_file()

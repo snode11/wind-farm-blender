@@ -136,12 +136,14 @@ class NacelleLidar(Sensor):
         else:
             ti = 0.0
         # 测量点的合成纵向风速：轮毂层均值 + 高度切变 + 确定性脉动。
-        # 切变用 IEC 的幂律 alpha=0.14。脉动幅度按 TI，用点坐标做确定性哈希，
-        # 保证同一位置每步给出连续变化而不是白噪声闪烁。
+        # 切变用 IEC 的幂律 alpha=0.14。脉动用点坐标做确定性哈希，保证同一
+        # 位置每步给出连续变化而不是白噪声闪烁。三个正弦之积的时间 RMS 为
+        # (1/√2)³，乘 2√2 后脉动 RMS 约为 1，合成点的时间 TI 与所用 TI 同量级。
         z = pts[..., 2]
         shear = np.power(np.clip(z / self.scene.hub_height, 1e-3, None), 0.14)
         phase = float(ctx.get("t", 0.0)) * 0.15
-        seedfield = (np.sin(pts[..., 0] * 0.013 + phase)
+        seedfield = (2.0 * np.sqrt(2.0)
+                     * np.sin(pts[..., 0] * 0.013 + phase)
                      * np.cos(pts[..., 1] * 0.021 - phase * 0.7)
                      * np.sin(pts[..., 2] * 0.017 + phase * 0.3))
         u = u0 * shear * (1.0 + ti * seedfield)

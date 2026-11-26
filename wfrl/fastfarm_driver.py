@@ -308,11 +308,17 @@ class FastFarmDriver:
                 options[name] = value
         previous_record = getattr(itf, "wind_record", None)
         reset_error = None
+        inspection_error = None
         try:
             self.env.reset(options=options or None)
             if marine:
                 from wfcrl.fastfarm_physics import configure_physics
-                self.physics_record = configure_physics(itf._simul_file, self.physics, substructure=marine['requested'])
+                try:
+                    self.physics_record = configure_physics(itf._simul_file, self.physics, substructure=marine['requested'])
+                except Exception as exc:
+                    # The solver is already running; the caller drains it through close().
+                    inspection_error = exc
+                    raise
         except WindRequestError as exc:
             reset_error = exc
             raise
@@ -324,12 +330,18 @@ class FastFarmDriver:
                     and record is not None and record is not previous_record):
                 if upstream_request is not None:
                     record["upstream_request"] = upstream_request
-                if getattr(self, 'physics_record', None) is not None:
+                if inspection_error is not None:
+                    # The previous record describes the old orientation; keep only the failure.
+                    record['physics_error'] = f'{type(inspection_error).__name__}: {inspection_error}'
+                elif getattr(self, 'physics_record', None) is not None:
                     record['physics'] = copy.deepcopy(self.physics_record)
-                if upstream_request is not None or getattr(self, 'physics_record', None) is not None:
+                if (upstream_request is not None or inspection_error is not None
+                        or getattr(self, 'physics_record', None) is not None):
                     itf._save_wind_record()
                 if reset_error is not None:
                     reset_error.record = copy.deepcopy(record)
+                elif inspection_error is not None:
+                    inspection_error.record = copy.deepcopy(record)
         if isinstance(itf, FastFarmInterface):
             itf.mark_wind_control_start()
         self._telemetry_servo_steps = None

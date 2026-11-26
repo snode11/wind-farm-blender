@@ -197,6 +197,7 @@ def connect_new_backend(port, *, confirmed=False):
         raise ValueError('Disconnect the previous backend before connecting to a new identity')
     from .transport import TransportClient
     replacement = TransportClient(port=port)
+    previous_scene = _bound_backend_scene()
     _clear_backend_wake()
     forgotten_connections.append(dict(session_id=_state.session_id or _client.session_id,
                                      run_id=_state.run_id, run_status=_state.run_status, confirmed=False))
@@ -214,7 +215,10 @@ def connect_new_backend(port, *, confirmed=False):
     backend_events.clear()
     training_dashboard.reset()
     from . import charts
-    charts.clear(scene=_backend_scene)
+    charts.clear()
+    if previous_scene is not None:
+        # The previous backend's history is bound to its scene, not to the local history.
+        charts.clear(scene=previous_scene)
     workflow_scene.clear()
     channel_states.clear()
     channel_table.clear()
@@ -225,6 +229,7 @@ def enter_local_demo():
     global _client, _state, kinematics, _live_scene, _desired_mode, latest_wake, _backend_scene
     if has_backend_session() and not configuration_editable():
         raise ValueError('Confirm the previous backend state before entering local Demo')
+    previous_scene = _bound_backend_scene()
     _clear_backend_wake()
     if _client:
         _client.close()
@@ -240,7 +245,10 @@ def enter_local_demo():
     safety_events.clear()
     backend_events.clear()
     from . import charts
-    charts.clear(scene=_backend_scene)
+    charts.clear()
+    if previous_scene is not None:
+        # The previous backend's history is bound to its scene, not to the local history.
+        charts.clear(scene=previous_scene)
     training_dashboard.reset()
     workflow_scene.clear()
     channel_states.clear()
@@ -407,6 +415,14 @@ def backend_scene():
         _detach_backend_scene(reason)
         raise _BackendSceneUnavailable(reason) from exc
     return scene
+
+
+def _bound_backend_scene():
+    """The scene that holds this backend's chart history, or None when none is bound."""
+    try:
+        return backend_scene()
+    except ValueError:
+        return None
 
 
 def _set_channel_table(value):

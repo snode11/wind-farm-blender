@@ -36,6 +36,17 @@ def test_lidar_statistics_are_explicitly_synthetic():
         assert data['bts_spatial_interpolation'] is False
 
 
+def test_lidar_synthetic_fluctuation_matches_requested_ti():
+    scene = Scene(turbines=[Turbine('T1', 0, 0)])
+    sensor = NacelleLidar(scene, SensorSpec('lidar'), [0])
+    stats = SimpleNamespace(u_hub=8., ti=10.)
+    u = np.stack([sensor.sample({'_source': SimpleNamespace(bts=stats), 't': t})['lidar']['u']
+                  for t in np.arange(0., 7200., 2.)])
+    shear = u.mean(axis=0)
+    realized_ti = (u.std(axis=0) / shear).mean()
+    assert 0.07 < realized_ti < 0.11
+
+
 def test_vibration_sensor_accepts_missing_blade_loads_without_warning():
     sensor = object.__new__(VibrationSensor)
     sensor.scene = SimpleNamespace(n=3)
