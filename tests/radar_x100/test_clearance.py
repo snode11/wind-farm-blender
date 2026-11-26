@@ -292,3 +292,20 @@ def test_prediction_uses_only_local_anchors_and_accepts_optional_raw_fit_fields(
     np.testing.assert_array_equal(result[12]['tip_world'], original[12]['tip_world'])
     assert result[12]['clearance_m'] == original[12]['clearance_m']
     assert result[12]['tracking_observations'] < len(rows)-1
+
+
+def test_causal_filter_never_widens_the_single_frame_interval():
+    shape, _, points, _, _, _ = fixture()
+    tracker = clearance.ClearanceTracker(dict.fromkeys((1, 2, 3), shape))
+    rng = np.random.default_rng(3)
+    for k in range(12):
+        noisy = points + rng.normal(scale=.02, size=points.shape)
+        row = update(tracker, noisy, time_s=1+k/30, frame_key=k)['blades'][0]
+        assert row['status'] == 'SUPPORTED'
+        observed = row['tip_covariance_local_observed_m2']
+        filtered = row['tip_covariance_local_m2']
+        # The shared shape floor appears exactly once in both outputs.
+        assert np.linalg.eigvalsh(observed - filtered).min() > -1e-9
+        np.testing.assert_allclose(filtered - row['tip_covariance_random_local_m2'],
+                                   np.eye(3)*row['model_std_m']**2, atol=1e-12)
+    assert row['consecutive_frames'] == 12

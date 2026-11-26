@@ -140,3 +140,12 @@ def test_fit_counts_reject_fractional_values_before_fitting(kwargs):
 def test_blade_identity_requires_an_integer_identifier(blade):
     with pytest.raises(ValueError, match='prior'):
         BladePrior(blade, np.eye(4), 60.)
+
+
+def test_repeated_time_with_new_frame_key_resets_history():
+    tracker = BladeTracker()
+    points, priors = observations()
+    tracker.update(points, priors, np.ones(len(points)), time_s=1, identity='source-a', frame_key=0)
+    same = tracker.update(points, priors, np.ones(len(points)), time_s=1, identity='source-a', frame_key=1)
+    assert same['blades'][0]['consecutive_frames'] == 1
+    assert tracker.update(points, priors, np.ones(len(points)), time_s=1, identity='source-a', frame_key=1) is same

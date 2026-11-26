@@ -83,7 +83,9 @@ def resolution_truth(observation, frame, triangle_offsets, blade_count, tower_co
     rcs = detection.surface_rcs(plan.area_weights_m2[mask], incidence, config=config)
     part = np.searchsorted(triangle_offsets, plan.triangle_ids[mask], side='right')-1
     labels = np.where(part < blade_count, 1, np.where(part < blade_count+tower_count, 2, 0))
-    inside = simulation.in_fov(xyz) & (velocity >= config.velocity_min_m_s) & (velocity <= config.velocity_max_m_s)
+    fov = (config.azimuth_limit_deg, config.elevation_limit_deg)
+    inside = (simulation.in_fov(xyz, fov, config.field_of_view_shape)
+              & (velocity >= config.velocity_min_m_s) & (velocity <= config.velocity_max_m_s))
     polar = detection._polar(xyz[inside])
     power = detection.received_power_w(polar[:, 0], rcs[inside], config=config,
         azimuth_deg=polar[:, 1], elevation_deg=polar[:, 2])
@@ -218,7 +220,8 @@ def collect_detection_observations(args):
                     ((-1e6,)*3, (1e6,)*3))['distance'][0]
                 observation = simulation._observe(sampler.sample, stamp, interval_s=sampler.interval,
                     seed=profile['sampling_seed'], candidate_budget=profile['integration_budget'], difference_s=.001,
-                    visibility=sampler.visibility, material_at=sampler.material_sample, sampling_plan=plan)
+                    visibility=sampler.visibility, material_at=sampler.material_sample, sampling_plan=plan,
+                    fov_deg=(config.azimuth_limit_deg, config.elevation_limit_deg), fov_shape=config.field_of_view_shape)
                 truth = resolution_truth(observation, frame, sampler.triangle_offsets, 3,
                     max(1, len(sampler.towers)), config)
                 ranges = np.linalg.norm(frame.xyz, axis=1)

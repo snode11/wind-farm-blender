@@ -72,7 +72,9 @@ def make_plan(reference, budget=512, seed=100, method='AREA'):
         # Shifted low-discrepancy coordinates retain identical prefixes across budgets.
         indices = np.arange(1, budget + 1)
         uniform = (np.column_stack([_radical_inverse(indices, base) for base in (2, 3, 5)]) + rng.random(3)) % 1
-        ids = np.searchsorted(np.cumsum(area) / area.sum(), uniform[:, 0], side='right')
+        # Normalizing by the last cumulative value keeps the final CDF entry exactly 1.
+        cumulative = np.cumsum(area)
+        ids = np.searchsorted(cumulative / cumulative[-1], uniform[:, 0], side='right')
         root = np.sqrt(uniform[:, 1])
         weights = np.column_stack((1 - root, root * (1 - uniform[:, 2]), root * uniform[:, 2]))
         area_weights = np.full(budget, area.sum() / budget)

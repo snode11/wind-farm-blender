@@ -239,7 +239,8 @@ def separate_echoes(world_points, radial_velocity_m_s, tower_distance_m, priors,
 def _fit(points, sigma, shape, config):
     row = dict(status='INSUFFICIENT_POINTS', points=len(points), tip_local=None,
                tip_world=None, clearance_m=None, clearance_std_m=None, clearance_interval95_m=None,
-               tip_covariance_local_m2=None, coefficients=None, fit_residual_m=None,
+               tip_covariance_local_m2=None, tip_covariance_random_local_m2=None, model_std_m=None,
+               coefficients=None, fit_residual_m=None,
                extrapolation_m=None, span_fraction=None, condition=None)
     if len(points) < config.minimum_fit_points:
         return row
@@ -296,9 +297,10 @@ def _fit(points, sigma, shape, config):
         perturbed[j] += 1e-4
         jacobian[:, j] = (shape.deform([shape.tip_local_m], perturbed.reshape(2, 2))[0]-tip)/1e-4
     model_std = config.model_std_m + config.extrapolation_std_per_m*extrapolation
-    covariance = jacobian @ parameter_covariance @ jacobian.T + np.eye(3)*model_std**2
-    return row | dict(status='SUPPORTED', tip_local=tip, tip_covariance_local_m2=covariance,
-                      coefficients=coefficients)
+    # The fit part varies between frames; the shape/extrapolation floor is a shared bias.
+    random = jacobian @ parameter_covariance @ jacobian.T
+    return row | dict(status='SUPPORTED', tip_local=tip, tip_covariance_local_m2=random + np.eye(3)*model_std**2,
+                      tip_covariance_random_local_m2=random, model_std_m=model_std, coefficients=coefficients)
 
 
 class ClearanceTracker:
@@ -346,20 +348,25 @@ class ClearanceTracker:
             row = _fit(local[indices], sigma[indices], self.shapes[prior.blade], self.config)
             row.update(blade=prior.blade, indices=indices.tolist(), consecutive_frames=0)
             if row['status'] == 'SUPPORTED':
-                tip, covariance = row['tip_local'], row['tip_covariance_local_m2']
+                tip, random = row['tip_local'], row['tip_covariance_random_local_m2']
                 previous = self.tracks.get(prior.blade)
                 count = 1
                 if previous is not None:
                     elapsed = time_s-self.time
+                    # The state carries only frame-to-frame fit error; the shared shape bias
+                    # cancels in the innovation and is added once to the output below.
                     prediction_cov = previous['covariance'] + np.eye(3)*(self.config.process_std_m_s*elapsed)**2
-                    gain = prediction_cov @ np.linalg.inv(prediction_cov+covariance)
+                    innovation_cov = prediction_cov + random
+                    gain = prediction_cov @ np.linalg.inv(innovation_cov)
                     innovation = tip-previous['tip']
                     tip = previous['tip'] + gain@innovation
-                    covariance = (np.eye(3)-gain)@prediction_cov
-                    # Shared shape bias is systematic, not reduced by repeated frames.
-                    covariance += np.eye(3)*self.config.model_std_m**2
-                    covariance += np.outer(innovation, innovation)*.25
+                    random = (np.eye(3)-gain)@prediction_cov
+                    # Innovation beyond its predicted 3-D spread indicates unmodelled motion.
+                    normalized = float(innovation@np.linalg.solve(innovation_cov, innovation))
+                    if normalized > 3:
+                        random = random + .25*(1-3/normalized)*np.outer(innovation, innovation)
                     count = previous['count']+1
+                covariance = random + np.eye(3)*row['model_std_m']**2
                 matrix = prior.world_from_blade
                 world = matrix[:3, :3]@tip + matrix[:3, 3]
                 distance, nearest = query(np.array([world]))
@@ -372,14 +379,17 @@ class ClearanceTracker:
                     if math.isfinite(variance):
                         std = float(np.sqrt(max(0., variance)))
                 if not np.isfinite([d, std]).all() or std > self.config.maximum_clearance_std_m:
-                    row.update(status='UNCERTAIN', tip_local=None, coefficients=None, tip_covariance_local_m2=None)
+                    row.update(status='UNCERTAIN', tip_local=None, coefficients=None, tip_covariance_local_m2=None,
+                               tip_covariance_random_local_m2=None)
                 else:
                     row.update(tip_local=tip, tip_world=world, clearance_m=d, clearance_std_m=std,
                         clearance_interval95_m=[max(0., d-1.96*std), d+1.96*std],
                         tip_local_observed=row['tip_local'].copy(),
                         tip_covariance_local_observed_m2=row['tip_covariance_local_m2'].copy(),
-                        tip_covariance_local_m2=covariance, consecutive_frames=count)
-                    tracks[prior.blade] = dict(tip=tip.copy(), covariance=covariance.copy(), count=count,
+                        tip_covariance_random_local_observed_m2=row['tip_covariance_random_local_m2'].copy(),
+                        tip_covariance_local_m2=covariance, tip_covariance_random_local_m2=random,
+                        consecutive_frames=count)
+                    tracks[prior.blade] = dict(tip=tip.copy(), covariance=random.copy(), count=count,
                                               coefficients=row['coefficients'].copy())
             rows.append(row)
         result = separation | dict(blades=rows,
@@ -458,13 +468,23 @@ def track_clearance_passage(estimates, priors, tower_surfaces, *, times_s,
             indices = sorted(set(selected + [i]))
             positions, covariances = [], []
             for a in indices:
+                if a not in selected:
+                    positions.append(None)
+                    covariances.append(None)
+                    continue
                 observed = estimates[a]
                 raw_tip = observed.get('tip_local_observed')
-                raw_covariance = observed.get('tip_covariance_local_observed_m2')
-                use_raw = raw_tip is not None and raw_covariance is not None
-                positions.append((raw_tip if use_raw else observed['tip_local']) if a in selected else None)
-                covariances.append((raw_covariance if use_raw else observed['tip_covariance_local_m2'])
-                                   if a in selected else None)
+                use_raw = raw_tip is not None and any(observed.get(key) is not None for key in
+                    ('tip_covariance_random_local_observed_m2', 'tip_covariance_local_observed_m2'))
+                positions.append(raw_tip if use_raw else observed['tip_local'])
+                # Frame-to-frame fit error only; rows without the split keep their total covariance.
+                for key in (('tip_covariance_random_local_observed_m2', 'tip_covariance_local_observed_m2') if use_raw
+                            else ('tip_covariance_random_local_m2', 'tip_covariance_local_m2')):
+                    if observed.get(key) is not None:
+                        covariances.append(observed[key])
+                        break
+                else:
+                    raise ValueError('Supported passage estimate lacks a tip covariance')
             try:
                 states, state_covariances = smooth_positions(times[indices], positions, covariances,
                     acceleration_noise_m2_s3=config.acceleration_noise_m2_s3,
@@ -475,8 +495,8 @@ def track_clearance_passage(estimates, priors, tower_surfaces, *, times_s,
             target = indices.index(i)
             tip = states[target, :3].copy()
             covariance = state_covariances[target, :3, :3].copy()
-            # A shared shape bias and unobserved motion are not independent
-            # repeated measurements and must survive the smoother's averaging.
+            # The shared shape bias and unobserved motion are added once after the
+            # smoother has averaged the frame-to-frame fit error.
             covariance += np.eye(3)*(config.model_std_m**2 + (config.prediction_std_m_s*age)**2)
             matrix = priors[i].world_from_blade
             world = matrix[:3, :3]@tip + matrix[:3, 3]

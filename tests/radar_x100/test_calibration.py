@@ -30,7 +30,7 @@ def test_calibrated_config_declares_reference_and_overrides_field_of_view():
 
 def test_far_target_detection_rate_tracks_measured_drone_rates():
     config = calibration.calibrated_config()
-    rcs = 10 ** (-3.14 / 10)
+    rcs = 10 ** (calibration.MEASURED['far_target_mean_rcs_dbsm'] / 10)
     for range_m, measured in calibration.MEASURED['far_target_detection_rate']:
         snr = detection.received_power_w(range_m, rcs, config=config) / config.detector_noise_power_w
         assert abs(float(detection.probability_detection(snr, config=config)) - measured) < .25
@@ -116,3 +116,29 @@ def test_ms_threshold_follows_configuration():
     frame = detection.generate_detections(xyz, np.array([.1, 1.]), np.full(2, 5.), template=template(),
                                           config=config)
     assert sorted(frame.points['ms'].tolist()) == [0, 1]
+
+
+def test_calibration_fit_uses_near_range_cells_and_detected_frame_rcs():
+    from scripts.radar_x100 import calibrate_from_ply as script
+    stats = dict(sporadic_points_per_frame=5.74,
+        far_target=dict(rcs_median_dbsm=-3.1, snr_median=4.5, bins=[
+            dict(centre_m=c, frames=f, rate=r) for c, f, r in
+            ((172., 389, .539), (225., 351, .524), (277., 263, .223), (313., 197, .085))]),
+        mag_fit=dict(slope=1.17, intercept=61.9, residual_std=2.8))
+    base = script.merge_scaled(detection.DetectionConfig(fluctuation_model='SWERLING_1'), 2.5)
+    config, details = script.fit_sensitivity(base, stats)
+    # Simulated noise-only points inside the sporadic-count range reproduce the measured rate.
+    near = details['near_range_search_cells'] * config.false_alarm_probability_per_cell
+    assert near == pytest.approx(5.74)
+    assert details['near_range_search_cells'] < details['search_cells']
+    # Detected far-target frames report the vendor RCS median, above the mean RCS.
+    assert details['far_target_mean_rcs_m2'] < details['far_target_vendor_rcs_m2']
+    rng = np.random.default_rng(5)
+    noise = config.detector_noise_power_w
+    reported = []
+    for centre, frames, _ in ((172., 389, 0), (225., 351, 0), (277., 263, 0), (313., 197, 0)):
+        power = detection.received_power_w(centre, details['far_target_mean_rcs_m2'], config=config)
+        measured = rng.exponential(power + noise, frames * 50)
+        detected = measured[measured >= config.threshold_noise_ratio * noise]
+        reported.append(10 * np.log10(detected / detection.received_power_w(centre, 1., config=config)))
+    assert float(np.median(np.concatenate(reported))) == pytest.approx(-3.1, abs=.1)
