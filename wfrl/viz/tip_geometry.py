@@ -342,6 +342,8 @@ def visible_arc(cam, geom, step_deg=0.25):
     ★方案 A 第一步★ 算出叶尖圆周的哪一段落在相机视野里。
 
     做法：沿标称圆(挠度=0)按 step_deg 采样方位角，逐点投影，记录落在画面内的区间。
+    每个采样点代表以它为中心、宽一个步长的方位角区间，所以每段边界比首末可见
+    采样点各向外延半个步长，弧长 = 可见采样点数 × 步长。
     返回 {'segments': [(lo,hi), ...] 度, 'total_deg': 总弧长, 'coverage_pct': 占整圈比例}
     """
     if not 0 < finite_scalar(step_deg) <= 180:
@@ -373,6 +375,7 @@ def visible_arc(cam, geom, step_deg=0.25):
         if start is not None:
             end = ((off - 1) % n) * step_deg
             segs.append((start, end if end >= start else end + 360.0))
+        segs = [(lo - step_deg / 2, hi + step_deg / 2) for lo, hi in segs]
 
     total = sum(hi - lo for lo, hi in segs)
     return {'segments': [(round(a, 2), round(b, 2)) for a, b in segs],

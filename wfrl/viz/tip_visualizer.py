@@ -345,11 +345,11 @@ def play_frames(vis, next_frame, *, fps, no_show=False, writer=None, key_reader=
 def _atomic_output(path):
     """Publish a completed file by rename; encoding failures leave the target intact.
 
-    Staging uses the system temporary directory, which must share the target's
-    filesystem for an atomic rename.
+    Staging is a hidden directory beside the target, so the final rename stays
+    on one filesystem. A missing target directory fails before encoding starts.
     """
     destination = Path(path)
-    with tempfile.TemporaryDirectory(prefix='wfrl-tip-') as directory:
+    with tempfile.TemporaryDirectory(prefix='.wfrl-tip-', dir=destination.parent) as directory:
         temporary = Path(directory) / destination.name
         yield str(temporary)
         os.replace(temporary, destination)

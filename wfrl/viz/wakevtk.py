@@ -9,7 +9,7 @@ FAST.Farm 不向 Python 暴露实时流场（MPI 只有每台 12 个 double）�
 低分辨率域的扰动风写成 VTK 切面落盘：
 
     NOutDisWindXY=1, OutDisWindZ=90.0, WrDisDT=DT_Low
-      → <案例>/vtk_ff/<Root>.Low.DisXY01.t<n>.vtk
+      → <案例>/FarmInputs/vtk_ff/<Root>.Low.DisXY01.<n>.vtk
 
 于是流程是「仿真写盘 → 我们轮询目录 → 落后一两个文件地跟着放」。这是**准**实时：
 每个控制步一张，和控制步同频，但落在磁盘上，比 MPI 慢一个 I/O 往返。
@@ -161,9 +161,8 @@ def read_disxy(path):
     return DisXYFrame(t=t, path=path, x=x, y=y, u=u, vec=vec)
 
 
-# 实测文件名是 `Case.Low.DisXY01.000.vtk` —— **没有** 手册里写的 `.t` 前缀，
-# 序号紧跟在切面编号后面。按手册写的 `\.t(\d+)` 一个都匹配不上（首次探测时
-# 全部返回 -1、轮询器一帧都不交付），所以这里只认末尾的纯数字段。
+# 实测文件名是 `Case.Low.DisXY01.000.vtk`：没有手册里写的 `.t` 前缀，序号紧跟
+# 在切面编号后面，所以只认末尾的纯数字段；匹配不上的文件序号为 -1。
 _TSTEP = re.compile(r"\.(\d+)\.vtk$", re.I)
 
 
@@ -178,13 +177,19 @@ class DisXYReader:
 
     仿真是边跑边写的，所以**最后一个**文件可能正写到一半 —— 读它会拿到截断的
     数据或直接抛异常。策略：只交付「已经有后继文件」的那一张（后继存在 ⇒ 前一张
-    写完了），代价是恒定落后一帧（3 s），换来不会读到半张图。
+    写完了），代价是恒定落后一帧（3 s），换来不会读到半张图。仿真停止写盘后，
+    调用方可用 `latest(include_last=True)` 取最后一张。
+
+    reset 后 FAST.Farm 在同一目录从最小序号重新写，上一回合序号更大的旧文件仍留在
+    盘上。本次运行由最小序号文件的 inode 与修改时间标识；只有修改时间不早于它的
+    文件属于本次运行。标识变化时，已交付序号归零。
     """
 
     def __init__(self, case_dir, plane=1):
         self.case_dir = case_dir
         self.pat = f".Low.DisXY{plane:02d}."
         self._served = -1
+        self._run = None
         # 实测落在 FarmInputs/vtk_ff/（vtk_ff 是相对 .fstf 所在目录建的，而 .fstf
         # 在 FarmInputs 下）。另两个位置留作兜底，万一 wfcrl 改了案例布局。
         self._dirs = [os.path.join(case_dir, "FarmInputs", "vtk_ff"),
@@ -197,15 +202,33 @@ class DisXYReader:
             got = [os.path.join(d, f) for f in os.listdir(d)
                    if self.pat in f and f.lower().endswith(".vtk")]
             if got:
-                return sorted(got, key=_step_of)
+                return self._current_run(sorted(got, key=_step_of))
         return []
 
-    def latest(self):
-        """最新一张**写完**的切面；没有新的返回 None。"""
+    def _current_run(self, files):
+        stats = []
+        for path in files:
+            try:
+                stats.append((path, os.stat(path)))
+            except FileNotFoundError:
+                continue
+        if not stats:
+            return []
+        first = stats[0][1]
+        run = (first.st_dev, first.st_ino, first.st_mtime_ns)
+        if run != self._run:
+            self._run, self._served = run, -1
+        return [path for path, st in stats if st.st_mtime_ns >= first.st_mtime_ns]
+
+    def latest(self, *, include_last=False):
+        """最新一张**写完**的切面；没有新的返回 None。
+
+        `include_last=True` 只在仿真已停止写盘时使用，此时最后一张也算写完。
+        """
         files = self._files()
-        if len(files) < 2:
+        if len(files) < (1 if include_last else 2):
             return None
-        cand = files[-2]                      # 倒数第二张 ⇒ 一定写完了
+        cand = files[-1] if include_last else files[-2]
         t = _step_of(cand)
         if t <= self._served:
             return None

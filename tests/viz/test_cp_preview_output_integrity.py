@@ -199,3 +199,18 @@ def test_cp_detection_csv_parses_text_numbers_at_file_boundary(tmp_path):
                     encoding="utf-8")
     assert preview.load_dets(path) == {0: ({0: (320.5, 200.0), 1: (100.0, 50.0)}, 8.0)}
 
+
+
+def test_atomic_preview_output_stages_beside_target(tmp_path):
+    target = tmp_path / "preview.mp4"
+    with preview._atomic_output(target) as staged:
+        staged = Path(staged)
+        assert staged.parent.parent == tmp_path and staged.name == target.name
+        staged.write_bytes(b"complete")
+    assert target.read_bytes() == b"complete"
+    with pytest.raises(RuntimeError):
+        with preview._atomic_output(target) as staged:
+            Path(staged).write_bytes(b"partial")
+            raise RuntimeError("encoder failed")
+    assert target.read_bytes() == b"complete"
+    assert [p.name for p in tmp_path.iterdir()] == ["preview.mp4"]

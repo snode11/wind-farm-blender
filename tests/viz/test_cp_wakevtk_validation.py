@@ -1,5 +1,7 @@
 """DisXY files must describe one complete finite XY velocity plane."""
 
+import os
+
 import numpy as np
 import pytest
 
@@ -99,6 +101,7 @@ def test_cp_disxy_rejects_derived_overflow(tmp_path, field):
 
 
 def test_cp_disxy_reader_retries_repaired_frame_and_never_serves_zero_fill(tmp_path):
+    (tmp_path / "Case.Low.DisXY01.000.vtk").write_bytes(vtk_bytes())
     first = tmp_path / "Case.Low.DisXY01.001.vtk"
     first.write_bytes(vtk_bytes(values=np.ones(2)))
     (tmp_path / "Case.Low.DisXY01.002.vtk").write_bytes(b"")
@@ -107,6 +110,37 @@ def test_cp_disxy_reader_retries_repaired_frame_and_never_serves_zero_fill(tmp_p
     first.write_bytes(vtk_bytes())
     assert reader.latest().t == 1
     assert reader.latest() is None
+
+
+def _write_step(directory, step, mtime_ns):
+    path = directory / f"Case.Low.DisXY01.{step:03d}.vtk"
+    path.write_bytes(vtk_bytes())
+    os.utime(path, ns=(mtime_ns, mtime_ns))
+    return path
+
+
+def test_cp_disxy_reader_follows_restart_and_ignores_previous_run_files(tmp_path):
+    for step in range(6):
+        _write_step(tmp_path, step, 10**18 + step * 10**9)
+    reader = DisXYReader(tmp_path)
+    assert reader.latest().t == 4
+    # Reset: the solver rewrites low steps; steps 3..5 of the old run remain.
+    for step in range(3):
+        _write_step(tmp_path, step, 2 * 10**18 + step * 10**9)
+    assert reader.latest().t == 1
+    assert reader.latest() is None
+    _write_step(tmp_path, 3, 2 * 10**18 + 3 * 10**9)
+    assert reader.latest().t == 2
+
+
+def test_cp_disxy_reader_serves_last_frame_only_when_writing_stopped(tmp_path):
+    for step in range(3):
+        _write_step(tmp_path, step, 10**18 + step * 10**9)
+    reader = DisXYReader(tmp_path)
+    assert reader.latest().t == 1
+    assert reader.latest() is None
+    assert reader.latest(include_last=True).t == 2
+    assert reader.latest(include_last=True) is None
 
 
 def test_cp_disxy_wait_timeout_uses_monotonic_time(tmp_path, monkeypatch):
