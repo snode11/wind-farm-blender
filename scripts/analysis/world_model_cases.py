@@ -6,6 +6,11 @@ from pathlib import Path
 import shutil
 
 import numpy as np
+import sys as _sys
+_ROOT = str(Path(__file__).resolve().parents[2])
+if _ROOT not in _sys.path:  # direct path runs need the repository root for scripts.*
+    _sys.path.insert(0, _ROOT)
+
 from wfcrl.simul_utils import FASTInputFile
 from wfrl.inflow import file_sha256
 from scripts.analysis.paired_yaw_validation import check_run, native_columns, read_json, write_json, write_rows

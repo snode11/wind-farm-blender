@@ -193,8 +193,9 @@ def main():
             print("  seed 不足 2 个，不做判据")
             continue
         gains = np.asarray(gains)
-        print(f"  增益 {gains.mean():+.2f}% ± {gains.std():.2f}%（n={len(gains)}）")
-        print("  判据 → " + ("通过：增益均值 > seed 标准差" if gains.mean() > gains.std()
+        spread = gains.std(ddof=1)
+        print(f"  增益 {gains.mean():+.2f}% ± {spread:.2f}%（样本标准差，n={len(gains)}）")
+        print("  判据 → " + ("通过：增益均值 > seed 样本标准差" if gains.mean() > spread
                             else "不通过：增益均值落在 seed 散布之内，还不能归因于策略"))
 
     fig, ax = plt.subplots(figsize=(8, 4.5))

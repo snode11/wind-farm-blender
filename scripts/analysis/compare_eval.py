@@ -2,7 +2,7 @@
 IPPO(参数共享，局部 critic）vs 真 MAPPO（集中式 critic）严谨对照。
 
 单回合 return 受风况随机采样影响方差极大（曾见 248 vs 534），2 回合无统计意义。
-本脚本各跑 N 回合，报 mean ± std，并做 Welch t 近似判断差异是否显著。
+本脚本各跑 N 回合，报 mean ± 样本标准差（ddof=1），并用 Welch t 近似判断差异是否显著。
 
 Usage:
     python compare_eval.py --episodes 20
@@ -73,12 +73,12 @@ def summarize(name, r):
     if r.ndim != 1 or not len(r) or not np.isfinite(r).all():
         raise ValueError(f'{name}: expected nonempty finite episode returns')
     with np.errstate(over='ignore', invalid='ignore'):
-        mean, std = r.mean(), r.std()
+        mean, std = r.mean(), r.std(ddof=1) if len(r) > 1 else 0.
     if not np.isfinite([mean, std]).all():
         raise ValueError(f'{name}: episode statistics must be finite')
     print(f"  {name:16s}  n={len(r):2d}  mean={r.mean():8.2f}  "
-          f"std={r.std():7.2f}  min={r.min():7.2f}  max={r.max():7.2f}")
-    return r.mean(), r.std(), len(r)
+          f"std={std:7.2f}  min={r.min():7.2f}  max={r.max():7.2f}")
+    return mean, std, len(r)
 
 
 def main():

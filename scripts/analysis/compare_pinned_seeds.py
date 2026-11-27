@@ -27,6 +27,11 @@ PAT = re.compile(r"fastfarm_Dec_Turb3_Row1_(\w+?)_(gru-mappo|mappo)_s(\d+)_u([\d
 ZERO_YAW = {"Floris": 2.3767, "Fastfarm": 2.7488}
 
 
+def _seed_std(values):
+    """Sample standard deviation across seeds; a single seed has no spread estimate."""
+    return float(np.std(values, ddof=1)) if len(values) > 1 else float("nan")
+
+
 def load():
     runs = {}
     sources, reference = {}, None
@@ -111,13 +116,13 @@ def main():
     summary = {}
     for (backend, net, u), items in sorted(runs.items()):
         items.sort()
-        # 每个 seed 取末 5 轮均值，再在 seed 之间求均值与极差
+        # 每个 seed 取末 5 轮均值，再在 seed 之间求均值、样本标准差（ddof=1）与极差
         pw = np.array([np.mean(h["power_mw"][-5:]) for _, h in items])
         pn = np.array([np.mean(h["power_norm"][-5:]) for _, h in items])
         base = ZERO_YAW.get(backend, float("nan"))
         summary[(backend, net, u)] = (pw, pn, items)
         print(f"{backend:<10}{net:<11}{u:>5.0f}{len(items):>7}"
-              f"{pw.mean():>12.3f} ±{pw.std(ddof=0):.3f} "
+              f"{pw.mean():>12.3f} ±{_seed_std(pw):.3f} "
               f"[{pw.min():.3f},{pw.max():.3f}]"
               f"{base:>10.3f}{100*(pw.mean()/base-1):>+9.1f}%")
 
@@ -132,12 +137,12 @@ def main():
               f"  (零偏航物理对照是 {ZERO_YAW['Floris']/ZERO_YAW['Fastfarm']:.3f}×)")
         print(f"  seed 区间 FLORIS [{a.min():.3f},{a.max():.3f}] / "
               f"FAST.Farm [{b.min():.3f},{b.max():.3f}]  间隙 {gap:+.4f} MW")
-        # n=3 下"区间恰好不重叠"是刀锋结论：要求间隙至少有一个 seed 标准差才算数
-        need = max(a.std(ddof=0), b.std(ddof=0))
+        # n=3 下"区间恰好不重叠"是刀锋结论：要求间隙至少有一个 seed 样本标准差才算数
         if min(len(a), len(b)) < 2:
             print('  seed 不足 2 个，不做判据')
         else:
-            print(f"  判据: 间隙需 > max(seed 标准差) = {need:.3f} MW  -> "
+            need = max(_seed_std(a), _seed_std(b))
+            print(f"  判据: 间隙需 > max(seed 样本标准差) = {need:.3f} MW  -> "
                   f"{'差异可谈' if gap > need else '间隙过小，n=3 下不能宣称后端效应'}")
         print(f"  更可比的口径 —— 策略相对各自零偏航基线的增益: "
               f"FLORIS {100*(a.mean()/ZERO_YAW['Floris']-1):+.1f}%  vs  "
