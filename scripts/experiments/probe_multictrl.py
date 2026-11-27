@@ -105,10 +105,13 @@ def main():
         all(abs(routed[c][1]) < 1e-9 for c in controls), "第 2 台全 0")
 
     # 4 三通道字典进约束层：三通道都在、各自约束各自触发
+    # 转矩包线以实测转速下的基线 VS 转矩为中心（±25%），缺转速时不判定包线。
+    # 9 rpm 时 VS 约 19.5 kN·m，1.0e4 N·m ± 1e3 增量都落在下限以下 ⇒ 托底。
     m = {"duty": {"yaw": np.full(n, 0.5),      # yaw 占空比超 ⇒ 清零事件
                   "pitch": np.zeros(n)},
          "pitch_meas": np.full(n, 2.0),         # 实测桨距 > 指令 ⇒ 被顶替
-         "torque": np.full(n, 1.0e4)}           # 低于 60% 额定 ⇒ 托底
+         "rotor_speed": np.full(n, 9.0),
+         "torque": np.full(n, 1.0e4)}
     cmd, evs = tr3.limiter.apply(routed, m, enforce_duty=True)
     chk("约束层返回三通道", set(cmd) == {"yaw", "pitch", "torque"},
         str(sorted(cmd)))

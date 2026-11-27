@@ -7,7 +7,8 @@
     frac >= 0.1  ⇒  action[c][:] = 0           整个控制量清零
     Δ        = clip(Δ, ±5°)                    动作空间（清零后才裁）
     state    = clip(state + Δ, ±40°)           状态边界
-    acc[c]  += |Δ|                             只累加**真正执行**的量
+    acc[c]  += |Δ|                             累加动作空间裁剪后的量，
+                                               状态边界吃掉的部分照算
 
 三个后果，都是纯递推能算出来的，不用起仿真：
 
@@ -20,28 +21,37 @@
 第 3 条决定了回合长度够不够：尾流偏航的最优失配在 20°上下，按 0.09 °/步要
 220 多个控制步。n_steps=64 一轮只能走到 6°，策略在原理上到不了最优点。
 """
+import os
+import sys
+
 import numpy as np
 
-DUTY_LIMIT = 0.1
-ACTUATOR_RATE = {"yaw": 0.3, "pitch": 8.0}
-STEP_BOUND = 5.0            # data_cases.py:20-23 DefaultControl yaw
-STATE_BOUND = 40.0          # mdp.py:48 DEFAULT_BOUNDS yaw
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))))
+
+# 与约束层共用同一组常数，避免探针与 SafetyLimiter 口径分叉。
+from wfrl.safety import ACTUATOR_RATE, DUTY_LIMIT  # noqa: E402,F401
+from wfrl.safety import STATE_BOUND as _STATE_BOUNDS  # noqa: E402
+from wfrl.safety import STEP_BOUND as _STEP_BOUNDS  # noqa: E402
+
+STEP_BOUND = _STEP_BOUNDS["yaw"]
+STATE_BOUND = _STATE_BOUNDS["yaw"][1]
 
 
 def run(deltas, rate=0.3, dt=3.0, step_bound=STEP_BOUND,
         state_bound=STATE_BOUND):
-    """按环境的确切顺序走一遍。返回逐步 (请求, 执行, 判定用 frac, 累计偏航)。"""
+    """按环境的确切顺序走一遍。返回逐步 (请求, 动作空间内执行量, 判定用 frac, 累计偏航)。"""
     acc, yaw, out = 0.0, 0.0, []
     for k0, d in enumerate(deltas):
         k = k0 + 1
         frac = acc / rate / k / dt
         a = 0.0 if frac >= DUTY_LIMIT else float(np.clip(d, -step_bound,
                                                         step_bound))
-        new_yaw = float(np.clip(yaw + a, -state_bound, state_bound))
-        a = new_yaw - yaw                        # 状态边界吃掉的部分也不计入 acc
-        yaw = new_yaw
+        # acc 按动作空间裁剪后的量累加；状态边界只限制偏航，不退还占空比。
         acc += abs(a)
-        out.append((d, a, frac, yaw))
+        new_yaw = float(np.clip(yaw + a, -state_bound, state_bound))
+        out.append((d, a, frac, new_yaw))
+        yaw = new_yaw
     return out
 
 

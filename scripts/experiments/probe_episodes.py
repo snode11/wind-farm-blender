@@ -12,7 +12,6 @@
 """
 import math
 import os
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(
@@ -21,6 +20,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
     os.path.dirname(os.path.abspath(__file__)))), "scripts", "train"))
 
 from wfrl import fastfarm_driver                        # noqa: E402
+from scripts.experiments.fastfarm_processes import describe, running_fastfarm  # noqa: E402
 from train_fastfarm import train                        # noqa: E402
 
 ITERS, N_STEPS, EP, WARM = 2, 8, 6, 4
@@ -83,11 +83,8 @@ print("\n[probe] 收尾", flush=True)
 pend = list(fastfarm_driver._PENDING_PURGE)
 chk("算例目录清理队列已排空（或只剩最后一个）", len(pend) <= 1,
     f"{len(pend)} 个待删：{[os.path.basename(p) for p in pend]}")
-try:
-    out = subprocess.run(["tasklist"], capture_output=True, text=True).stdout
-    chk("没留下孤儿 FAST.Farm 进程", "FAST.Farm" not in out)
-except Exception as e:                                   # noqa: BLE001
-    print(f"  · tasklist 查不了（跳过）: {e}", flush=True)
+orphans = running_fastfarm()
+chk("没留下孤儿 FAST.Farm 进程", not orphans, describe(orphans))
 
 print("EPISODES_OK" if ok else "EPISODES_FAILED", flush=True)
 sys.exit(0 if ok else 1)

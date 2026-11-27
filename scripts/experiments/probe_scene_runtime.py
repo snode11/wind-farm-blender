@@ -1,9 +1,7 @@
 """场景运行时的在线验收：手写的场景 YAML 能不能真的驱动 FAST.Farm。
 
 必须经官方 mpiexec 启动：
-    & "C:\\Program Files\\Microsoft MPI\\Bin\\mpiexec.exe" -n 1 `
-      "C:\\Users\\s1155\\.conda\\envs\\wfcrl\\python.exe" `
-      scripts/experiments/probe_scene_runtime.py
+    mpiexec -n 1 python scripts/experiments/probe_scene_runtime.py
 
 验收点：
   1. 场景生成的算例布局 == YAML 里写的坐标（不是预注册表里的）
@@ -16,7 +14,6 @@
 如果它还是走 data_cases 的 Turb3_Row1，坐标会是 0/504/1008 且 y 全 0。
 """
 import os
-import subprocess
 import sys
 import traceback
 
@@ -25,21 +22,12 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
 
+from scripts.experiments.fastfarm_processes import describe, running_fastfarm  # noqa: E402
 from wfrl.scene import SceneRuntime                     # noqa: E402
 from wfrl.scene.schema import Scene, SensorSpec, Turbine            # noqa: E402
 
 FAILS = []
 STEPS = 6
-
-
-def fastfarm_processes():
-    """Return FAST.Farm processes on both Windows and Unix hosts."""
-    cmd = (["tasklist"] if os.name == "nt"
-           else ["pgrep", "-f", "[F]AST.Farm"])
-    try:
-        return subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8').stdout
-    except FileNotFoundError:
-        return ""
 
 
 def check(name, cond, detail=""):
@@ -138,8 +126,8 @@ def main():
     check("driver 已释放", rt.driver is None)
     if case_dir:
         check("算例目录已清", not os.path.exists(case_dir), case_dir)
-    out = fastfarm_processes()
-    check("无 FAST.Farm 孤儿进程", "FAST.Farm" not in out)
+    orphans = running_fastfarm()
+    check("无 FAST.Farm 孤儿进程", not orphans, describe(orphans))
 
     print()
     if FAILS:
