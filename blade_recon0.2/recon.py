@@ -427,7 +427,9 @@ class RLS:
         Ph = self.P @ h
         k = Ph / (self.lam / w + h @ Ph)
         self.th = self.th + k * (y - h @ self.th)
-        self.P = (self.P - np.outer(k, Ph)) / self.lam
+        P = (self.P - np.outer(k, Ph)) / self.lam
+        # 遗忘因子会按 1/λ 放大舍入产生的反对称分量；每步对称化使其不累积。
+        self.P = 0.5 * (P + P.T)
         self.n_upd += 1
 
     def predict(self, h):
@@ -440,23 +442,22 @@ class PhysPrior:
         挥舞 flap_b = F0 + F1·cos(ψ_b) + o_b      (平均推力 + 风切变 1P + 逐叶偏置/气动不平衡)
         摆振 edge_b = E0 + Es·sin(ψ_b) + Ec·cos(ψ_b)  (重力 1P，叶片水平时最大)
         桨距 pitch_b = P0 + q_b                    (统一桨距 + 逐叶偏差)
-    逐叶偏置 o_b、q_b 也是拟合量，所以不平衡不会被先验抹平；约束 Σo_b=0、Σq_b=0 消除冗余。"""
+    逐叶偏置 o_b、q_b 也是拟合量，所以不平衡不会被先验抹平。参数只含叶片 2、3 的偏置，
+    叶片 1 的偏置为两者之和取负，Σo_b=0、Σq_b=0 严格成立，不留"公共项 + 偏置"的冗余方向；
+    否则遗忘因子会让该方向的协方差无界增长并破坏预测。"""
 
     SIG_FLAP, SIG_EDGE, SIG_PITCH = 0.4, 0.12, 0.8     # 物理先验的残余散布(1σ)
+    OFFSET_BASIS = ((-1.0, -1.0), (1.0, 0.0), (0.0, 1.0))  # 叶片 b 的偏置 = 系数 · (o_2, o_3)
 
     def __init__(self):
-        self.flap = RLS(5); self.edge = RLS(3); self.pitch = RLS(4)
+        self.flap = RLS(4); self.edge = RLS(3); self.pitch = RLS(3)
         self.flap.th[0] = 3.0
-        for _ in range(3):                              # 软约束：偏置和为零
-            self.flap.update([0, 0, 1, 1, 1], 0.0, w=5.0)
-            self.pitch.update([0, 1, 1, 1], 0.0, w=5.0)
-        self.flap.n_upd = self.edge.n_upd = self.pitch.n_upd = 0
 
-    @staticmethod
-    def _h(psi_b, b):
+    @classmethod
+    def _h(cls, psi_b, b):
         c, s = math.cos(math.radians(psi_b)), math.sin(math.radians(psi_b))
-        oh = [1.0 if i == b else 0.0 for i in range(3)]
-        return [1.0, c] + oh, [1.0, s, c], [1.0] + oh
+        offset = list(cls.OFFSET_BASIS[b])
+        return [1.0, c] + offset, [1.0, s, c], [1.0] + offset
 
     def update(self, x, seen, xi, min_frac=0.15):
         """seen (3,S) 逐截面观测标记；挥舞/摆振主要体现在叶片外侧，只用 ξ>0.4 的观测比例加权。"""
