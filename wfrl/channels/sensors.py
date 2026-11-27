@@ -323,21 +323,23 @@ class NacelleCamera(Sensor):
         """自定义挂机点位：相对真实轮毂中心的三维偏移 (dx_down, dy_lat, dz_vert)，
         真实尺度、单位 m、机舱系。
 
-        接受两种写法（都可选，缺省 0）：
-          offset: [dx_down, dy_lat, dz_vert]    # 列表，一次给三个
+        接受两种写法，缺省分量相同（dx_down=0、dy_lat=0、dz_vert=−0.03·TipRad，
+        与预设挂点的竖直下移一致）：
+          offset: [dx_down, dy_lat, dz_vert]    # 列表，可只给前 1~2 个
           或分量键 dx_down / dy_lat / dz_vert   # 单独给，便于数值微调/拖拽回写
+        两种写法同时出现时以 offset 为准。
 
         dx_down 沿下风向（+ 朝塔筒）、dy_lat 沿机舱横向（+ 朝右手侧）、dz_vert 竖直
         （+ 向上）。dy_lat 目前只影响相机位置的横向摆放（camera_pose 已把它计入）。
         """
+        defaults = (0.0, 0.0, -0.03 * self.TIP_R)
         off = self.params.get("offset")
         if off is not None:
             vals = [float(v) for v in off]
-            vals += [0.0] * (3 - len(vals))
+            vals += list(defaults[len(vals):])
             return vals[0], vals[1], vals[2]
-        return (float(self.params.get("dx_down", 0.0)),
-                float(self.params.get("dy_lat", 0.0)),
-                float(self.params.get("dz_vert", -0.03 * self.TIP_R)))
+        return tuple(float(self.params.get(key, default))
+                     for key, default in zip(("dx_down", "dy_lat", "dz_vert"), defaults))
 
     def camera_pose(self, ctx, i, scale=1.0):
         """第 indices[i] 台该相机的 (position, focal_point, up, fov)。

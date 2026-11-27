@@ -448,6 +448,10 @@ def package(args, out):
 def write_diagnostic_runner(out, engine):
     """Record participation and reject invalid projected samples, without edits
     to the pinned texture algorithm or any change to its returned arrays.
+
+    The runner locates the engine beside ``--recon`` and writes
+    ``sampling_diagnostics.json`` beside ``--out``, so the same script works in
+    a staging directory and at its published location.
     """
     from wfrl_blender import atomic_json
     runner = out / "texture_diagnostic_runner.py"
@@ -455,18 +459,26 @@ def write_diagnostic_runner(out, engine):
               'from wfrl_blender import atomic_json\n') + '''import json, sys
 from pathlib import Path
 import numpy as np
-sys.path.insert(0, str(Path(__file__).parent / "engine/blade_recon0.2"))
+def argument_path(name):
+    try:
+        return Path(sys.argv[sys.argv.index(name) + 1])
+    except (ValueError, IndexError):
+        raise SystemExit("texture diagnostic runner requires " + name) from None
+recon_path, texture_out = argument_path("--recon"), argument_path("--out")
+sys.path.insert(0, str(recon_path.parent / "engine/blade_recon0.2"))
 import texture as T
 current = {}
 frames = []
 checks = {"sample_view_calls": 0, "nonfinite_projected_texels": 0,
           "nonfinite_projected_texels_with_positive_weight": 0,
           "returned_gray_and_weights_finite": True}
+calibrations_checked = []
 validate = T.validate_saved_cameras
 sample = T.sample_view
 frame_views = T.frame_views
 def checked_calibration(frame, cameras):
     validate(frame, cameras)
+    calibrations_checked.append(frame["frame"])
     current.update(frame=frame["frame"], t=frame["t"])
 def checked_sample(cam, img, obs_mask, R, V, nrm, b, atlas, rows, row_ok, omega, exposure):
     uv, z = cam.project(T.triangulated_atlas_surface(atlas, V[b], rows))
@@ -493,7 +505,7 @@ T.sample_view = checked_sample
 T.frame_views = checked_views
 T.main()
 views = [v for f in frames for v in f["views"]]
-diagnostics = {"frames_checked_by_texture_input_contract": 601,
+diagnostics = {"frames_checked_by_texture_input_contract": len(set(calibrations_checked)),
     "frames_attempted_for_appearance": len(frames),
     "frames_contributing_appearance": sum(bool(f["views"]) for f in frames),
     "total_contributing_views": len(views), "frames": frames,
@@ -501,7 +513,7 @@ diagnostics = {"frames_checked_by_texture_input_contract": 601,
     "views_by_blade": {str(b): sum(v["blade"] == b for v in views) for b in (1, 2, 3)},
     "projection_checks": checks,
     "warning_explanation": "existing sample_view rounds/casts invalid UV before masking; invalid UV are excluded and zero-weighted; warnings retained in run log"}
-atomic_json.write_text(Path(__file__).with_name("sampling_diagnostics.json"), json.dumps(diagnostics, indent=2) + "\\n")
+atomic_json.write_text(texture_out.parent / "sampling_diagnostics.json", json.dumps(diagnostics, indent=2) + "\\n")
 '''
     atomic_json.write_text(runner, script)
     return runner
@@ -527,16 +539,24 @@ def main():
     print("601 source states/cameras/hashes and all model vertices/axes/UV verified", flush=True)
     if args.prepare_only:
         return
-    runner = write_diagnostic_runner(out, engine)
+    # Runner, recorded command, diagnostics and atlas are staged together and
+    # published as one set, so a rejected or failed run leaves no new file.
     with tempfile.TemporaryDirectory(prefix='mappo-texture-') as directory:
-        staged = Path(directory) / 'texture'
-        command = [sys.executable, str(runner), "--data", str(out / "input"),
-            "--recon", str(out / "recon.json"), "--out", str(staged),
-            "--atlas-dr", str(args.atlas_dr), "--atlas-cols", str(args.atlas_cols), "--fusion", "best"]
-        write_json(out / "generation_command.json", {"argv": command, "python": sys.executable,
-            "purpose": "saved-state texture postprocess only", "engine_sources": {p.name: record(p) for p in engine.glob("*.py")}})
-        subprocess.run(command, cwd=ROOT, check=True)
-        _publish_files({out / 'texture' / p.relative_to(staged): p for p in staged.rglob('*') if p.is_file()})
+        staged = Path(directory)
+        runner = write_diagnostic_runner(staged, engine)
+        def command_for(root, runner_path):
+            return [sys.executable, str(runner_path), "--data", str(out / "input"),
+                    "--recon", str(out / "recon.json"), "--out", str(root / "texture"),
+                    "--atlas-dr", str(args.atlas_dr), "--atlas-cols", str(args.atlas_cols),
+                    "--fusion", "best"]
+        # The record names the published locations; rerunning it there
+        # regenerates this texture directory and its diagnostics.
+        write_json(staged / "generation_command.json", {
+            "argv": command_for(out, out / runner.name), "python": sys.executable,
+            "purpose": "saved-state texture postprocess only",
+            "engine_sources": {p.name: record(p) for p in engine.glob("*.py")}})
+        subprocess.run(command_for(staged, runner), cwd=ROOT, check=True)
+        _publish_files({out / p.relative_to(staged): p for p in staged.rglob('*') if p.is_file()})
     package(args, out)
     print("same-source texture delivery completed in %.1f s" % (time.time() - started), flush=True)
 

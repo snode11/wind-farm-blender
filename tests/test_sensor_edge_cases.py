@@ -154,6 +154,18 @@ def test_camera_rejects_nonfinite_and_invalid_geometry_parameters(params):
         NacelleCamera(sensor_scene(), SensorSpec("camera", params=params), [0])
 
 
+@pytest.mark.parametrize("partial,components", [
+    ([1.5], dict(dx_down=1.5)),
+    ([1.5, 0.4], dict(dx_down=1.5, dy_lat=0.4))])
+def test_camera_custom_offset_forms_share_missing_component_defaults(partial, components):
+    poses = []
+    for params in (dict(mount="custom", offset=partial), dict(mount="custom", **components)):
+        camera = NacelleCamera(sensor_scene(), SensorSpec("camera", params=params), [0])
+        poses.append(camera.camera_pose({"yaw": [0., 0., 0.]}, 0)[0])
+    np.testing.assert_allclose(poses[0], poses[1])
+    assert camera._custom_offset()[2] == pytest.approx(-0.03 * NacelleCamera.TIP_R)
+
+
 def test_camera_rejects_malformed_yaw_without_a_finite_looking_pose():
     camera = NacelleCamera(sensor_scene(), SensorSpec("camera"), [0])
     for yaw in (object(), [[0., 10., 20.]], [np.nan, 0., 0.]):
