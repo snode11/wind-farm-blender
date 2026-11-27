@@ -133,6 +133,29 @@
 
 叶片编号：`ensure_down_camera()` 在每个 Down 相机下创建右上角深色框 `Legend.Back` 与三个文字物体 `Legend.B1..3`（B1／B2／B3），使用自发光材质、关闭阴影可见性并标记 `wfrl_down_label`；不属于该编号框的 `Label.B1..3`、对应 `.Back` 与 `Legend.Title` 物体在此删除。`current_blade()` 取各叶片半展长截面中心在相机坐标中与视线夹角最小的叶片，`update_labels()` 只显示其编号；可见性仅在变化时写入，以避免逐帧重建依赖关系。`manual_control.POSE_LISTENERS` 在手动姿态刷新时调用编号更新；场景属性 `wfrl_manual_blade_labels` 控制显示。
 
+### T1 Down 合成画面
+
+`down_synth/` 生成与风机几何无关的 T1 Down 二维合成画面，侧栏类别为“Down 仿真画面”，由 `__init__.py` 以 `down_synth.register()`／`unregister()` 注册。
+
+| 模块 | 职责 |
+| --- | --- |
+| [shapes.py](wfrl_blender/down_synth/shapes.py) | 读取 `assets/down_synth/blade_outlines.json`（`wfrl.down_synth.blade_outline.v2`），按挠度等级在相邻参考轮廓间逐行线性插值；叶尖色带位置与显隐 |
+| [plan.py](wfrl_blender/down_synth/plan.py) | 形态序列解析、逐次划过的转速／形态／轨迹取值与时间安排（`wfrl.down_synth.plan.v1`），`state_at()` 给出任一时刻的叶尖位置与等级 |
+| [textures.py](wfrl_blender/down_synth/textures.py) | NumPy 程序纹理：地面（斑块、划痕、土路车辙、盐碱斑、碎石）与塔筒（白色外壳与斜向污渍） |
+| [scene.py](wfrl_blender/down_synth/scene.py) | 场景搭建、成像预设与外观节点、`frame_change_pre` 逐帧更新 |
+| [export.py](wfrl_blender/down_synth/export.py) | EEVEE 动画渲染、MP4／PNG 发布与 JSON 说明文件 |
+| [ui.py](wfrl_blender/down_synth/ui.py) | `Scene.wfrl_synth` 属性组、操作器与面板 |
+
+`shapes.py`、`plan.py`、`textures.py` 不依赖 `bpy`。每个参考等级的轮廓在对应现场帧的原始分辨率上从叶片掩膜逐行量取，以该帧高度为单位、相对叶尖点（叶片最上端）存储：行 `s` 位于叶尖下方 `s`，`left`／`right` 为叶片外缘的水平偏移，`reference_tip` 为叶尖点在原帧中的位置；按像素中心采样时与原帧叶片掩膜逐像素对应，原帧下缘以外的行按末段线性外推。`tip_bands` 为等级 1～4 实测的红、白、红色带下端位置，中间等级线性插值。参考图片本身不随扩展分发，资源只含量取的数值。
+
+画面坐标以画面高度为单位：`u` 自左向右（0～宽高比），`v` 自上向下（0～1），世界坐标为 `(u − 宽高比/2, 0.5 − v)`。场景 `wfrl_scene_kind=down_synth`（另有 `wfrl_down_synth=True`），正交相机俯视平面，全部使用自发光材质与 Standard 视图变换，按 z 分层：地面、塔筒与底缘阴影、叶片、雾、雨、雪、镜头水滴、传感器噪声、暗角、文字。叶片为 85 行 × 2 列的条带网格，每帧以 `foreach_set` 改写顶点和点属性（`band`、`band_mix`、`highlight`），不可见时移出画面。成像参数经共享节点组 `WFRL_Synth_Look`（饱和度、对比度、亮度、色调）作用于除暗角与文字外的全部材质；模糊使用 `render.filter_size`，运动模糊使用 EEVEE 运动模糊，逐帧回调按 `frame_current + frame_subframe` 求值。雨、雪和水滴位置由天气种子与画面时间确定。
+
+划过计划：速度 = 宽高比 × 6 × rpm / 画面覆盖角度（画面高度每秒），相邻两次划过中心间隔 60 / (3 × rpm) 秒，并保证前一次完全离开后下一次才进入；入出画位置按该次形态在画面内的最大左右伸展计算。轨迹 `v = y + k (u − 宽高比/2)`，|k| ≤ 0.1，整条轨迹限制在 `TRACK_MIN_V`（塔筒最低底边下方）与 `TRACK_MAX_V` 之间。途中切换在可见行程 30%～70% 间平滑过渡。计划以 JSON 存于场景属性 `wfrl_down_synth_plan`，并设置帧范围与帧率。
+
+导出调用 `render.render(animation=True)`：窗口中以 `INVOKE_DEFAULT` 运行并由 `render_complete`／`render_cancel` 收尾；后台同步渲染，在 `temp_override(scene=...)` 中执行，因为渲染从上下文场景读取当前帧。输出先写入临时目录再移动到目标路径，结束后恢复渲染路径与分辨率百分比。JSON 说明文件（`wfrl.down_synth.export.v1`）包含计划、成像参数、GPU 名称和逐帧 `tip_px`（输出像素，x 向右、y 向下）。
+
+验证脚本：`tests/test_down_synth_plan.py`（轮廓、序列解析、时间安排、纹理确定性）与 `tests/blender/down_synth_regression.py`（逐帧叶尖位置、各预设 2688 × 1520 单帧、短片 MP4 与 JSON）。
+
 ## 源码资源生命周期
 
 扩展注册使用逆序资源账本，子模块取得资源前登记对应清理，部分注册失败仍执行所有逆操作并汇总错误；失败清理保留重试。卸载在释放播放器归属前只取消 WFRL 管理的实际播放场景，普通场景的原生播放不受影响。

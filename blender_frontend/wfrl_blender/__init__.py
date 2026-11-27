@@ -392,6 +392,8 @@ def _register_resources(acquire):
     acquire(manual_control.unregister, lambda: manual_control.register())
     acquire(manual_down.unregister, lambda: manual_down.register())
     acquire(live_stream_view.unregister, lambda: live_stream_view.register())
+    from . import down_synth
+    acquire(down_synth.unregister, lambda: down_synth.register())
     from .radar_x100 import runtime as x100_runtime
     acquire(x100_runtime.unregister, lambda: x100_runtime.register())
 

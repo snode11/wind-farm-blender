@@ -398,7 +398,7 @@ def build(output_dir: Path = DIST, *, farm_package: Path | None = None,
                 zipped.writestr(info, data, compresslevel=9)
 
         archive_sha256 = hashlib.sha256(staged_archive.read_bytes()).hexdigest()
-        (staging / checksum.name).write_text(f"{archive_sha256}  {archive.name}\n", encoding="ascii")
+        (staging / checksum.name).write_bytes(f"{archive_sha256}  {archive.name}\n".encode("ascii"))
         (staging / inventory.name).write_text(json.dumps({
             "schema_version": "wfrl.extension-package.v1",
             "package_id": package_id,
