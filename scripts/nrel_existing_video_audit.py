@@ -46,8 +46,26 @@ def verify_existing(root, expected):
             for path, sha in expected.items()]
 
 
+def require(condition, message):
+    """Validation that stays active under ``python -O``."""
+    if not condition:
+        raise ValueError(message)
+
+
+def mesh_rings(vertices):
+    """Split a stacked-ring surface into (ring, vertex, xyz) by constant-z rings."""
+    z = vertices[:, 2]
+    changed = np.flatnonzero(z != z[0])
+    size = int(changed[0]) if len(changed) else len(z)
+    require(size >= 3 and len(z) % size == 0, 'Mesh vertices are not equal constant-z rings')
+    rings = vertices.reshape(-1, size, 3)
+    require(len(rings) >= 2 and np.all(rings[:, :, 2] == rings[:, :1, 2])
+            and np.all(np.diff(rings[:, 0, 2]) > 0), 'Mesh rings must have constant, increasing z')
+    return rings
+
+
 def section_points(vertices, z):
-    rings = vertices.reshape(25, 12, 3)
+    rings = mesh_rings(vertices)
     levels = rings[:, 0, 2]
     i = int(np.clip(np.searchsorted(levels, z) - 1, 0, len(levels) - 2))
     t = (z - levels[i]) / (levels[i + 1] - levels[i])
@@ -132,9 +150,10 @@ def main(output):
         path = bundle / f'{camera}.mp4'
         info = probe_video(path)
         stream, frames = info['streams'][0], info['frames']
-        assert len(frames) == 100
-        assert (stream['width'], stream['height']) == (1920, 1080)
-        assert all(abs(float(f['best_effort_timestamp_time']) - i / 20) < 1e-6 for i, f in enumerate(frames))
+        require(len(frames) == 100, f'{camera}: expected 100 decoded frames')
+        require((stream['width'], stream['height']) == (1920, 1080), f'{camera}: video size differs from calibration')
+        require(all(abs(float(f['best_effort_timestamp_time']) - i / 20) < 1e-6 for i, f in enumerate(frames)),
+                f'{camera}: frame PTS differs from n/20')
         sheet = Image.new('RGB', (2400, 1590), '#191d24')
         draw = ImageDraw.Draw(sheet)
         selected = []
@@ -144,8 +163,8 @@ def main(output):
             if (camera, i) in by_view:
                 actual = hashlib.sha256(rgb.tobytes()).hexdigest()
                 annotation = by_view[(camera, i)]
-                assert actual == annotation['rgb_sha256']
-                assert signature(path) == annotation['source_video_sha256']
+                require(actual == annotation['rgb_sha256'], f'{camera} frame {i}: RGB differs from annotation')
+                require(signature(path) == annotation['source_video_sha256'], f'{camera}: video differs from annotation source')
                 selected.append({'frame_id': i, 'rgb_sha256': actual, 'matches_annotation': True})
             cal = calibrations[(camera, i)]
             transform = np.asarray(cal['T_camera_cv_from_world']) @ np.asarray(motion[i]['T_world_from_blade_root'])
@@ -168,7 +187,7 @@ def main(output):
             x, y = i % 10 * 240, i // 10 * 159
             sheet.paste(thumb, (x, y + 24))
             draw.text((x+4, y+5), f'{camera} #{i:02d} t={motion[i]["sim_time_s"]:.3f}', fill='white')
-        assert count == 100
+        require(count == 100, f'{camera}: RGB decoder did not yield 100 frames')
         sheet.save(out / f'{camera}_all100.jpg', quality=90)
         decoder_checks.append({'camera_id': camera, 'decoded_frames': count, 'pts_verified': True,
                                'source_sha256': signature(path), 'selected_rgb_checks': selected})
@@ -178,9 +197,9 @@ def main(output):
         'frames': candidates})
     save_candidate_geometry(calibrations, motion, vertices, out)
     after = snapshot(first, second)
-    assert before == after, 'Existing source or evidence changed during audit'
+    require(before == after, 'Existing source or evidence changed during audit')
     write_json(report_path, {'schema': 'nrel-existing-evidence-audit.v1',
-        'utc': datetime.now(timezone.utc).isoformat(), 'date_local': '2026-10-03',
+        'utc': datetime.now(timezone.utc).isoformat(), 'date_local': datetime.now().astimezone().date().isoformat(),
         'historical_signature_checks': checks, 'historical_signature_check_count': len(checks),
         'signature_matches': sum(c['matches'] for c in checks),
         'source_drift': [c for c in source_checks if not c['matches']],

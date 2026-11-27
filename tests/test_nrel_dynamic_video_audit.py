@@ -1,6 +1,8 @@
 """Safety-relevant time/status contracts for the independent DY1 audit."""
 import importlib.util
 from pathlib import Path
+import tempfile
+import threading
 import unittest
 
 SOURCE = Path(__file__).resolve().parents[1] / "scripts/nrel_dynamic_video_audit.py"
@@ -34,3 +36,34 @@ class DynamicVideoAuditTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DecoderProcessTests(unittest.TestCase):
+    def _tool(self, directory, body):
+        tool = Path(directory) / "ffmpeg"
+        tool.write_text("#!/bin/sh\n" + body)
+        tool.chmod(0o755)
+        return str(tool)
+
+    def test_large_decoder_stderr_does_not_block_frames(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tool = self._tool(directory, "head -c 300000 /dev/zero >&2\nprintf abcdefghijkl\n")
+            frames = []
+            reader = threading.Thread(target=lambda: frames.extend(audit.iter_rgb("v", 2, 2, tool)), daemon=True)
+            reader.start()
+            reader.join(10)
+            self.assertFalse(reader.is_alive())
+            self.assertEqual(frames, [b"abcdefghijkl"])
+
+    def test_decoder_failure_reports_stderr(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tool = self._tool(directory, "echo boom >&2\nexit 3\n")
+            with self.assertRaisesRegex(ValueError, "boom"):
+                list(audit.iter_rgb("v", 2, 2, tool))
+
+    def test_launch_freezes_resolved_tool_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tool = self._tool(directory, "exit 0\n")
+            self.assertEqual(audit.tool_path("ffmpeg", tool), str(Path(tool).resolve()))
+            with self.assertRaises(FileNotFoundError):
+                audit.tool_path("ffmpeg", str(Path(directory) / "missing"))

@@ -15,9 +15,11 @@ import json
 import math
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -178,12 +180,24 @@ def load_input(input_dir):
     return data, cal, motion
 
 
-def iter_rgb(video, width, height):
-    process = subprocess.Popen(["/opt/homebrew/bin/ffmpeg", "-v", "error", "-nostdin",
+def tool_path(name, value=None):
+    """Absolute executable path frozen at launch for the sandboxed worker."""
+    found = shutil.which(value or name)
+    if found is None:
+        raise FileNotFoundError(f"{name} executable not found: {value or name}")
+    return str(Path(found).resolve())
+
+
+def iter_rgb(video, width, height, ffmpeg):
+    """Yield decoded RGB frames; stderr is drained concurrently so it cannot block stdout."""
+    process = subprocess.Popen([ffmpeg, "-v", "error", "-nostdin",
                                 "-i", str(video), "-an", "-f", "rawvideo", "-pix_fmt",
                                 "rgb24", "-threads", "1", "pipe:1"],
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     size = width * height * 3
+    errors = []
+    drain = threading.Thread(target=lambda: errors.append(process.stderr.read()), daemon=True)
+    drain.start()
     try:
         while True:
             frame = bytearray()
@@ -197,13 +211,15 @@ def iter_rgb(video, width, height):
             if len(frame) != size:
                 raise ValueError("Truncated decoded RGB frame")
             yield bytes(frame)
-        error = process.stderr.read().decode(errors="replace")
-        if process.wait() != 0:
-            raise ValueError(f"FFmpeg failed: {error}")
+        returncode = process.wait()
+        drain.join()
+        if returncode != 0:
+            raise ValueError(f"FFmpeg failed: {b''.join(errors).decode(errors='replace')}")
     finally:
         if process.poll() is None:
             process.terminate()
             process.wait()
+        drain.join()
         process.stdout.close()
         process.stderr.close()
 
@@ -224,7 +240,7 @@ def worker(output):
     for camera in CAMERAS:
         camera_started = time.perf_counter()
         video = input_dir / f"{camera}.mp4"
-        args = ["/opt/homebrew/bin/ffprobe", "-v", "error", "-select_streams", "v:0",
+        args = [freeze["ffprobe"], "-v", "error", "-select_streams", "v:0",
                 "-show_streams", "-show_frames", "-show_entries",
                 "stream=width,height,avg_frame_rate,time_base,codec_name:frame=pts,best_effort_timestamp_time",
                 "-of", "json", str(video)]
@@ -235,7 +251,7 @@ def worker(output):
             raise ValueError("Actual video size differs from calibration")
         pts = validate_pts(info["frames"], 100, 20)
         tiles, count = [], 0
-        for i, rgb in enumerate(iter_rgb(video, 1920, 1080)):
+        for i, rgb in enumerate(iter_rgb(video, 1920, 1080, freeze["ffmpeg"])):
             if i >= 100:
                 raise ValueError("RGB decoder produced too many frames")
             im = Image.frombytes("RGB", (1920, 1080), rgb)
@@ -296,8 +312,9 @@ def worker(output):
     print(json.dumps(summary, ensure_ascii=False), flush=True)
 
 
-def launch(protocol, output):
+def launch(protocol, output, ffmpeg=None, ffprobe=None):
     protocol, output = protocol.resolve(), output.resolve()
+    tools = {"ffmpeg": tool_path("ffmpeg", ffmpeg), "ffprobe": tool_path("ffprobe", ffprobe)}
     value = json.loads(protocol.read_text(encoding='utf-8'))
     if value["status"] != "FROZEN_PREFLIGHT_SCOPE" or value["run_id"] != "20261004-a01":
         raise ValueError("Expected frozen DY0 protocol")
@@ -310,7 +327,7 @@ def launch(protocol, output):
     freeze = {"schema": "nrel-dynamic-audit-launch.v1", "created_utc": datetime.now(timezone.utc).isoformat(),
               "input_root": str(input_dir), "input_sha256": {str(p): digest(p) for p in paths},
               "native_frame_ids": list(range(40, 47)), "contact_page_size": 25,
-              "historical_video_use": value["historical_video_use"],
+              "historical_video_use": value["historical_video_use"], **tools,
               "source_script": str(Path(__file__).resolve()), "python": sys.executable,
               "scope": "decode/provenance/review material only; no estimator or scorer"}
     write_json(output / "launch_freeze.json", freeze)
@@ -336,11 +353,13 @@ def main():
     parser.add_argument("command", choices=("launch", "worker"))
     parser.add_argument("--protocol", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--ffmpeg", help="launch only; default is ffmpeg on PATH")
+    parser.add_argument("--ffprobe", help="launch only; default is ffprobe on PATH")
     args = parser.parse_args()
     if args.command == "launch":
         if args.protocol is None:
             parser.error("launch requires --protocol")
-        launch(args.protocol, args.output)
+        launch(args.protocol, args.output, args.ffmpeg, args.ffprobe)
     else:
         worker(args.output.resolve())
 

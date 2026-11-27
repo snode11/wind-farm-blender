@@ -6,7 +6,7 @@ It is specific to the reviewed material-rendered passage, not a general segmente
 """
 from __future__ import annotations
 
-from .artifact_paths import save_image, save_numpy
+from .artifact_paths import relocated_path, save_image, save_numpy
 
 import hashlib
 from pathlib import Path
@@ -85,7 +85,7 @@ def segment_rgb(rgb, camera_id, *, with_contours=False):
 
 
 def create_observations(bundle_dir, out_dir, fit_frame_ids, heldout_frame_ids, reference_id, *, with_contours=False):
-    root, out = Path(bundle_dir), Path(out_dir)
+    root, out = relocated_path(bundle_dir), Path(out_dir)
     data, calibration, motion = load_bundle(root)
     out.mkdir(parents=True, exist_ok=False)
     chosen = set(fit_frame_ids) | set(heldout_frame_ids)

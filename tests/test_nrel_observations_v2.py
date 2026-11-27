@@ -226,3 +226,34 @@ def test_saved_second_round_contours_preserve_native_pixels_and_exclude_true_occ
         annotation = evidence[(item["camera_id"], item["frame_id"])]
         assert annotation["truth_segmentation_used"] is False
         assert annotation["trusted_contour"]["points"] == len(points)
+
+
+REFERENCE = {"t_ref_sim_time_s": 117.025, "frame_id": 0, "selection_basis": "Synthetic observe fixture",
+             "fit_frame_ids": [0], "heldout_frame_ids": [1]}
+
+
+def _run_manifest(bundle, recorded=None):
+    path = bundle.parent / "manifest.json"
+    recorded = recorded or hashlib.sha256((bundle / "dataset.json").read_bytes()).hexdigest()
+    path.write_text(json.dumps({"schema": entry.RUN_SCHEMA, "dataset_sha256": recorded}))
+    return path
+
+
+def test_observe_reference_keeps_run_manifest_dataset_hash_current(bundle):
+    manifest = _run_manifest(bundle)
+    entry.freeze_reference(bundle, dict(REFERENCE))
+    actual = hashlib.sha256((bundle / "dataset.json").read_bytes()).hexdigest()
+    assert json.loads(manifest.read_text())["dataset_sha256"] == actual
+    assert dataset.load_bundle(bundle)[0]["reference_state"] == REFERENCE
+
+
+def test_observe_reference_leaves_files_unchanged_when_rejected(bundle):
+    manifest = _run_manifest(bundle)
+    before, recorded = (bundle / "dataset.json").read_bytes(), manifest.read_bytes()
+    with pytest.raises(ValueError, match="overlapping"):
+        entry.freeze_reference(bundle, {**REFERENCE, "heldout_frame_ids": [0]})
+    assert (bundle / "dataset.json").read_bytes() == before and manifest.read_bytes() == recorded
+    _run_manifest(bundle, "0" * 64)
+    with pytest.raises(ValueError, match="Run manifest"):
+        entry.freeze_reference(bundle, dict(REFERENCE))
+    assert (bundle / "dataset.json").read_bytes() == before
