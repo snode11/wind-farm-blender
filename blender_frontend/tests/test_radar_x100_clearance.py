@@ -82,6 +82,31 @@ def advance(session, sequence, *, empty=False):
     session._display(new)
 
 
+@pytest.mark.parametrize(('range_std_m', 'azimuth_std_deg', 'elevation_std_deg', 'expected_at_80_m'), [
+    (.025, .05, .1, .13962634015954636),
+    (.005, .2, .1, .2792526803190927),
+    (.25, .05, .1, .25),
+])
+def test_position_std_bounds_all_directional_projections(range_std_m, azimuth_std_deg, elevation_std_deg,
+                                                         expected_at_80_m):
+    points = np.zeros(3, dtype=schema.POINT_DTYPE)
+    points['x'] = [0., 80., np.nan]
+    parameters = dict(range_std_m=range_std_m, azimuth_std_deg=azimuth_std_deg, elevation_std_deg=elevation_std_deg)
+    frame = schema.RadarFrame('X100', 'directional-error', 0, 'ENGINEERING_SIMULATION', 'DETECTIONS', points,
+        radial_velocity_m_s=np.zeros(3), provenance=dict(observation_model=dict(parameters=parameters)))
+    sigma = clearance.observation_inputs(frame)['position_std_m']
+    np.testing.assert_allclose(sigma, [max(range_std_m, .01), expected_at_80_m, .01], rtol=0, atol=1e-9)
+
+    # On the sensor's +X axis, range, azimuth and elevation errors align with X, Y and Z.
+    axis_std = np.array([range_std_m, 80 * np.deg2rad(azimuth_std_deg), 80 * np.deg2rad(elevation_std_deg)])
+    directions = np.random.default_rng(100).normal(size=(128, 3))
+    directions /= np.linalg.norm(directions, axis=1, keepdims=True)
+    directions = np.vstack((directions, np.eye(3)))
+    projected_std = np.sqrt((directions**2) @ (axis_std**2))
+    assert np.all(projected_std <= sigma[1] + 1e-9)
+    assert sigma[1] == pytest.approx(projected_std.max(), rel=0, abs=1e-9)
+
+
 def test_frontend_infers_clearance_interval_and_all_three_echo_classes(detector):
     result = detector.blade_result
     assert result['blades'][0]['status'] == 'SUPPORTED'
@@ -197,7 +222,7 @@ def test_geometry_keeps_original_tracker_and_never_builds_clearance_priors(detec
     assert 'labels' not in detector.blade_result and detector.classification() is None
 
 
-def test_queue_archives_each_current_result_without_altering_raw_metadata(detector, tmp_path):
+def test_queue_archives_each_current_result_without_altering_raw_metadata(detector, tmp_path, monkeypatch):
     first, before = deepcopy(detector.blade_result), detector.frame.metadata()
     detector.start_recording(tmp_path / 'record')
     advance(detector, 31)
@@ -205,6 +230,7 @@ def test_queue_archives_each_current_result_without_altering_raw_metadata(detect
     advance(detector, 32, empty=True)
     empty = deepcopy(detector.blade_result)
     finish(detector)
+    monkeypatch.setattr(clearance, 'observation_inputs', lambda frame: pytest.fail('Replay recomputed inputs'))
     replay = recording.Replay(tmp_path / 'record')
     assert len(replay.rows) == 3 and replay.frame(0).metadata() == before
     for index, expected in enumerate((first, second, empty)):

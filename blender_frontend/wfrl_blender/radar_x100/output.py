@@ -349,8 +349,14 @@ class OutputWindow:
             text(label + ' · 未知（灰色）', 20*s, 44*s, 12)
         else:
             lo, hi = self.limits
-            scale_label = ('固定研究色标 · 非安全阈值' if self.view == 'NACELLE' else '固定分类 0 / 1' if self.color == 'MS' else
-                '固定对称 · 超限用端点色' if self.color == 'VELOCITY' and self.color_scale == 'FIXED' else '当前帧色标')
+            if self.view == 'NACELLE':
+                scale_label = '固定研究色标 · 非安全阈值'
+            elif self.color == 'MS':
+                scale_label = '固定分类 0 / 1'
+            elif self.color == 'VELOCITY':
+                scale_label = '固定对称 · 超限用端点色' if self.color_scale == 'FIXED' else '逐帧对称'
+            else:
+                scale_label = '当前帧色标'
             text(f'{label}  {lo:.3g} ～ {hi:.3g}  ·  {scale_label}  ·  未知 {self.unknown}',
                  16*s, 55*s, 12, max_width=width-32*s)
 

@@ -60,14 +60,45 @@ def test_world_overlay_transform_does_not_change_output_projection_or_sensor_ran
 
 def test_unknown_velocity_and_rcs_stay_gray_and_have_no_invented_limits():
     data = frame()
-    for key in ('VELOCITY', 'RCS', 'SNR'):
-        colors, limits, unknown = display.point_style(data, key)
+    for key, scale in (('VELOCITY', 'FIXED'), ('VELOCITY', 'FRAME'), ('RCS', 'FIXED'), ('SNR', 'FIXED')):
+        colors, limits, unknown = display.point_style(data, key, color_scale=scale)
         assert limits is None and unknown == 2
         np.testing.assert_array_equal(colors, [[.5, .5, .5, 1]]*2)
     velocity = replace(data, radial_velocity_m_s=np.array([-2, 4]))
     colors, limits, unknown = display.point_style(velocity, 'VELOCITY', color_scale='FRAME')
-    assert limits == (-2, 4) and unknown == 0
-    np.testing.assert_array_equal(colors, [[0, 0, 1, 1], [1, 0, 0, 1]])
+    assert limits == (-4, 4) and unknown == 0
+    np.testing.assert_array_equal(colors, [[.25, .5, .75, 1], [1, 0, 0, 1]])
+
+
+def test_window_frame_velocity_keeps_zero_at_midpoint_and_shows_symmetric_limits(frontend_module, monkeypatch):
+    output = frontend_module('wfrl_blender.radar_x100.output')
+    scene = SimpleNamespace(wfrl_x100_color='VELOCITY', wfrl_x100_color_scale='FRAME',
+                            wfrl_x100_velocity_limit=10.)
+    surface = SimpleNamespace(as_pointer=lambda: 1)
+    canvas = output.OutputWindow(scene, surface, surface)
+    data = frame(((10., -1., 0.), (10., 0., 0.), (10., 1., 0.)))
+    session = SimpleNamespace(display_valid=True, generation='generation', frame_index=None)
+    monkeypatch.setattr(runtime, 'session_for', lambda scene: session)
+    for index, speeds in enumerate(([-2., 0., 8.], [-8., 0., 2.])):
+        session.frame = replace(data, sequence=index, radial_velocity_m_s=speeds)
+        canvas.consume()
+        assert canvas.limits == (-8., 8.) and canvas.unknown == 0
+        np.testing.assert_array_equal(canvas.colors[1], [.5, 1., .5, 1.])
+        labels = []
+        canvas._draw_canvas_labels(session.frame, 0, 0, 400, 640, 1.,
+                                   lambda value, *args, **kwargs: labels.append(value))
+        assert any('-8 ～ 8' in label and '逐帧对称' in label for label in labels)
+
+
+@pytest.mark.parametrize(('speed', 'limit', 'peak_color'), [
+    (0., 1., [.5, 1., .5, 1.]),
+    (2.**-40, 2.**-40, [1., 0., 0., 1.]),
+])
+def test_frame_velocity_colors_for_zero_and_small_speeds(speed, limit, peak_color):
+    data = frame(radial_velocity_m_s=[0., speed])
+    colors, limits, unknown = display.point_style(data, 'VELOCITY', color_scale='FRAME')
+    assert limits == (-limit, limit) and unknown == 0
+    np.testing.assert_array_equal(colors, [[.5, 1., .5, 1.], peak_color])
 
 
 def test_nonfinite_coordinates_and_valid_empty_frames_do_not_retain_points():

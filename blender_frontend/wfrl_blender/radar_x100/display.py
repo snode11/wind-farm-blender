@@ -95,7 +95,7 @@ def style_key(scene, frame=None):
 
 
 def point_style(frame, color_by, *, color_scale='FIXED', velocity_limit=10., classification=None):
-    """Use stable categories and optional symmetric velocity limits; unknown values are gray."""
+    """Use stable categories, zero-centered velocity scales and gray for unknown values."""
     if color_scale not in {'FIXED', 'FRAME'} or not math.isfinite(velocity_limit) or velocity_limit <= 0:
         raise ValueError('Invalid point color scale')
     mask = frame.finite_mask
@@ -125,12 +125,19 @@ def point_style(frame, color_by, *, color_scale='FIXED', velocity_limit=10., cla
     colors = np.tile([.5, .5, .5, 1.], (len(values), 1)).astype(np.float32)
     limits = None
     if finite.any():
-        lo, hi = float(values[finite].min()), float(values[finite].max())
-        if color_by == 'MS':
-            lo, hi = 0., 1.
-        elif color_by == 'VELOCITY' and color_scale == 'FIXED':
-            lo, hi = -velocity_limit, velocity_limit
-        scaled = np.clip((values[finite] - lo) / max(hi - lo, 1e-9), 0, 1)
+        known = values[finite]
+        if color_by == 'VELOCITY' and color_scale == 'FRAME':
+            limit = float(np.abs(known).max()) or 1.
+            lo, hi = -limit, limit
+            scaled = (known / limit + 1.) * .5
+        else:
+            if color_by == 'MS':
+                lo, hi = 0., 1.
+            elif color_by == 'VELOCITY':
+                lo, hi = -velocity_limit, velocity_limit
+            else:
+                lo, hi = float(known.min()), float(known.max())
+            scaled = np.clip((known - lo) / max(hi - lo, 1e-9), 0, 1)
         colors[finite, :3] = np.column_stack((scaled, 1 - np.abs(2 * scaled - 1), 1 - scaled))
         limits = lo, hi
     return colors, limits, int((~finite).sum())

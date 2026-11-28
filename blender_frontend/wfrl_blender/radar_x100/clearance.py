@@ -43,7 +43,7 @@ def unloaded_shapes(sampler):
 
 
 def observation_inputs(frame):
-    """Allow only observed power and declared measurement error, never signal/truth labels."""
+    """Return observed power, its noise ratio and a conservative upper bound on position standard deviation in any direction."""
     if frame.radial_velocity_m_s is None:
         raise ValueError('缺少径向速度')
     model = frame.provenance.get('observation_model', {})
@@ -51,8 +51,10 @@ def observation_inputs(frame):
     errors = [parameters.get(name) for name in ('range_std_m', 'azimuth_std_deg', 'elevation_std_deg')]
     if any(not isinstance(v, (float, int)) or not math.isfinite(v) or v < 0 for v in errors):
         raise ValueError('缺少有效的位置误差模型')
-    ranges = np.linalg.norm(frame.xyz, axis=1)
-    sigma = np.sqrt(errors[0]**2 + ranges**2 * np.radians(math.hypot(*errors[1:]))**2)
+    range_std_m, azimuth_std_deg, elevation_std_deg = errors
+    ranges = np.linalg.norm(np.asarray(frame.xyz, dtype=np.float64), axis=1)
+    angular_std_rad = math.radians(max(azimuth_std_deg, elevation_std_deg))
+    sigma = np.maximum(range_std_m, ranges * angular_std_rad)
     sigma = np.where(frame.finite_mask, np.maximum(sigma, .01), .01)
     power = snr = None
     if frame.model_diagnostics is not None:
