@@ -85,7 +85,7 @@ evidence="$PWD/docs/development/blade-world-model/evidence/s73"
 
 **在本仓库核对数字。** 这两个种子的九份 JSON 按参考包的原字节保存。相对误差、残差比和参数变化以小数记录，乘以 100 得百分数。总加速取直接差分耗时除以模型含原生复核耗时。配对读数 CSV 摘录参考包 `test/s91/` 和 `test/s137/` 下 `healthy/native.out`、`plus1_5/native.out` 中 0–10 s 的两个通道，保留原数值精度，位移为 m，弯矩为 N·m。仓库读取权限沿用项目设置。
 
-**在配有研究工作树的机器复算。** 从 OpenFAST 的 `blade-world-model` 工作树根目录运行下列命令，需要编入研究模块的 FAST.Farm、Python 3.10+ 和 NumPy。本机可执行文件为 macOS arm64。研究源码、可执行文件及模型和参考包保存在该工作树。仅检出上游 v3.5.3 或安装 Blender 0.5.1 均缺少这个运行入口。
+**在配有研究工作树的机器复算。** 从 OpenFAST 的 `blade-world-model` 工作树根目录运行下列命令，需要编入研究模块的 FAST.Farm、Python 3.10+ 和 NumPy。本机可执行文件为 macOS arm64。研究源码、可执行文件及模型和参考包保存在该工作树。此运行入口由独立的 OpenFAST 研究工作树提供。
 
 ```bash
 wm=glue-codes/fast-farm/world_model

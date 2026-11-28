@@ -1,0 +1,23 @@
+{
+  "schema": "wfrl.release-verification.v1",
+  "version": "0.5.2",
+  "extension_version": "0.5.2",
+  "archive_sha256": "6a72e5cb7085089db9d9754f2febeab51b419809b3c34c6e40db0b7a882118f2",
+  "build": {
+    "status": "PASS",
+    "environment": "Darwin / Python 3.15.2",
+    "build_count": 1,
+    "archive": "publication/blender-0.5.2/package/wfrl_blender-0.5.2.zip",
+    "bytes": 93045252,
+    "file_count": 245,
+    "inventory": "publication/blender-0.5.2/package/wfrl_blender-0.5.2.inventory.json",
+    "checksum": "publication/blender-0.5.2/package/wfrl_blender-0.5.2.zip.sha256"
+  },
+  "daily_installation": "publication/blender-0.5.2/installation.json",
+  "scope": "发布核对覆盖扩展版本、安装包、文件清单和校验文件。Blender 5.2.1 LTS 的日常安装、设置及面板注册另见本机安装记录。",
+  "tests": "NOT_RUN",
+  "isolated_installation": "NOT_RUN",
+  "window_gpu": "NOT_RUN",
+  "performance": "NOT_RUN",
+  "scientific_accuracy": "NOT_RUN"
+}

@@ -1,12 +1,12 @@
 # Wind Farm Blender
 
-发布版本为 **0.5.1**（GitHub 标签 `v0.5.1`，Blender manifest 为 `0.5.1`）。安装与公开载荷身份以 `publication/daily-installation.json` 和发布交付记录为准。GitHub 主分支的后端、研究工具与依赖见 [main 分支的 FAST.Farm 源码](#main-分支的-fastfarm-源码)。
+发布版本为 **0.5.2**（GitHub 标签 `v0.5.2`，Blender manifest 为 `0.5.2`）。安装与公开载荷身份以 `publication/daily-installation.json` 和发布交付记录为准。GitHub 主分支的后端、研究工具与依赖见 [main 分支的 FAST.Farm 源码](#main-分支的-fastfarm-源码)。
 
 面向风场仿真观察、相机数据制作和叶片重建研究的 Blender 工作台。公开扩展包含 [X100 仿真、文件回放与本地采集通道](docs/blender/X100雷达.md)，厂家设备解码与实测验收尚未完成。项目包含两个独立产品，均要求 **Blender 5.2+**。
 
 | 产品 | 公开版本 | 用途与使用方式 |
 | --- | --- | --- |
-| NREL 5MW / WFRL 公开扩展 | **0.5.1** | NREL／rootkink 叶片外形、T1/T2/T3 Down、独立风机手动控制、单路／三路 Down 视频及逐帧 JSON、现场视频分屏、三机柔性回放、几何／同源纹理分屏、六类合成缺陷、三相机与双束／TLS；[下载扩展 ZIP](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.1/wfrl_blender-0.5.1.zip)，使用 Install from Disk 安装并重启 |
+| NREL 5MW / WFRL 公开扩展 | **0.5.2** | NREL／rootkink 叶片外形、T1/T2/T3 Down、独立风机手动控制、单路／三路 Down 视频及逐帧 JSON、现场视频分屏、三机柔性回放、几何／同源纹理分屏、六类合成缺陷、三相机与双束／TLS；[下载扩展 ZIP](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2/wfrl_blender-0.5.2.zip)，使用 Install from Disk 安装并重启 |
 | GW184 三相机与叶片缺陷 | **0.4.0** | GW184 尺寸合成刚性模型、固定三相机与六类缺陷；[下载独立运行 ZIP](https://github.com/snode11/wind-farm-blender/releases/download/v0.4.0/gw184_three_camera_defects-0.4.0.zip)，完整解压后启动 |
 
 公开扩展提供 **N → X100 → 显示 → 打开点云窗口**，独立显示最新点云，支持传感器角度、正视、俯视、侧视和机舱 XZ，以及缩放平移与属性着色；导航不改变观测、风机运动或相机 RGB。操作和限制见 [X100 雷达](docs/blender/X100雷达.md)。
@@ -17,7 +17,7 @@
 
 ## main 分支的 FAST.Farm 源码
 
-主分支 FAST.Farm 源码交付日期为 **2026-11-24（台北时间）**。公开 **0.5.1** 扩展对应 `v0.5.1` 标签，本机日常安装按其实际载荷识别。[公开交付](publication/blender-0.5.1.json) · [本机安装](publication/daily-installation.json)
+主分支 FAST.Farm 源码交付日期为 **2026-11-24（台北时间）**。公开 **0.5.2** 扩展对应 `v0.5.2` 标签，本机日常安装按其实际载荷识别。[公开交付](publication/blender-0.5.2.json) · [本机安装](publication/daily-installation.json)
 
 | 功能 | 主分支提供什么 |
 | --- | --- |
@@ -28,7 +28,7 @@
 | Blender 与 Bridge | Bridge 的场景配置可覆盖初始风向和实时解析风开关。工作区扩展的遥测卡标明叶尖扭角的派生来源，详情保留站号、原生分量和采样时刻。[场景配置](docs/development/BlenderBridge协议.md#场景风况覆盖) · [遥测操作](前端readme.md#10-连接后端与维护) |
 | 实验与数据工具 | 支持复算旧格式和带计时的偏航 CSV，分块读取超过 16 MiB 的完整原生输出，并导出发电、空转和锁定停机的三叶展向数据。仓库提供偏航疲劳、动态失速和世界模型工况的脚本、协议与摘要，原始长时序保存在本地。[脚本入口](scripts/README.md) · [实验摘要与证据](docs/development/世界模型工况与叶片时空数据.md) |
 
-从 `main` 配置后端时，用 `python scripts/restore_wfcrl.py /path/to/wfcrl-dependency-0.5.1.tar.gz` 恢复 `wfcrl-env/`。脚本会校验并合并 0.5.1 公开基础包与仓库补充包，后续按目标系统安装 Python 依赖并编译控制器。[源码补充包](dependencies/wfcrl-workspace-sources.tar.gz) · [完整安装步骤](docs/setup/setup_local.md#2-macos-完整-python-环境)
+从 `v0.5.2` 或 `main` 配置后端时，用 `python scripts/restore_wfcrl.py /path/to/wfcrl-dependency-0.5.1.tar.gz` 恢复 `wfcrl-env/`。脚本会校验并合并 0.5.1 公开基础包与仓库补充包，后续按目标系统安装 Python 依赖并编译控制器。[源码补充包](dependencies/wfcrl-workspace-sources.tar.gz) · [完整安装步骤](docs/setup/setup_local.md#2-macos-完整-python-环境)
 
 本机源码回归记录为 **787 项通过**。三机 36 s 算例在两种 VTK 保留方式下原生数值逐值一致。三机 `compact24` 的 3 s 步进预算验证适用于记录中的 Apple M5 Pro、本机编译求解器和指定工况。[验证环境、结果与限制](docs/blender/发布状态与验证范围.md#fastfarm-工作区源码与原生验证)
 
@@ -40,28 +40,28 @@
 
 ## 当前身份与安装来源
 
-GitHub 默认分支为 [`main`](https://github.com/snode11/wind-farm-blender/tree/main)；该分支包含前端、后端、重建研究、测试和配套文档。NREL 的 [v0.5.1 Release](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.1) 提供专用扩展 ZIP；安装使用 `wfrl_blender-0.5.1.zip`，发布源码使用 `v0.5.1` 标签。源码提交、构建 ZIP 与本机安装分别识别，GitHub 自动 Source code 用于源码查看与构建。
+GitHub 默认分支为 [`main`](https://github.com/snode11/wind-farm-blender/tree/main)；该分支包含前端、后端、重建研究、测试和配套文档。NREL 的 [v0.5.2 Release](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.2) 提供专用扩展 ZIP；安装使用 `wfrl_blender-0.5.2.zip`，发布源码使用 `v0.5.2` 标签。源码提交、构建 ZIP 与本机安装分别识别，GitHub 自动 Source code 用于源码查看与构建。
 
-开发机日常扩展模块为 `bl_ext.user_default.wfrl_blender`。公开包、日常安装的版本与载荷分别取自下列身份记录；源码工作区的模块职责见[实现与维护](blender_frontend/README.md)。项目启动器、重建求解器和构建工具使用项目源码。
+开发机日常扩展模块为 `bl_ext.user_default.wfrl_blender`。Blender 5.2.1 LTS 加载的安装文件与 Release 扩展 ZIP 的清单一致。公开包、日常安装的版本与载荷分别取自下列身份记录；源码工作区的模块职责见[实现与维护](blender_frontend/README.md)。项目启动器、重建求解器和构建工具使用项目源码。
 
 公开扩展与本机安装的 X100 入口为 **N → X100**，支持同一台雷达的原安装位／机舱侧面切换、固定动静颜色与可切换速度色标、窄窗口显示和记录终态提示。安装对象或父级的约束、动画使标定失效时撤回观测；采样优化保留相同材料点与差分定义。操作见[X100 说明](docs/blender/X100雷达.md)，本机文件身份、后台注册与配置保留范围见[安装记录](publication/daily-installation.json)。
 
-0.5.1 项目源码提供[停止重试与本机进程监管](blender_frontend/README.md#55-实时连接与控制生命周期)、[实验配对／价值归一化／GRU／续训](docs/training/MAPPO_SETUP.md#fastfarm-实验身份与-gru)及[同模型评分](blade_recon0.2/README.md#评分模型与样本身份)。扩展 ZIP 包含命令水位恢复、相机采集事务结果、后台视频取消和相机几何缓存；Bridge、训练、评分和启动器通过完整源码归档提供。载荷按 `build-info.json`、inventory 和[交付身份](publication/blender-0.5.1.json)核对。
+0.5.2 项目源码提供[停止重试与本机进程监管](blender_frontend/README.md#55-实时连接与控制生命周期)、[实验配对／价值归一化／GRU／续训](docs/training/MAPPO_SETUP.md#fastfarm-实验身份与-gru)及[同模型评分](blade_recon0.2/README.md#评分模型与样本身份)。扩展 ZIP 包含命令水位恢复、相机采集事务结果、后台视频取消和相机几何缓存；Bridge、训练、评分和启动器通过完整源码归档提供。载荷按 `build-info.json`、inventory 和[交付身份](publication/blender-0.5.2.json)核对。
 
 <!-- release-identity:start -->
 | 对象 | 版本 | 身份依据 |
 | --- | --- | --- |
-| NREL 公开安装包 | **0.5.1** | [wfrl_blender-0.5.1.zip](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.1/wfrl_blender-0.5.1.zip)；245 个文件；[交付身份](publication/blender-0.5.1.json) |
-| 开发机日常安装 | **0.5.1** | 与公开包同一载荷；245 个文件、155 个新进程模块已核对；[安装身份](publication/daily-installation.json) |
+| NREL 公开安装包 | **0.5.2** | [wfrl_blender-0.5.2.zip](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2/wfrl_blender-0.5.2.zip)；245 个文件；[交付身份](publication/blender-0.5.2.json) |
+| 开发机日常安装 | **0.5.2** | 与公开包同一载荷；245 个文件、155 个新进程模块已核对；[安装身份](publication/daily-installation.json) |
 <!-- release-identity:end -->
 
 身份、[发布核对](docs/blender/发布状态与验证范围.md#软件验证的适用对象)与[当前安装核对](publication/daily-installation.json)的适用范围见[发布状态与验证范围](docs/blender/发布状态与验证范围.md)。同一版本号不证明内容相同；升级后完全重启 Blender。
 
-0.5.1 扩展提供三机三叶响应统计与曲线，并包含后台 PNG 完成确认、回合曲线边界、连接恢复及三相机共享资源保护；配套启动器与 Bridge 通过源码归档提供。合同与保存证据见[源码软件合同与验证](docs/blender/发布状态与验证范围.md#源码软件合同与验证)。日常安装的载荷与检查范围见[安装身份](publication/daily-installation.json)。
+0.5.2 扩展提供三机三叶响应统计与曲线，并包含后台 PNG 完成确认、回合曲线边界、连接恢复及三相机共享资源保护；配套启动器与 Bridge 通过源码归档提供。合同与保存证据见[源码软件合同与验证](docs/blender/发布状态与验证范围.md#源码软件合同与验证)。日常安装的载荷与检查范围见[安装身份](publication/daily-installation.json)。
 
 公开扩展在 **N → WFRL** 提供回放、相机、手动、导出和后端页面，保留原页签。主入口按实际数据与播放归属显示状态，离线保存结果、独立手动刚性运动和后端运行分别说明。公开包包含主入口、录制与后台 PNG 渲染；用法见[前端操作](前端readme.md#wfrl-主入口)。工作区的源码变动不自动替换公开附件或日常安装。
 
-公开 0.5.1 前端按网格与数值消费者选择形变计算范围，保留隐藏 T1 的结构叶尖测量和共享塔架运动，并复用已校验遥测数组。后端的完整功率校验、断连期间的生命周期推进与进度合并、Interactive 联合动作 PPO 使用项目 Python 源码，说明见[前端与后端接口](blender_frontend/README.md#55-实时连接与控制生命周期)及[训练配置](docs/training/MAPPO_SETUP.md)。普通 Python 包的机型资源与依赖见[本地配置](docs/setup/setup_local.md#2-macos-完整-python-环境)。
+公开 0.5.2 前端按网格与数值消费者选择形变计算范围，保留隐藏 T1 的结构叶尖测量和共享塔架运动，并复用已校验遥测数组。后端的完整功率校验、断连期间的生命周期推进与进度合并、Interactive 联合动作 PPO 使用项目 Python 源码，说明见[前端与后端接口](blender_frontend/README.md#55-实时连接与控制生命周期)及[训练配置](docs/training/MAPPO_SETUP.md)。普通 Python 包的机型资源与依赖见[本地配置](docs/setup/setup_local.md#2-macos-完整-python-环境)。
 
 当前交互前端为 Blender；后端 `wfrl.studio` 提供 `Trainer` 与 `Snapshot`，通过 Bridge 运行策略与训练。checkpoint 操作见[Blender 策略评估](docs/demos/Blender策略评估.md)。
 
@@ -129,13 +129,13 @@ GW184 使用[独立包操作说明](docs/blender/GW184三相机与缺陷编辑�
 | GW184 项目 | `projects/gw184-single/` 的 geometry、motion、cameras 与 sources；两份 DTU 原始输入随 Git 提供，官方来源与固定摘要见[来源说明](projects/gw184-single/sources/README.md) |
 | 验证与研究复查 | 分发清单标识的原始测量、摘要、日志和图像；每项证据只适用于其记录的输入与载荷 |
 
-公开 0.5.1 扩展包含独立风机手动控制、相机异常资源清理、同源重建稳定刷新、完整播放覆盖和循环判定、回放包单次校验复用及 PNG 采集纹理分配控制。拒绝帧与非有限重建结果的历史／先验保护、启动器停止确认及构建输出保护属于项目侧工具，按[源码使用说明](docs/blender/INSTALL.md#从项目源码构建)独立取得；源码同步与公开发布均不会替换本机日常安装。
+公开 0.5.2 扩展包含独立风机手动控制、相机异常资源清理、同源重建稳定刷新、完整播放覆盖和循环判定、回放包单次校验复用及 PNG 采集纹理分配控制。拒绝帧与非有限重建结果的历史／先验保护、启动器停止确认及构建输出保护属于项目侧工具，按[源码使用说明](docs/blender/INSTALL.md#从项目源码构建)独立取得；源码同步与公开发布均不会替换本机日常安装。
 
 ## 验证与限制
 
 源码检查的命令、依赖、跳过条件与记录范围见[分发说明](docs/PUBLICATION.md#证据身份与限制)及其对应源码快照；各项结果只适用于记录的源码与输入，不作为当前公开 ZIP 或日常安装的重复验收。
 
-公开 ZIP 的文件、源码标签、SHA-256 和下载地址见[交付身份](publication/blender-0.5.1.json)。本版完成一次本地构建；宿主／原生回归、隔离安装、窗口／GPU、性能及科学精度检查均未运行，范围见[发布验证记录](publication/blender-0.5.1/verification.json)。本机日常安装按[安装记录](publication/daily-installation.json)识别。
+公开 ZIP 的文件、源码标签、SHA-256 和下载地址见[交付身份](publication/blender-0.5.2.json)。本版完成一次本地构建；宿主／原生回归、隔离安装、窗口／GPU、性能及科学精度检查均未运行，范围见[发布验证记录](publication/blender-0.5.2/verification.json)。本机日常安装按[安装记录](publication/daily-installation.json)识别。
 
 同源纹理是 **SAME_SOURCE_SIMULATION**：601 个 10 Hz 保存样本对应 117–177 s，60 Hz 时间轴每 6 帧保持一个样本。放大与增强不会补出未观测表面。几何／纹理仍为 **NOT_ACCEPTED**，图集模糊、条带、接缝和叶尖错贴限制保留。
 
