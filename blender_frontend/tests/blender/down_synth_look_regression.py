@@ -1,5 +1,7 @@
 """EEVEE pixel measurements for the Down synth sensor and its full-frame blur scale."""
+from datetime import datetime, timedelta
 import importlib
+import json
 from pathlib import Path
 import sys
 from unittest.mock import patch
@@ -365,19 +367,88 @@ def _blur(scene, synth, export, recorder, chart, out):
     return dict(aa_filter=synth.post.AA_FILTER_PX, exports=rows, restored_after_error=['plain', 'recorded'])
 
 
+def _recorded_still(scene, synth, recorder, first, second, animation, out):
+    plan = recorder.build_plan(scene, [first, second], passes=1)
+    boundary = plan['segments'][1]['frame_start']
+    fps = plan['fps']
+    # Two adjacent frames in segment two straddle a displayed second.
+    target = 1 + ((boundary - 1) // fps + 1) * fps
+    assert boundary <= target - 1 < target <= plan['frames']
+    start = datetime.fromisoformat(second['stamp_start'])
+    saved_plan = scene[synth.PLAN_KEY]
+    saved_range = scene.frame_start, scene.frame_end
+    scene[synth.PLAN_KEY] = json.dumps(plan)
+    scene.pop(synth.SEGMENT_KEY, None)
+    scene.frame_start, scene.frame_end = 1, plan['frames']
+    images, stamps, seeds = [], [], []
+    try:
+        for i, frame in enumerate((target, target - 1, target)):
+            scene.frame_set(frame)
+            image = _standard_png(scene, out, f'recorded_still_{i}')
+            assert scene.frame_current == frame and scene[synth.SEGMENT_KEY] == 1
+            nodes = scene.compositing_node_group.nodes
+            text = nodes['Stamp'].inputs['String'].default_value
+            moment = start + timedelta(seconds=(frame - 1) // fps)
+            assert text.startswith(moment.strftime('%Y-%m-%d')) and text.endswith(moment.strftime('%H:%M:%S')), text
+            seed = nodes['Exposure time'].outputs[0].default_value
+            clock = synth.obj(scene, 'Noise').active_material.node_tree.nodes['Time'].outputs[0].default_value
+            assert seed == clock == 37 * (frame - 1) / fps
+            reference = _pixels(animation / f'frame_{frame:04}.png')
+            np.testing.assert_array_equal(_patches(image)[-1][:image.shape[0]//2],
+                                          _patches(reference)[-1][:image.shape[0]//2])
+            images.append(image)
+            stamps.append(text)
+            seeds.append(seed)
+    finally:
+        scene[synth.PLAN_KEY] = saved_plan
+        scene.pop(synth.SEGMENT_KEY, None)
+        scene.frame_start, scene.frame_end = saved_range
+
+    patches = [_patches(image)[-1][:image.shape[0]//2] for image in images]
+    means = patches[0].mean(axis=(0, 1), dtype=np.float64)
+    std = patches[0].std(axis=(0, 1), dtype=np.float64)
+    expected = (.18 + (1 + second['contrast']) * (.375 - .18)) * np.asarray(second['tint'])
+    np.testing.assert_allclose(means, expected, atol=.003)
+    np.testing.assert_allclose(std, _expected(expected, second['noise'], second['read_noise']), rtol=.05)
+    corr = _correlation(patches[0][:, :, 0], patches[1][:, :, 0])
+    assert abs(corr) < .03
+    np.testing.assert_array_equal(patches[0], patches[2])
+
+    # Render the expected clock face at time zero for an independent glyph mask.
+    moment = start + timedelta(seconds=(target - 1) // fps)
+    scene.frame_set(1)
+    synth.apply_settings(scene.wfrl_synth, dict(second, stamp_start=moment.isoformat(' '), motion_blur=False, noise=0))
+    synth.apply_look(scene)
+    template = _standard_png(scene, out, 'expected_clock_face')
+
+    def stamp_mask(image):
+        h, w = image.shape[:2]
+        return image[9*h//10:, :w//2, 0] > synth.srgb_to_linear(236) - .002
+
+    mask = stamp_mask(template)
+    errors = [int(np.count_nonzero(stamp_mask(image) != mask)) for image in images]
+    ink = int(mask.sum())
+    assert ink > 50 and max(errors[0], errors[2]) < .01 * ink < errors[1], errors
+    return dict(frames=[target, target - 1, target], timestamps=stamps, seeds=seeds, mean=means.tolist(),
+                std=std.tolist(), edge_px=_edge_width(images[0], tolerance=.035), adjacent_correlation=corr,
+                repeat_max_error=float(np.max(abs(patches[0] - patches[2]))), stamp_ink_pixels=ink,
+                stamp_mask_differences=errors)
+
+
 def _recorded_post(scene, synth, export, recorder, chart, out):
-    import json
 
     _set_colors(chart, [(.02,) * 3, (.18,) * 3, (.6,) * 3, (.375,) * 3])
     _configure(synth, scene, fps=4, motion_blur=True, shutter=1.5, blur_px=1.5, noise=0, read_noise=.002)
     first = recorder.snapshot_of(scene.wfrl_synth)
-    second = dict(first, noise=.12, blur_px=12, contrast=-.30, tint=[.85, 1.1, .7],
-                  stamp=True, camera_label='HHHHH')
+    second = dict(first, noise=.12, read_noise=.008, blur_px=12, contrast=-.30, tint=[.85, 1.1, .7],
+                  stamp=True, stamp_start='2031-01-02 03:04:58', camera_label='HHHHH')
     recorder._store(scene, [first, second])
     assert recorder.render_level_differences(scene) == []
     ok, output = recorder.export_recording(bpy.context, scene, str(out / 'segments.png'), 'PNG', '50', passes=1)
     assert ok, output
     meta = json.loads((out / 'segments.json').read_text(encoding='utf-8'))
+    for segment, snapshot in zip(meta['segments'], (first, second), strict=True):
+        np.testing.assert_allclose(segment['imaging']['read_noise'], snapshot['read_noise'], rtol=1e-6)
     boundary = meta['segments'][1]['frame_start']
     rows, noisy = [], []
     for frame in (boundary - 1, boundary, boundary + 1):
@@ -414,9 +485,11 @@ def _recorded_post(scene, synth, export, recorder, chart, out):
     codes = np.rint(abs(still - at_cut) * 255)
     changed = int(np.count_nonzero(codes))
     assert codes.max() <= 1 and changed < .0001 * codes.size, (codes.max(), changed, codes.size)
+    timeline = _recorded_still(scene, synth, recorder, first, second, Path(output), out)
+    assert timeline['edge_px'] > rows[0]['edge_px'] + 1.5, timeline
     synth.apply_settings(scene.wfrl_synth, first)
     synth.apply_look(scene)
-    return dict(boundary=boundary, frames=rows, next_frame_correlation=corr,
+    return dict(boundary=boundary, frames=rows, next_frame_correlation=corr, timeline_still=timeline,
                 shutter_max_code_difference=int(codes.max()), shutter_changed_channels=changed,
                 shutter_total_channels=int(codes.size))
 

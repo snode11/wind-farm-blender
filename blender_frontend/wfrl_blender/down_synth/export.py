@@ -69,12 +69,12 @@ def frame_records(plan, width, height, aspect):
 
 def _settings_dict(settings):
     names = ('preset', 'gain', 'contrast', 'saturation', 'tint', 'ir_mode', 'ir_red_level', 'fog', 'fog_color',
-             'fog_near', 'rain', 'rain_angle_deg', 'precip_mode', 'nadir_u', 'nadir_v', 'weather_light',
-             'snow', 'lens_drops', 'noise', 'blur_px', 'vignette', 'motion_blur', 'shutter', 'weather_seed',
+             'fog_near', 'fog_light', 'rain', 'rain_angle_deg', 'precip_mode', 'nadir_u', 'nadir_v', 'weather_light',
+             'snow', 'lens_drops', 'noise', 'read_noise', 'blur_px', 'vignette', 'motion_blur', 'shutter', 'weather_seed',
              'blade_gain', 'background_mode', 'background_index', 'background_passes', 'background_seed',
              'stamp', 'stamp_start', 'camera_label',
              'fill_light', 'fill_x', 'fill_y', 'fill_width', 'fill_height', 'fill_angle_deg', 'fill_softness',
-             'fill_intensity', 'blade_light', 'tower_light', 'shadow_strength', 'shadow_offset')
+             'fill_falloff', 'fill_intensity', 'blade_light', 'tower_light', 'shadow_strength', 'shadow_offset')
 
     def plain(value):
         return list(value) if hasattr(value, '__len__') and not isinstance(value, str) else value

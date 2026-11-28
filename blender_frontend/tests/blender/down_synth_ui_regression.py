@@ -65,7 +65,20 @@ def _recreate(synth, ui):
     assert ui._PREVIOUS_SCENE['name'] == origin.name
     assert bpy.ops.wfrl.down_synth_leave() == {'FINISHED'} and window.scene == origin
     assert bpy.ops.wfrl.down_synth_enter() == {'FINISHED'} and window.scene == scene
-    return scene
+
+    # Scene and group versions alone do not identify the drop, fog and fill interfaces.
+    drops = synth.obj(scene, 'Drops').active_material.node_tree.nodes
+    drops.remove(drops['DropFit'])
+    assert not synth.validate(scene)[0]
+    look, lights = synth._look_group(), synth._lights_group()
+    look.interface.remove(look.interface.items_tree['Fog'])
+    look.nodes.remove(look.nodes['FogLight'])
+    lights.nodes.remove(lights.nodes['Fill_Falloff'])
+    assert bpy.ops.wfrl.down_synth_enter() == {'FINISHED'}
+    rebuilt = window.scene
+    assert synth.validate(rebuilt)[0]
+    assert 'FogLight' in synth._look_group().nodes and 'Fill_Falloff' in synth._lights_group().nodes
+    return rebuilt
 
 
 def _procedural_backgrounds(synth, scene, export):
@@ -201,6 +214,7 @@ def _render_boundary(synth, recorder, scene, out):
     settings = scene.wfrl_synth
     with synth.quiet():
         settings.fps, settings.shutter, settings.motion_blur = 8, 1.5, True
+        settings.blur_px = 5.0
         settings.rain, settings.stamp, settings.camera_label = .1, True, 'A'
     first = recorder.snapshot_of(settings)
     second = dict(first, weather_seed=11, camera_label='B', motion_blur=False, shutter=.1, blur_px=4.0, fps=16,
@@ -260,7 +274,7 @@ def _render_boundary(synth, recorder, scene, out):
         assert all(row['segment'] == segment and row['label'] == ('A', 'B')[segment] for row in rows), rows
         assert all(row['ground'] == f'{synth.PREFIX}Ground_{seed}' for row in rows), rows
         assert all(row['weather'] == whole and row['stamp'] == synth.stamp_text(settings, whole) for row in rows)
-        assert all(row['render'] == (first['fps'], first['blur_px'], True, first['shutter']) for row in rows)
+        assert all(row['render'] == (first['fps'], synth.post.AA_FILTER_PX, True, first['shutter']) for row in rows)
         assert len({row['rain_y'] for row in rows}) == 1
     times = [row['time'] for row in samples[boundary]]
     assert min(times) < boundary - .5 and max(times) > boundary + .5, events

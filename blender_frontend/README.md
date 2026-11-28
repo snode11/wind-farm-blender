@@ -144,6 +144,7 @@
 | [geometry.py](wfrl_blender/down_synth/geometry.py) | `blade_outline(state, aspect)` 计算渲染与标注共用的叶片轮廓，`visible_bbox_px()` 裁切输出画框内的轮廓 |
 | [textures.py](wfrl_blender/down_synth/textures.py) | 生成程序地面（斑块、划痕、车辙、盐碱斑、碎石）与塔筒污渍纹理，计算图片适配的 UV 变换 |
 | [scene.py](wfrl_blender/down_synth/scene.py) | 搭建场景与材质，按帧更新网格、背景、天气与文字 |
+| [post.py](wfrl_blender/down_synth/post.py) | 构建每个场景专属的相机合成树，处理光学模糊、暗角、调色、感测器噪声与 OSD 文字 |
 | [export.py](wfrl_blender/down_synth/export.py) | EEVEE 动画渲染、MP4／PNG 及 JSON 发布、导出状态与临时资源清理 |
 | [recorder.py](wfrl_blender/down_synth/recorder.py) | 记录设置快照，按快照分段连续导出 |
 | [ui.py](wfrl_blender/down_synth/ui.py) | `Scene.wfrl_synth` 属性组、操作器与面板 |
@@ -154,37 +155,61 @@
 
 画面坐标 `(u, v)` 以合成画面高度为单位，原点在左上角，`u` 向右，`v` 向下。场景宽高比 `aspect` 存在 `wfrl_down_synth_aspect`。`blade_outline()` 返回每行的左缘 `u`、右缘 `u` 和行坐标 `v`，其中包含叶尖摆动和整支叶片的爬升。`scene._blade_update()` 把轮廓映射为世界坐标 `(u − aspect/2, 0.5 − v)`。条带网格按资源 `grid` 建两列，当前为 1301 行。划过时以 `foreach_set` 更新顶点及 `band`、`band_mix`、`highlight` 点属性，划过间隙将叶片和共享网格的阴影对象移出画面。
 
-`wfrl_down_synth=True` 标识合成场景。正交相机俯视使用自发光材质的平面，采用 Standard 视图变换。从地面向相机依次为地面、叶片阴影、远雾、塔筒及底缘阴影、叶片、近雾、雨、雪、镜头水滴、光晕、传感器噪声、暗角与文字。场景属性 `wfrl_down_synth_version` 记录结构版本 `SCENE_VERSION=5`。旧版本场景或缺少所需对象的场景须在面板点“重新创建场景”。重建按默认设置创建新场景，再释放旧场景独占的数据，并保留返回原场景的入口。
+`wfrl_down_synth=True` 标识合成场景。正交相机俯视使用自发光材质的平面，采用 Standard 视图变换。从地面向相机依次为地面、叶片阴影、远雾、塔筒及底缘阴影、叶片、近雾、雨、雪、镜头水滴与光晕。场景结构版本为 `SCENE_VERSION=6`，Look 与 Lights 节点组版本为 `LOOK_VERSION=5`。旧场景、缺少所需对象或水滴材质不兼容时须在面板点“重新创建场景”。重建按默认设置创建场景，保留其他场景仍引用的资源及返回原场景的入口。
 
 #### 成像、照明与天气
 
-`WFRL_Synth_Look` 在线性 RGB 中按 Rec.709 求亮度 `Y = 0.2126 R + 0.7152 G + 0.0722 B`。饱和度为 0 时三个通道均取 Y，为 1 时保留原色，大于 1 时从 Y 向原色方向外推。随后应用对比度、色调和曝光。`WFRL_Synth_Look` 与 `WFRL_Synth_Lights` 按 `LOOK_VERSION=4` 匹配。同一文件内引用这两个节点组的材质共享亮度与灯光设置。
+场景表面先受光，EEVEE 将表面与透明层渲染为一张图像。`scene.compositing_node_group` 随后依次执行光学高斯模糊、暗角、饱和度、对比度、色调、感测器噪声和 OSD 文字叠加。引用 `WFRL_Synth_Look` 和 `WFRL_Synth_Lights` 的材质共享表面曝光与灯光设置，每个场景有自己的相机合成树。
 
-`WFRL_Synth_Lights` 按世界坐标输出软边矩形遮罩 `FillMask`、地面补光 `Fill`（遮罩乘地面照度）、最多 4 处椭圆强光之和 `Spots` 及其高斯光晕。`_emit(..., lit=...)` 通过以下 Look 输入指定材质如何受光。关闭矩形补光时，`Fill`、`BladeFill` 和 `TowerFill` 均为零。
+`WFRL_Synth_Lights` 将世界坐标转入矩形灯的局部坐标系。以半宽和半高归一化后，到灯心的距离为 r。软边矩形乘 `max(0, 1 − fill_falloff × r²)` 得到共享遮罩 `FillMask`。遮罩乘地面照度得到 `Fill`。最多 4 处椭圆强光叠加为 `Spots`，各灯可带高斯光晕。`_emit(..., lit=...)` 和水滴材质使用下表的 Look 端口。表面颜色乘以环境增益与局部增益之和。关闭矩形补光时，`Fill`、`BladeFill` 和 `TowerFill` 均为零。
 
 | 受光端口 | 对象 | 环境增益 | 局部光照增益 |
 | --- | --- | --- | --- |
-| `Ground` | 地面 | `Gain` | `Fill + Spots` |
+| `Ground` | 地面、水滴内部采样的地面 | `Gain` | `Fill + Spots` |
 | `Blade` | 叶片 | `BladeGain` | `FillMask × BladeFill + Spots` |
 | `Tower` | 塔筒 | `Gain` | `FillMask × TowerFill + Spots` |
-| `Weather` | 雨丝、雪花、镜头水滴 | `Gain` | `WeatherLight × (FillMask × BladeFill + Spots)` |
+| `Weather` | 雨丝、雪花、水滴边缘 | `Gain` | `WeatherLight × (FillMask × BladeFill + Spots)` |
+| `Fog` | 远雾、近雾 | `Gain` | `FogLight × (Fill + Spots)` |
 
 叶片阴影按“阴影偏移”平移，透明度取决于矩形补光占地面亮度的比例、阴影浓度和叶缘渐变。远、近雾面采样同一雾纹。地面叠加两层后得到总雾量，叶片和塔筒只叠加近雾。以下设置随录制快照保存，在普通导出 JSON 的 `imaging` 和录制导出的 `segments[i].imaging` 中可查。
 
 | `Scene.wfrl_synth` 字段 | 默认值 | 含义 |
 | --- | --- | --- |
 | `fog_near` | 0.5 | 近雾不透明度占同一像素总雾不透明度的比例，取 0～1。默认比例为建模假设，待现场雾天画面确认。 |
-| `weather_light` | 1.0 | 雨、雪和镜头水滴的局部光照增益相对叶片的倍数，取 0～2。同时缩放矩形补光与局部强光，取 0 时只用环境亮度。 |
+| `fog_light` | 1.0 | 同时缩放远、近雾所受的地面补光与局部强光，取 0～2。默认值为假设，待现场画面确认。 |
+| `fill_falloff` | 0.3 | 共享矩形遮罩从灯心到边缘的衰减系数，取 0～1，0 为均匀补光。默认值为假设，待现场画面确认。 |
+| `weather_light` | 1.0 | 雨、雪和水滴边缘的局部光照增益相对叶片的倍数，取 0～2。同时缩放矩形补光与局部强光，取 0 时只用环境亮度。 |
 | `ir_mode` | `False` | 开启时，用中性灰表示叶尖红漆的近红外反射亮度。全画面去饱和由饱和度控制。 |
 | `ir_red_level` | 0.85 | 红外模式下红漆亮度与白漆亮度之比，取 0～1.2。默认比值为建模假设，待现场红外画面确认。 |
 | `precip_mode` | `SCREEN` | 雨按倾角下落、雪向下飘动。`NADIR` 使雨雪沿射线汇向消失点，越近移动越慢、投影越小。 |
 | `nadir_u`、`nadir_v` | 1.34、0.21 | `NADIR` 消失点距画面左缘、上缘的距离，均以画面高度为单位，允许位于画外。默认点取参考画幅塔筒底缘中点，为建模假设，待现场降水画面确认。 |
 
-各成像预设同时写入画面与叶片亮度、雾色、雨丝倾角（12°）和红外开关。沙尘雾色为暖褐色，雪天为偏蓝的浅灰，其余为中性灰。`NIGHT_IR` 和 `NIGHT_FILL` 开启红外色带并将饱和度设为 0，只有 `NIGHT_FILL` 开启矩形补光。晴、阴、雨、暴雨、雾、沙尘和雪天预设关闭列表中各处局部强光并保留灯位和参数。傍晚与夜间各档保留局部强光的启用状态。
+雨雪的投影拖影按画面高度计。设 v 为投影速度（画面高度／秒），曝光秒数 t 为 `shutter / 有效帧率`，其中有效帧率为 `render.fps / render.fps_base`。雨丝全长为 `max(0.004, v × t)`。雪花保留本体直径，沿运动方向的全长为 `2 × 投影半径 + v × t`。两者在关闭叶片运动模糊时仍随快门和帧率变化。镜头水滴按天气种子确定位置、下滑速度和再出现时间。其内部从当前地面纹理向滴心收缩取样，再平均九个圆盘样本，使纹理放大、失焦。水滴和地面共用图片适配变换，水滴覆盖叶片时仅近似显示背景。
 
-- **噪声**按输出像素和帧采样。对于线性通道值 L，噪声层输出 `L × (1 + g) + e`。`g` 在 ±`noise` 内均匀分布，`e` 是独立的读出噪声，在 ±`0.01 × noise` 内均匀分布。两项均值为零，标准差分别为 `noise / √3` 和 `0.01 × noise / √3`。
-- **暗角**以暗角平面的中心为原点，在其 UV 坐标中取 `r = √((1.77 × (U − 0.5))² + (V − 0.5)²)`。当 r ≤ 0.35 时保持亮度，超出后按 `vignette × ((r − 0.35) / 0.75)²` 增加黑色叠层的不透明度。
-- **像素模糊**的 `blur_px` 以 2688 像素宽全画幅计。导出时将 `blur_px × 输出宽度 / 2688` 限定在 Blender 的 `render.filter_size` 硬范围内。例如 `blur_px=8` 在 1344 像素宽输出上对应 4 像素的滤波宽度。
+#### 相机合成
+
+- **光学模糊与暗角。** `blur_px` 以 2688 像素宽为基准，合成树的高斯半径为 `0.845 × blur_px × 输出宽 / 2688` 像素。EEVEE 的 `render.filter_size` 在合成场景及导出中设为 1.5 px，用于几何抗锯齿。模糊后按距光心的归一化半径施加暗角，r ≤ 0.35 保持亮度，超出后按 `vignette × ((r − 0.35) / 0.75)²` 衰减，衰减量最多为 1。
+- **全画面调色。** 在线性 RGB 中按 Rec.709 求亮度 `Y = 0.2126 R + 0.7152 G + 0.0722 B`。对每个通道 C 计算 `Y + saturation × (C − Y)`，再以线性 0.18 为枢轴、`1 + contrast` 为斜率调整对比度，最后逐通道乘 `tint`。
+- **感测器噪声。** `noise` 表示线性 18% 灰处的总标准差除以 0.18，`read_noise` 是线性绝对读出标准差。令 `s = 0.18 × noise`、`r = min(read_noise, s)`、`k = (s² − r²) / 0.18`。对调色后的各通道取 `L = max(通道值, 0)`，噪声标准差为 `√(k × L + r²)`。RGB 共用同一个零均值、单位方差的样本，灰阶保持中性。`noise=0` 时两项均为零。每个输出像素按帧采样，空网格 `WFRL_Synth_Noise` 的材质值 `Time` 跟随整帧曝光时刻。
+- **OSD 与预览。** 时间戳和相机标签由 `CompositorNodeStringToImage` 在合成分辨率栅格化，最后叠到画面上。进入场景时视口切到材质预览，相机视图启用 `shading.use_compositor='CAMERA'`。视口缩放与实际显示像素的对应关系尚未实测。
+
+#### 成像预设噪声
+
+各档读出值为建模假设，待现场画面确认。预设还写入画面与叶片亮度、雾色、雨丝倾角（12°）和红外开关。沙尘雾色为暖褐色，雪天为偏蓝的浅灰，其余为中性灰。`NIGHT_IR` 和 `NIGHT_FILL` 开启红外色带并将饱和度设为 0，只有 `NIGHT_FILL` 开启矩形补光。晴、阴、雨、暴雨、雾、沙尘和雪天预设关闭局部强光并保留灯位和参数。傍晚与夜间各档保留各灯开关。
+
+| 预设 | `noise`（18% 灰相对标准差） | `read_noise`（线性绝对标准差） |
+| --- | ---: | ---: |
+| 晴天 `CLEAR` | 0.0225167 | 0.0008 |
+| 阴天 `OVERCAST` | 0.0259808 | 0.0010 |
+| 雨天 `RAIN` | 0.0323316 | 0.0012 |
+| 暴雨 `HEAVY_RAIN` | 0.0346410 | 0.0015 |
+| 雾天 `FOG` | 0.0173205 | 0.0008 |
+| 沙尘 `DUST` | 0.0230940 | 0.0010 |
+| 雪天 `SNOW` | 0.0230940 | 0.0009 |
+| 傍晚 `DUSK` | 0.0721688 | 0.0030 |
+| 夜间 `NIGHT` | 0.1616581 | 0.0045 |
+| 夜间红外 `NIGHT_IR` | 0.1899482 | 0.0050 |
+| 夜间补光灯 `NIGHT_FILL` | 0.0964175 | 0.0040 |
 
 #### 划过与拼接
 
@@ -202,17 +227,19 @@
 
 “更新背景”刷新列表选中项。程序项原位重算地面与塔筒纹理，图片项按文件路径重读。编辑、刷新或删除背景时，`prune_background_images()` 回收已无合成场景列表引用且 Blender 用户数为零的本地程序地面和塔筒图片。其他场景列表、材质引用的图片以及外部载入的图片均保留。导出期间跳过回收。
 
-`background_mode` 支持 `FIXED`、`SEQUENCE`、`RANDOM`。后两者按当前或下一次划过的索引和 `background_passes` 选择背景，导出前 `prepare_backgrounds()` 预载各项。EEVEE 渲染时，`render_pre` 锁定正在输出的帧号，录制段、背景、天气、噪声和文字都按该帧求值，即使运动模糊的曝光跨过段界也保持一致。叶片按 `frame_current + frame_subframe` 的曝光采样时刻移动。渲染结束或取消后释放帧号，时间轴继续按所选时刻求值。
+`background_mode` 支持 `FIXED`、`SEQUENCE`、`RANDOM`。后两者按当前或下一次划过的索引和 `background_passes` 选择背景，导出前 `prepare_backgrounds()` 预载各项。EEVEE 在 `render_pre` 锁定输出帧，按该帧选择录制段、背景和天气。叶片按 `frame_current + frame_subframe` 的曝光采样时刻移动。`sync_weather_inputs` 在 `depsgraph_update_pre` 与 `frame_change_post` 同步水滴的背景采样和降水曝光，使同帧的背景或快门／帧率调整也能生效。这两项均由场景的 `register_handlers()` 注册，卸载时由 `unregister_handlers()` 移除。
+
+`_stage_post()` 按目标帧取该段的模糊、暗角、调色、噪声与文字。动画在 `render_init` 准备首个输出帧，在 `render_write` 准备下一输出帧，以供合成器预读。`render_pre` 按当前帧准备，时间线单帧渲染使用当前帧的时间戳与噪声种子。结束或取消后释放锁定帧，合成参数回到时间线当前帧。
 
 #### 录制与导出
 
 开始记录时保存当前设置，计时器每 0.5 秒比较一次。相对上一条发生变化并稳定 2 秒的设置形成新快照，手动结束时补记最后一次不同的设置。`scene.settings_dict()` 将 RNA 集合写成字典列表，`apply_settings()` 通过 `quiet()` 抑制写回期间的 UI 回调。快照以 JSON 存在 `wfrl_down_synth_snapshots`，排除 UI 选择 `spot_index` 和导出选项 `export_format`、`export_scale`、`record_passes`。活动录制状态只在内存中，载入 `.blend` 前 `load_pre` 停止录制并注销计时器。
 
-录制面板的“每条划过次数”对应 `record_passes`，范围 1～50，默认 3。导出操作器把当前值统一传给各快照，面板按快照数乘当前值显示总划过数。`recorder.build_plan()` 将每条快照存入 `segments[i].settings`，以 `PASSES` 建段并拼接。导出格式与尺寸取导出面板当前值。整段帧率、全画幅滤波宽度（`blur_px`）、运动模糊开关与快门沿用第一条快照。`render_level_differences()` 比较后续快照与首条的这四项，面板列出差异，成功导出时操作器以 `WARNING` 提示相应项目。
+录制面板的“每条划过次数”对应 `record_passes`，范围 1～50，默认 3。导出操作器把当前值统一传给各快照，面板按快照数乘当前值显示总划过数。`recorder.build_plan()` 将每条快照存入 `segments[i].settings`，以 `PASSES` 建段并拼接。导出格式与尺寸取导出面板当前值。录制快照中只有帧率、运动模糊开关与快门整段沿用第一条。`render_level_differences()` 比较这三项，面板和成功导出提示会列出差异。光学模糊、暗角、调色、感测器噪声和 OSD 文字按段生效。
 
 普通与录制导出共用一次同步的 `render.render(animation=True)` 调用，通过 `temp_override(scene=...)` 指定场景。MP4 直接编码为 H.264，PNG 序列输出至 `<名称>_frames/`。窗口等待渲染完成，`render_post` 更新进度。`EXPORT_SIZES` 提供 2688 × 1520、1280 × 720 和 1344 × 760。输出宽度覆盖整幅合成画面，垂直方向按中心对齐。
 
-媒体先写入临时目录。`_finish_outputs()` 在目标文件系统暂存可序列化的 JSON，再移动媒体，最后用 `os.replace()` 放置同名 JSON。JSON 序列化失败时，已有目标媒体和 JSON 均保留。成功或异常退出时，`_job()` 释放导出占用、移除进度回调、结束已开启的进度显示、清理渲染临时目录，并恢复渲染路径、分辨率、缩放比例、滤波宽度与噪声网格。录制导出另恢复原快照设置与当前计划，失败原因由操作器显示。
+导出启用 `render.use_compositing`，将 `render.filter_size` 设为 1.5 px，媒体先写入临时目录。`_finish_outputs()` 在目标文件系统暂存可序列化的 JSON，再移动媒体，最后用 `os.replace()` 放置同名 JSON。JSON 序列化失败时保留已有目标媒体和 JSON。成功或异常退出时，`_job()` 释放占用、移除进度回调、结束进度显示并清理临时目录，同时恢复原渲染路径、分辨率、缩放比例、抗锯齿滤波宽度与合成开关。录制导出另恢复原设置并重建场景计划。
 
 普通导出使用 `wfrl.down_synth.export.v1`，录制导出使用 `wfrl.down_synth.recording.v1`。两种 JSON 均记录计划、成像参数、渲染器和 `frames_state`。录制 JSON 另存 `passes_per_snapshot` 以及每段的帧范围、快照与背景。输出像素原点在左上，x 向右、y 向下。`frame_px_per_height = 输出宽度 / aspect`，`frame_offset_y_px = (输出高度 − frame_px_per_height) / 2`。
 
@@ -222,11 +249,11 @@
 | `tip_px` | 划过期间，取共享轮廓首行左顶点的输出像素坐标，含横向摆动和纵向爬升，四舍五入至 0.01 px，可在画外。`climb_px` 单列纵向爬升，向下为正。 |
 | `blade_bbox_px` | 叶片轮廓与输出画框相交部分的 `[x0, y0, x1, y1]`，按轮廓边与画框的交点计算，向外取整至 0.01 px。右、下边界分别可取输出宽、高。完全出画或处于划过间隙时省略。 |
 
-主机测试覆盖轮廓、序列与轨迹、段界裁切、背景选择、像素标注和录制参数，也核对预设切换与雨雪朝消失点的运动。[计划测试](tests/test_down_synth_plan.py) · [标注与录制测试](tests/test_down_synth_labels.py) · [预设与降水测试](tests/test_down_synth_light.py)
+主机测试覆盖轮廓与计划、像素标注与录制、灯光预设、雨雪投影速度与快门、水滴轨迹，以及各预设的 18% 灰噪声与读出底噪。[计划测试](tests/test_down_synth_plan.py) · [标注与录制测试](tests/test_down_synth_labels.py) · [预设与降水测试](tests/test_down_synth_light.py) · [天气与曝光测试](tests/test_down_synth_weather.py) · [感测器噪声测试](tests/test_down_synth_post.py)
 
 Blender 后台回归比对实际网格顶点与 JSON 投影，检查成像预设与补光、MP4／PNG 输出、录制分段、序列化异常收尾和载入文件停止录制。界面回归检查场景重建与共享数据、图片适配与刷新、程序纹理回收、录制面板和跨段曝光采样。[渲染与导出回归](tests/blender/down_synth_regression.py) · [界面与曝光回归](tests/blender/down_synth_ui_regression.py)
 
-成像回归读取 EEVEE 渲染的灰阶、色块和黑白边缘，核对暗角、噪声均值与标准差、Rec.709 去饱和及不同输出宽度的滤波效果。照明回归以配对画面核对补光边界、远近雾、红外色带亮度比、雨雪和水滴受光及降水投影。[成像像素回归](tests/blender/down_synth_look_regression.py) · [照明与天气像素回归](tests/blender/down_synth_light_regression.py)
+成像回归读取灰阶、色块、黑白边缘与文字，核对光学模糊随输出宽度的变化、暗角、调色、噪声统计和 OSD，并比对录制第二段指定帧的动画与单帧像素。照明与天气回归测量旋转补光衰减、远近雾受光、红外色带亮度比、雨雪曝光长度以及水滴的位移、模糊和放大。[成像像素回归](tests/blender/down_synth_look_regression.py) · [照明像素回归](tests/blender/down_synth_light_regression.py) · [天气像素回归](tests/blender/down_synth_weather_regression.py)
 
 ## 源码资源生命周期
 

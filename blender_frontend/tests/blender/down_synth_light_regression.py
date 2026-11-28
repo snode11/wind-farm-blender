@@ -89,7 +89,7 @@ def light_pixels(scene, tip):
     base, near, full, shadow = values['ground_in']
     assert abs(near - base) < .002 and full > 3 * base and abs(shadow - base) < .003, values
     xy = points['ground_in']
-    fog_shadow = patch_at(render(scene, 'fog_on_shadow', fog=.72, fog_near=.5, fog_color=(.95,) * 3), xy)
+    fog_shadow = patch_at(render(scene, 'fog_on_shadow', fog=.72, fog_near=.5, fog_light=0, fog_color=(.95,) * 3), xy)
     fog_lit = patch_at(render(scene, 'fog_on_lit_ground', shadow_strength=0), xy)
     ground = patch_at(lit, xy)
     fog_color = .95 * scene.wfrl_synth.gain
@@ -327,8 +327,13 @@ def main():
             state = center_pass(scene, 0)
             configure(scene, noise=0, vignette=0, motion_blur=False, stamp=False, blur_px=.5)
             results = dict(fill=light_pixels(scene, state), fog=fog_pixels(scene, state),
-                           ir_red_white=infrared_pixels(scene), weather=weather_pixels(scene),
-                           nadir=nadir_pixels(scene), preset_fog=preset_pixels(scene), imaging=imaging_snapshot(scene))
+                           ir_red_white=infrared_pixels(scene))
+            # Sample the narrow illuminated drop rims with the camera's 1.5 px AA footprint.
+            weather_size = (1344, 756)
+            scene.render.resolution_x, scene.render.resolution_y = weather_size
+            results.update(weather=weather_pixels(scene), weather_resolution=weather_size)
+            scene.render.resolution_x, scene.render.resolution_y = 768, 432
+            results.update(nadir=nadir_pixels(scene), preset_fog=preset_pixels(scene), imaging=imaging_snapshot(scene))
     finally:
         addon.unregister()
     write_json(OUT / 'result.json', dict(status='PASS', final=True, resolution=[768, 432], **results))

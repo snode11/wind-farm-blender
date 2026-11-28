@@ -1,10 +1,9 @@
 """Blender scene of the T1 Down synthetic view and its per-frame update.
 
-Everything lies in one image plane seen by an orthographic camera, with
-unlit (emission) materials, so the output matches the 2D layout exactly:
-ground, blade shadow, tower, blade, then weather overlays, glare and the
-on-screen text. Scene lights (the rectangular fill light and local strong
-lights) are evaluated per pixel in the shared look node group. Image
+An orthographic camera sees layered emissive surfaces for the ground, blade
+shadow, fog, tower, blade, precipitation, lens drops and glare. The shared
+look group evaluates the rectangular fill and local strong lights per pixel.
+The scene compositor applies camera effects and overlays the text. Image
 coordinates ``(u, v)`` in frame heights map to world ``(u - aspect/2, 0.5 - v)``.
 A ``frame_change_pre`` handler samples the blade at the current subframe.
 During rendering, the segment, background and overlays follow the output frame.
@@ -232,13 +231,16 @@ def _rotated(n, u, v, cu, cv, cos, sin):
     return a, b
 
 
-def _versioned_group(name):
+def _versioned_group(name, required_node):
+    def compatible(group):
+        return group.get('wfrl_version') == LOOK_VERSION and required_node in group.nodes
+
     group = bpy.data.node_groups.get(name)
-    if group is not None and group.get('wfrl_version') == LOOK_VERSION:
+    if group is not None and compatible(group):
         return group, False
     # A material in another scene can still use the group with the original name.
     for candidate in bpy.data.node_groups:
-        if candidate.get('wfrl_synth_group') == name and candidate.get('wfrl_version') == LOOK_VERSION:
+        if candidate.get('wfrl_synth_group') == name and compatible(candidate):
             return candidate, False
     if group is not None and group.users == 0 and group.library is None:
         bpy.data.node_groups.remove(group)
@@ -255,7 +257,7 @@ def _lights_group():
     ground illuminance, Spots sums the local lights and Glare is their lens halo.
     Every parameter is a named Value node written by :func:`apply_lights`.
     """
-    group, created = _versioned_group(PREFIX + 'Lights')
+    group, created = _versioned_group(PREFIX + 'Lights', 'Fill_Falloff')
     if not created:
         return group
     for socket in ('Fill', 'Spots', 'Glare', 'FillMask'):
@@ -273,10 +275,15 @@ def _lights_group():
     soft = n.value('Fill_Soft', .05)
     neg_soft = n.math('MULTIPLY', soft, -1.0)
     inside = None
-    for coordinate, half in ((a, n.value('Fill_HalfW', .5)), (b, n.value('Fill_HalfH', .3))):
+    half_w, half_h = n.value('Fill_HalfW', .5), n.value('Fill_HalfH', .3)
+    for coordinate, half in ((a, half_w), (b, half_h)):
         edge = n.math('SUBTRACT', n.math('ABSOLUTE', coordinate), half)
         mask = n.math('SUBTRACT', 1.0, n.smoothstep(edge, neg_soft, soft))
         inside = mask if inside is None else n.math('MULTIPLY', inside, mask)
+    x, y = n.math('DIVIDE', a, half_w), n.math('DIVIDE', b, half_h)
+    r2 = n.math('ADD', n.math('MULTIPLY', x, x), n.math('MULTIPLY', y, y))
+    profile = n.math('SUBTRACT', 1.0, n.math('MULTIPLY', n.value('Fill_Falloff', .3), r2), clamp=True)
+    inside = n.math('MULTIPLY', inside, profile)
     n.link(inside, outputs.inputs['FillMask'])
     n.link(n.math('MULTIPLY', inside, n.value('Fill_Amount', 0.0)), outputs.inputs['Fill'])
 
@@ -311,14 +318,14 @@ def _lights(n):
 def _look_group():
     """Surface exposure including the scene lights.
 
-    The blade has its own ambient gain. Rain, snow and lens drops use the
-    global ambient gain and a share of the blade's local fill and spot light.
+    The blade has its own ambient gain. Rain, snow and drop rims receive a
+    share of the blade's local lighting. Fog receives a share of the ground's.
     """
-    group, created = _versioned_group(PREFIX + 'Look')
+    group, created = _versioned_group(PREFIX + 'Look', 'FogLight')
     if not created:
         return group
     group.interface.new_socket('Color', in_out='INPUT', socket_type='NodeSocketColor')
-    for socket in ('Ground', 'Blade', 'Tower', 'Weather'):
+    for socket in ('Ground', 'Blade', 'Tower', 'Weather', 'Fog'):
         group.interface.new_socket(socket, in_out='INPUT', socket_type='NodeSocketFloat')
     group.interface.new_socket('Color', in_out='OUTPUT', socket_type='NodeSocketColor')
     n = _Nodes(group)
@@ -329,7 +336,9 @@ def _look_group():
     spots = lights.outputs['Spots']
     base = n.math('ADD', n.math('MULTIPLY', n.value('Gain', 1.0), n.math('SUBTRACT', 1.0, blade)),
                   n.math('MULTIPLY', n.value('BladeGain', 1.0), blade))
-    exposure = n.math('ADD', base, n.math('MULTIPLY', ground, n.math('ADD', lights.outputs['Fill'], spots)))
+    fog = n.math('MULTIPLY', inputs.outputs['Fog'], n.value('FogLight', 1.0))
+    ground_light = n.math('ADD', lights.outputs['Fill'], spots)
+    exposure = n.math('ADD', base, n.math('MULTIPLY', n.math('ADD', ground, fog), ground_light))
     weather = n.math('MULTIPLY', inputs.outputs['Weather'], n.value('WeatherLight', 1.0))
     blade_light = n.math('ADD', n.math('MULTIPLY', lights.outputs['FillMask'], n.value('BladeFill', 0.0)), spots)
     tower_light = n.math('ADD', n.math('MULTIPLY', lights.outputs['FillMask'], n.value('TowerFill', 0.0)), spots)
@@ -352,7 +361,7 @@ def _material(name, *, blended=False):
 
 
 def _emit(n, color, alpha=None, look=True, lit=None):
-    """Emit color with optional alpha. The lit mapping sets the Ground, Blade, Tower and Weather look inputs."""
+    """Emit color with optional alpha and Ground, Blade, Tower, Weather or Fog lighting."""
     if look:
         group = n.node('ShaderNodeGroup')
         group.node_tree = _look_group()
@@ -446,7 +455,7 @@ def _overlay_material(name, color, alpha_builder, *, lit=None):
     material, n = _material(name, blended=True)
     amount = n.value('Amount', 0.0)
     alpha = n.math('MULTIPLY', alpha_builder(n), amount, clamp=True)
-    _emit(n, color if isinstance(color, tuple) else color(n), alpha, look=name != PREFIX + 'Vignette', lit=lit)
+    _emit(n, color if isinstance(color, tuple) else color(n), alpha, lit=lit)
     return material
 
 
@@ -488,10 +497,83 @@ def _disc_alpha(n):
     return n.math('SUBTRACT', 1.0, n.math('POWER', radius, 2.0), clamp=True)
 
 
-def _drop_alpha(n):
+def _drop_material(aspect):
+    """Blur the ground under a soft meniscus. Only the rim scatters light incident on the lens."""
+    material, n = _material(PREFIX + 'Drops', blended=True)
+    local_x, local_y, _ = n.uv()
+    world = n.node('ShaderNodeSeparateXYZ')
+    n.link(n.node('ShaderNodeNewGeometry').outputs['Position'], world.inputs[0])
+    # Local UV runs down the quad. Ground V runs up. Sampling toward the centre magnifies the image.
+    x = n.math('ADD', world.outputs['X'], n.math('MULTIPLY', n.math('SUBTRACT', .5, local_x), .010))
+    y = n.math('ADD', world.outputs['Y'], n.math('MULTIPLY', n.math('SUBTRACT', local_y, .5), .011))
+    uv = n.node('ShaderNodeCombineXYZ')
+    n.link(n.math('ADD', .5, n.math('DIVIDE', x, aspect)), uv.inputs['X'])
+    n.link(n.math('ADD', .5, y), uv.inputs['Y'])
+    fit = n.node('ShaderNodeVectorMath', 'DropFit', operation='MULTIPLY_ADD')
+    n.link(uv.outputs[0], fit.inputs[0])
+    fit.inputs[1].default_value = (1, 1, 1)
+
+    # Nine equal-area disc samples span .009 frame heights from the centre.
+    # The fit scale applies to the kernel as well as its centre when the image is cropped.
+    scale = n.node('ShaderNodeVectorMath', 'DropKernelScale', operation='MULTIPLY')
+    scale.inputs[0].default_value = (.009 / aspect, .009, 0)
+    scale.inputs[1].default_value = (1, 1, 1)
+    total = None
+    for i in range(9):
+        angle = i * math.pi * (3 - math.sqrt(5))
+        radius = math.sqrt((i + .5) / 9)
+        coord = n.node('ShaderNodeVectorMath', operation='MULTIPLY_ADD')
+        coord.inputs[0].default_value = (radius * math.cos(angle), radius * math.sin(angle), 0)
+        n.link(scale.outputs[0], coord.inputs[1])
+        n.link(fit.outputs[0], coord.inputs[2])
+        sample = n.node('ShaderNodeTexImage', f'DropSample{i}', interpolation='Linear', extension='EXTEND')
+        n.link(coord.outputs[0], sample.inputs['Vector'])
+        total = sample.outputs['Color'] if i == 0 else n.mix_color(1 / (i + 1), total, sample.outputs['Color'])
+
+    background = n.node('ShaderNodeGroup')
+    background.node_tree = _look_group()
+    background.inputs['Ground'].default_value = 1
+    n.link(total, background.inputs['Color'])
+    rim = n.node('ShaderNodeGroup')
+    rim.node_tree = _look_group()
+    rim.inputs['Weather'].default_value = 1
+    rim.inputs['Color'].default_value = (.56, .56, .56, 1)
     disc = _disc_alpha(n)
-    ring = n.math('SUBTRACT', 1.0, disc)
-    return n.math('MULTIPLY', n.math('GREATER_THAN', disc, 0.0), n.math('ADD', .25, n.math('MULTIPLY', ring, 1.2)))
+    edge = n.math('MULTIPLY', .20, n.math('SUBTRACT', 1.0, n.smoothstep(disc, .10, .58)))
+    color = n.mix_color(edge, background.outputs['Color'], rim.outputs['Color'])
+    # Leave some of the actual foreground visible through the ground-only approximation.
+    alpha = n.math('MULTIPLY', .90, n.smoothstep(disc, 0.0, .42))
+    _emit(n, color, alpha, look=False)
+    return material
+
+
+def _bind_drop_ground(scene):
+    """Use the image and crop currently displayed by this scene's ground material."""
+    drops, ground = obj(scene, 'Drops'), obj(scene, 'Ground')
+    if drops is None or ground is None or not drops.active_material or not ground.active_material:
+        return
+    nodes = drops.active_material.node_tree.nodes
+    sample = nodes.get('DropSample0')
+    if sample is None:
+        return
+    source = ground.active_material.node_tree.nodes
+    texture = source.get('Image')
+    image = texture.image if texture and scene.wfrl_synth.lens_drops else None
+    previous = sample.image
+    if previous != image:
+        for i in range(9):
+            nodes[f'DropSample{i}'].image = image
+        if previous and not previous.users and _texture_key(previous):
+            prune_background_images()
+    if image is None:
+        return
+    fit = source.get(_GROUND_FIT)
+    scale = fit.inputs['Scale'].default_value if fit else (1, 1, 1)
+    offset = fit.inputs['Location'].default_value if fit else (0, 0, 0)
+    for socket, value in ((nodes['DropFit'].inputs[1], scale), (nodes['DropFit'].inputs[2], offset),
+                          (nodes['DropKernelScale'].inputs[1], scale)):
+        if tuple(socket.default_value) != tuple(value):
+            socket.default_value = value
 
 
 def _noise_clock(scene):
@@ -854,7 +936,7 @@ def build_scene(width=2688, height=1520):
     glare = _plane(scene, PREFIX + 'Glare', 0.0, _glare_material(), aspect, .01)
     fog_material, n = _material(PREFIX + 'Fog', blended=True)
     fog_material.use_transparency_overlap = True
-    _emit(n, _fog_color(n), _fog_alpha(n))
+    _emit(n, _fog_color(n), _fog_alpha(n), lit=dict(Fog=1))
     # The tower, rim and blade occlude the far fog face. Both faces sample identical UVs.
     far_z = (_Z['shadow'] + _Z['tower']) / 2
     corners = ((-.01, 1.01), (aspect + .01, 1.01), (aspect + .01, -.01), (-.01, -.01))
@@ -868,9 +950,7 @@ def build_scene(width=2688, height=1520):
     snow = _quads(scene, PREFIX + 'Snow', SNOW_SLOTS,
                   _overlay_material(PREFIX + 'Snow', _linear((240, 242, 245)), _disc_alpha, lit=dict(Weather=1)),
                   0.0)
-    drops = _quads(scene, PREFIX + 'Drops', DROP_SLOTS,
-                   _overlay_material(PREFIX + 'Drops', _linear((200, 206, 212)), _drop_alpha, lit=dict(Weather=1)),
-                   0.0)
+    drops = _quads(scene, PREFIX + 'Drops', DROP_SLOTS, _drop_material(aspect), 0.0)
     # EEVEE sorts the blended optical scene surfaces by their origins.
     for key, layer in (('fog', fog), ('rain', rain), ('snow', snow), ('drops', drops), ('glare', glare)):
         layer.location.z = _Z[key]
@@ -897,6 +977,9 @@ def validate(scene):
                if not isinstance(value, bpy.types.Object) or scene.objects.get(value.name) != value]
     if missing:
         return False, '场景对象缺失：' + '、'.join(missing)
+    drops = obj(scene, 'Drops').active_material
+    if not drops or not drops.node_tree or 'DropFit' not in drops.node_tree.nodes:
+        return False, '镜头水滴材质不兼容，请重新创建场景'
     return True, ''
 
 
@@ -1026,9 +1109,35 @@ def _quad_update(obj_, slots, centers, half_w, half_h, angle, z, aspect):
     obj_.data.update()
 
 
+def _weather_exposure(scene):
+    # Recorded output keeps the camera shutter and frame rate of the first segment.
+    render = getattr(scene, 'render', None)
+    if render is None:
+        settings = scene.wfrl_synth
+        return getattr(settings, 'shutter', .5) / getattr(settings, 'fps', 25)
+    return render.motion_blur_shutter * render.fps_base / render.fps
+
+
+@bpy.app.handlers.persistent
+def sync_weather_inputs(scene, depsgraph=None):
+    """Refresh inputs which can change while the timeline stays on the same output frame."""
+    if not is_synth(scene) or not hasattr(scene, 'wfrl_synth'):
+        return
+    settings = scene.wfrl_synth
+    if settings.lens_drops:
+        _bind_drop_ground(scene)
+    if settings.rain or settings.snow:
+        whole = scene.get('_wfrl_weather_frame')
+        exposure = _weather_exposure(scene)
+        if whole is not None and scene.get('_wfrl_precip_exposure') != exposure and validate(scene)[0]:
+            scene['_wfrl_precip_exposure'] = exposure
+            _weather_update(scene, whole, aspect_of(scene))
+
+
 def _weather_update(scene, time_s, aspect):
     settings = scene.wfrl_synth
     seed = settings.weather_seed
+    exposure = _weather_exposure(scene)
 
     def nadir_motion(params, speed):
         """Move each seeded point inward along its ray, wrapping at the padded frame edges."""
@@ -1044,12 +1153,13 @@ def _weather_update(scene, time_s, aspect):
 
         far = hits(np.where(direction > 0, frame + .1, -.1), np.inf).min(axis=1)
         near = hits(np.where(direction > 0, -.1, frame + .1), -np.inf).max(axis=1)
-        near = np.sqrt(np.maximum(near, 0.0))
-        span = np.maximum(np.sqrt(far) - near, 1e-12)
-        # Quadratic distance slows projected motion near the vanishing point.
+        # A constant fractional rate gives projected speed = speed * radius / reference.
+        # Recycle within .004 frame heights of the point or at the padded near edge.
+        near = np.maximum(near, .004)
+        span = np.log(far / near)
         reference = max(1.0, np.linalg.norm(point - frame / 2))
-        phase = (np.sqrt(distance) - near - time_s * speed / (2 * math.sqrt(reference))) % span
-        radius = (near + phase) ** 2
+        phase = (np.log(far / np.maximum(distance, near)) + time_s * speed / reference) % span
+        radius = far * np.exp(-phase)
         return (point + radius[:, None] * direction, np.arctan2(direction[:, 0], -direction[:, 1]),
                 radius / reference)
 
@@ -1057,18 +1167,17 @@ def _weather_update(scene, time_s, aspect):
     count = int(round(RAIN_SLOTS * settings.rain))
     if count:
         params = np.random.default_rng(seed).random((RAIN_SLOTS, 4))[:count]
-        length = .05 + .09 * params[:, 2]
-        speed = 2.6 + 1.6 * params[:, 3]                       # frame heights per second
+        speed = 2.5 + 4.5 * params[:, 2]  # Frame heights per second along the track.
         half_w = .0011 + .0008 * params[:, 3]
         if settings.precip_mode == 'NADIR':
             centers, angle, scale = nadir_motion(params, speed)
-            half_w, length = half_w * scale, length * scale
+            half_w, speed = half_w * scale, speed * scale
         else:
-            span = 1.0 + length
-            travel = (params[:, 1] * span + speed * time_s) % span - length / 2
             slant = math.radians(settings.rain_angle_deg)
+            travel = (params[:, 1] * 1.2 + speed * math.cos(slant) * time_s) % 1.2 - .1
             centers = np.column_stack([params[:, 0] * (aspect + .4) - .2 + travel * math.tan(slant), travel])
             angle = -slant
+        length = np.maximum(.004, speed * exposure)
         _quad_update(rain, RAIN_SLOTS, centers, half_w, length / 2, angle, 0.0, aspect)
     else:
         _quad_update(rain, RAIN_SLOTS, np.zeros((0, 2)), 0, 0, 0, 0.0, aspect)
@@ -1080,23 +1189,36 @@ def _weather_update(scene, time_s, aspect):
         size = .003 + .006 * params[:, 4] ** 2
         if settings.precip_mode == 'NADIR':
             centers, angle, scale = nadir_motion(params, speed)
-            size = size * scale
-            half_h = size * 1.5
+            size, speed = size * scale, speed * scale
         else:
             travel = (params[:, 1] * 1.05 + speed * time_s) % 1.05 - .025
-            drift = .02 * np.sin(2 * np.pi * (params[:, 3] + .3 * time_s * (1 + params[:, 4])))
+            omega = 2 * np.pi * .3 * (1 + params[:, 4])
+            phase = 2 * np.pi * params[:, 3] + omega * time_s
+            drift = .02 * np.sin(phase)
             centers = np.column_stack([params[:, 0] * aspect + drift, travel])
-            half_h, angle = size, 0.0
+            lateral_speed = .02 * omega * np.cos(phase)
+            angle = -np.arctan2(lateral_speed, speed)
+            speed = np.hypot(lateral_speed, speed)
+        half_h = size + .5 * speed * exposure
         _quad_update(snow, SNOW_SLOTS, centers, size, half_h, angle, 0.0, aspect)
     else:
         _quad_update(snow, SNOW_SLOTS, np.zeros((0, 2)), 0, 0, 0, 0.0, aspect)
     drops = obj(scene, 'Drops')
     count = int(round(DROP_SLOTS * settings.lens_drops))
     if count:
-        params = np.random.default_rng(seed + 2).random((DROP_SLOTS, 3))[:count]
-        size = .01 + .03 * params[:, 2] ** 2
-        centers = np.column_stack([params[:, 0] * aspect, params[:, 1]])
-        _quad_update(drops, DROP_SLOTS, centers, size, size * .9, 0.0, 0.0, aspect)
+        # Stagger births. Each 36-second interval includes one slide and a short time off-screen.
+        elapsed = time_s + 36 * np.random.default_rng(seed + 2).random(count)
+        cycles, age = np.divmod(elapsed, 36)
+        params = np.empty((count, 3))
+        for cycle in np.unique(cycles):
+            active = cycles == cycle
+            rng = np.random.default_rng((seed, 2, int(cycle) % 2**32))
+            params[active] = rng.random((count, 3))[active]
+        size = .016 + .026 * params[:, 1] ** 2
+        half_h = 1.10 * size
+        speed = (1 + 2 * half_h) / (29 + 6 * params[:, 2])
+        centers = np.column_stack([params[:, 0] * aspect, age * speed - half_h])
+        _quad_update(drops, DROP_SLOTS, centers, size, half_h, 0.0, 0.0, aspect)
     else:
         _quad_update(drops, DROP_SLOTS, np.zeros((0, 2)), 0, 0, 0, 0.0, aspect)
     for key in ('Fog', 'Noise'):
@@ -1269,7 +1391,7 @@ def apply_look(scene, keep_segment=False):
     fog.node_tree.nodes['FogColor'].outputs[0].default_value = tuple(settings.fog_color) + (1.0,)
     _set_value(obj(scene, 'Rain').active_material, 'Amount', .55)
     _set_value(obj(scene, 'Snow').active_material, 'Amount', .9)
-    _set_value(obj(scene, 'Drops').active_material, 'Amount', .45)
+    _bind_drop_ground(scene)
     post.configure(scene)
     background = shown_background(scene)
     tower = background.show_tower if background is not None else True
@@ -1322,10 +1444,12 @@ def apply_lights(scene):
     put(nodes, 'Fill_HalfW', settings.fill_width * aspect / 2)
     put(nodes, 'Fill_HalfH', settings.fill_height / 2)
     put(nodes, 'Fill_Soft', max(settings.fill_softness, 1e-4))
+    put(nodes, 'Fill_Falloff', settings.fill_falloff)
     put(nodes, 'Fill_Amount', settings.fill_intensity if state['fill'] else 0.0)
     put(look, 'BladeFill', settings.blade_light if state['fill'] else 0.0)
     put(look, 'TowerFill', settings.tower_light if state['fill'] else 0.0)
     put(look, 'WeatherLight', settings.weather_light)
+    put(look, 'FogLight', settings.fog_light)
     for index in range(SPOT_SLOTS):
         key = f'Spot{index}_'
         spot = state['spots'][index] if index < len(state['spots']) else None
@@ -1371,6 +1495,7 @@ def _render_end(scene, *args):
 
 
 _HANDLERS = (('frame_change_pre', on_frame_change), ('render_pre', _render_pre),
+             ('depsgraph_update_pre', sync_weather_inputs), ('frame_change_post', sync_weather_inputs),
              ('render_post', _render_end), ('render_complete', _render_end), ('render_cancel', _render_end),
              ('render_init', _post_start), ('render_pre', _post_current), ('render_write', _post_next),
              ('render_complete', _post_current), ('render_cancel', _post_current))
