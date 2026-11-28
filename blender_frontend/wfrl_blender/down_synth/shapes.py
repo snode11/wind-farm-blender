@@ -3,9 +3,10 @@
 Each reference level is measured at the native resolution of its T1 Down field
 frame and stored in that frame's heights relative to the tip point (the top of
 the blade): row ``s`` lies ``s`` below the tip, ``left``/``right`` are the
-horizontal offsets of the outer blade edges. Placed at ``reference_tip`` and
-sampled at pixel centres, an outline reproduces the measured blade mask of its
-frame; rows below the frame are linear extrapolations. Levels 0 and 0.5 have a
+horizontal offsets of the outer blade edges. The measured boundary is smoothed
+along its length (an airfoil blade has no jagged edges), so an outline placed at
+``reference_tip`` follows the blade of its frame within a few pixels; rows below
+the frame continue the edge tangent. Levels 0 and 0.5 have a
 flat tip edge; levels 1 to 4 end in a pointed tip that bends further inward with
 the level. Intermediate levels interpolate linearly row by row between the two
 neighbouring reference levels.
@@ -19,6 +20,8 @@ import numpy as np
 ASSET = Path(__file__).resolve().parent.parent / 'assets' / 'down_synth' / 'blade_outlines.json'
 LEVELS = (0.0, 0.5, 1.0, 2.0, 3.0, 4.0)
 MAX_LEVEL = LEVELS[-1]
+# Length below the tip over which the in-view tip sway fades out, frame heights.
+TIP_SWAY_LENGTH = .08
 # Band coordinate thresholds of the tip marking (red, white, red); see ``band_coordinate``.
 TIP_BANDS = (1.0, 2.0, 3.0)
 
@@ -79,6 +82,12 @@ def band_coordinate(level, s):
 def band_mix(level):
     """Visibility of the tip bands: none on the flat tips, full from level 1."""
     return min(max((clamp_level(level) - .5) / .5, 0.0), 1.0)
+
+
+def sway_profile(grid):
+    """Weight of the tip sway along the blade: 1 at the tip, smoothly 0 from ``TIP_SWAY_LENGTH`` down."""
+    x = np.clip(1.0 - np.asarray(grid, float) / TIP_SWAY_LENGTH, 0.0, 1.0)
+    return x * x * (3 - 2 * x)
 
 
 def extents(level, tip_v):

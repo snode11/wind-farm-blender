@@ -2,11 +2,16 @@
 
 Everything lies in one image plane seen by an orthographic camera, with
 unlit (emission) materials, so the output matches the 2D layout exactly:
-ground, tower, blade, then weather overlays and the on-screen text. Image
+ground, blade shadow, tower, blade, then weather overlays, glare and the
+on-screen text. Scene lights (the rectangular fill light and local strong
+lights) are evaluated per pixel in the shared look node group. Image
 coordinates ``(u, v)`` in frame heights map to world ``(u - aspect/2, 0.5 - v)``.
 A ``frame_change_pre`` handler moves the blade and the overlays, so timeline
 playback, scrubbing, motion blur and rendering all evaluate the same state.
+The ground comes from a list of backgrounds (procedural texture or image);
+:func:`generate_ground` shows one of them.
 """
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 import json
 import math
@@ -20,14 +25,18 @@ from . import shapes, textures
 
 SCENE_KEY = 'wfrl_down_synth'
 PLAN_KEY = 'wfrl_down_synth_plan'
+ASPECT_KEY = 'wfrl_down_synth_aspect'
+VERSION_KEY = 'wfrl_down_synth_version'
+SCENE_VERSION = 4
 SCENE_NAME = 'WFRL Down 仿真画面'
 PREFIX = 'WFRL_Synth_'
 TOWER_LEFT_U = .902
 TOWER_CORNER_R = .04
 TOWER_BOTTOM_RIGHT_V = .185
 RAIN_SLOTS, SNOW_SLOTS, DROP_SLOTS = 700, 500, 40
-_Z = dict(ground=0.0, tower=.01, rim=.011, blade=.02, fog=.03, rain=.031, snow=.032, drops=.033,
-          noise=.034, vignette=.035, text=.04)
+SPOT_SLOTS = 4
+_Z = dict(ground=0.0, shadow=.005, tower=.01, rim=.011, blade=.02, fog=.03, rain=.031, snow=.032, drops=.033,
+          glare=.0335, noise=.034, vignette=.035, text=.04)
 WEEKDAYS = ('星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日')
 WEEKDAYS_EN = ('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN')
 _CJK_FONTS = ('C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/msyh.ttf', 'C:/Windows/Fonts/simhei.ttf',
@@ -35,6 +44,72 @@ _CJK_FONTS = ('C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/msyh.ttf', 'C:/Wind
               '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
               '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc')
 _PLAN_CACHE = {}
+_QUIET = [0]
+SHOWN_BACKGROUND_KEY = 'wfrl_down_synth_background_shown'
+# Segment of a recorded plan whose settings are applied.
+SEGMENT_KEY = '_wfrl_segment_applied'
+GROUND_HEIGHT = 1520
+# Settings not carried by snapshots or copies: UI selections and the legacy single background.
+_LOCAL_SETTINGS = {'rna_type', 'spot_index'}
+
+
+@contextmanager
+def quiet():
+    """Set settings without running their update callbacks (plan rebuild, look refresh)."""
+    _QUIET[0] += 1
+    try:
+        yield
+    finally:
+        _QUIET[0] -= 1
+
+
+def is_quiet():
+    return _QUIET[0] > 0
+
+
+def _plain(value):
+    return list(value) if hasattr(value, '__len__') and not isinstance(value, str) else value
+
+
+def _group_dict(group):
+    out = {}
+    for prop in group.bl_rna.properties:
+        key = prop.identifier
+        if key in _LOCAL_SETTINGS or prop.type == 'POINTER':
+            continue
+        if prop.type == 'COLLECTION':
+            out[key] = [_group_dict(item) for item in getattr(group, key)]
+        else:
+            out[key] = _plain(getattr(group, key))
+    return out
+
+
+def settings_dict(settings, exclude=()):
+    """Every setting as plain JSON values, collections as lists of dicts."""
+    return {key: value for key, value in _group_dict(settings).items() if key not in exclude}
+
+
+def _apply_group(group, values):
+    for key, value in values.items():
+        prop = group.bl_rna.properties.get(key)
+        if prop is None or prop.is_readonly and prop.type != 'COLLECTION' or key in _LOCAL_SETTINGS:
+            continue
+        if prop.type == 'COLLECTION':
+            items = getattr(group, key)
+            items.clear()
+            for item_values in value:
+                _apply_group(items.add(), item_values)
+            continue
+        try:
+            setattr(group, key, tuple(value) if isinstance(value, list) else value)
+        except (TypeError, ValueError, AttributeError):
+            pass
+
+
+def apply_settings(settings, values):
+    """Write a :func:`settings_dict` back without update callbacks."""
+    with quiet():
+        _apply_group(settings, values)
 
 
 def is_synth(scene):
@@ -51,6 +126,10 @@ def _linear(color):
 
 
 def aspect_of(scene):
+    """Frame aspect fixed when the scene is built; export sizes do not change the layout."""
+    stored = scene.get(ASPECT_KEY)
+    if stored:
+        return float(stored)
     render = scene.render
     return render.resolution_x / render.resolution_y
 
@@ -114,6 +193,16 @@ class _Nodes:
                 self.link(value, socket)
         return _socket(node.outputs, 'Result', 'RGBA')
 
+    def smoothstep(self, value, low, high):
+        node = self.node('ShaderNodeMapRange', data_type='FLOAT', interpolation_type='SMOOTHSTEP', clamp=True)
+        for name, item in (('Value', value), ('From Min', low), ('From Max', high)):
+            socket = _socket(node.inputs, name, 'VALUE')
+            if isinstance(item, (int, float)):
+                socket.default_value = item
+            else:
+                self.link(item, socket)
+        return _socket(node.outputs, 'Result', 'VALUE')
+
     def attribute(self, name):
         node = self.node('ShaderNodeAttribute', attribute_type='GEOMETRY', attribute_name=name)
         return _socket(node.outputs, 'Factor')
@@ -125,29 +214,126 @@ class _Nodes:
         return separate.outputs[0], separate.outputs[1], node.outputs['UV']
 
 
-def _look_group():
-    name = PREFIX + 'Look'
+LOOK_VERSION = 3
+
+
+def _rotated(n, u, v, cu, cv, cos, sin):
+    """Coordinates of (u, v) in a frame centred at (cu, cv) and rotated by the given angle."""
+    du, dv = n.math('SUBTRACT', u, cu), n.math('SUBTRACT', v, cv)
+    a = n.math('ADD', n.math('MULTIPLY', du, cos), n.math('MULTIPLY', dv, sin))
+    b = n.math('SUBTRACT', n.math('MULTIPLY', dv, cos), n.math('MULTIPLY', du, sin))
+    return a, b
+
+
+def _versioned_group(name):
     group = bpy.data.node_groups.get(name)
+    if group is not None and group.get('wfrl_version') == LOOK_VERSION:
+        return group, False
     if group is not None:
-        return group
+        bpy.data.node_groups.remove(group)
     group = bpy.data.node_groups.new(name, 'ShaderNodeTree')
+    group['wfrl_version'] = LOOK_VERSION
+    return group, True
+
+
+def _lights_group():
+    """Per-pixel scene light from the world position: outputs Fill, Spots and Glare.
+
+    Fill is the soft-edged rotated rectangle the fill lamp lights on the ground;
+    Spots sums the elliptical local strong lights; Glare is their lens halo.
+    Every parameter is a named Value node written by :func:`apply_lights`.
+    """
+    group, created = _versioned_group(PREFIX + 'Lights')
+    if not created:
+        return group
+    for socket in ('Fill', 'Spots', 'Glare'):
+        group.interface.new_socket(socket, in_out='OUTPUT', socket_type='NodeSocketFloat')
+    n = _Nodes(group)
+    outputs = n.node('NodeGroupOutput')
+    geometry = n.node('ShaderNodeNewGeometry')
+    position = n.node('ShaderNodeSeparateXYZ')
+    n.link(geometry.outputs['Position'], position.inputs[0])
+    u = n.math('ADD', position.outputs[0], n.math('MULTIPLY', n.value('Aspect', 16 / 9), .5))
+    v = n.math('SUBTRACT', .5, position.outputs[1])
+
+    a, b = _rotated(n, u, v, n.value('Fill_U', 1.0), n.value('Fill_V', .4), n.value('Fill_Cos', 1.0),
+                    n.value('Fill_Sin', 0.0))
+    soft = n.value('Fill_Soft', .05)
+    neg_soft = n.math('MULTIPLY', soft, -1.0)
+    inside = None
+    for coordinate, half in ((a, n.value('Fill_HalfW', .5)), (b, n.value('Fill_HalfH', .3))):
+        edge = n.math('SUBTRACT', n.math('ABSOLUTE', coordinate), half)
+        mask = n.math('SUBTRACT', 1.0, n.smoothstep(edge, neg_soft, soft))
+        inside = mask if inside is None else n.math('MULTIPLY', inside, mask)
+    n.link(n.math('MULTIPLY', inside, n.value('Fill_Amount', 0.0)), outputs.inputs['Fill'])
+
+    spots = glare = None
+    for index in range(SPOT_SLOTS):
+        key = f'Spot{index}_'
+        a, b = _rotated(n, u, v, n.value(key + 'U', 0.0), n.value(key + 'V', 0.0), n.value(key + 'Cos', 1.0),
+                        n.value(key + 'Sin', 0.0))
+        ea = n.math('DIVIDE', a, n.value(key + 'RU', .05))
+        eb = n.math('DIVIDE', b, n.value(key + 'RV', .05))
+        radius = n.math('SQRT', n.math('ADD', n.math('MULTIPLY', ea, ea), n.math('MULTIPLY', eb, eb)))
+        core = n.math('SUBTRACT', 1.0, n.smoothstep(radius, n.value(key + 'Core', .3), 1.0))
+        spot = n.math('MULTIPLY', core, n.value(key + 'Amount', 0.0))
+        distance2 = n.math('ADD', n.math('MULTIPLY', a, a), n.math('MULTIPLY', b, b))
+        halo_r = n.value(key + 'HaloR', .1)
+        halo = n.math('EXPONENT', n.math('DIVIDE', n.math('MULTIPLY', distance2, -1.0),
+                                         n.math('MULTIPLY', halo_r, halo_r)))
+        halo = n.math('MULTIPLY', halo, n.value(key + 'Halo', 0.0))
+        spots = spot if spots is None else n.math('ADD', spots, spot)
+        glare = halo if glare is None else n.math('ADD', glare, halo)
+    n.link(spots, outputs.inputs['Spots'])
+    n.link(glare, outputs.inputs['Glare'])
+    return group
+
+
+def _lights(n):
+    node = n.node('ShaderNodeGroup', 'Lights')
+    node.node_tree = _lights_group()
+    return node
+
+
+def _look_group():
+    """Shared imaging look: saturation, contrast, tint and exposure including the scene lights.
+
+    Exposure = Gain × (1 − Blade) + BladeGain × Blade + Ground × (Fill + Spots)
+               + (Blade + Tower) × Spots + Blade × BladeFill + Tower × TowerFill;
+    the inputs Ground, Blade and Tower state how a material receives the lights, so
+    the blade brightness is set by BladeGain alone and does not follow the global gain.
+    """
+    group, created = _versioned_group(PREFIX + 'Look')
+    if not created:
+        return group
     group.interface.new_socket('Color', in_out='INPUT', socket_type='NodeSocketColor')
+    for socket in ('Ground', 'Blade', 'Tower'):
+        group.interface.new_socket(socket, in_out='INPUT', socket_type='NodeSocketFloat')
     group.interface.new_socket('Color', in_out='OUTPUT', socket_type='NodeSocketColor')
     n = _Nodes(group)
     inputs, outputs = n.node('NodeGroupInput'), n.node('NodeGroupOutput')
     saturation = n.node('ShaderNodeHueSaturation')
     _socket(saturation.inputs, 'Hue').default_value = .5
     n.link(n.value('Saturation', 1.0), _socket(saturation.inputs, 'Saturation'))
-    n.link(inputs.outputs[0], _socket(saturation.inputs, 'Color'))
+    n.link(inputs.outputs['Color'], _socket(saturation.inputs, 'Color'))
     contrast = n.node('ShaderNodeBrightContrast')
     n.link(saturation.outputs[0], _socket(contrast.inputs, 'Color'))
     n.link(n.value('Contrast', 0.0), _socket(contrast.inputs, 'Contrast'))
     tint = n.node('ShaderNodeRGB', 'Tint')
     tint.outputs[0].default_value = (1, 1, 1, 1)
+
+    lights = _lights(n)
+    ground, blade, tower = inputs.outputs['Ground'], inputs.outputs['Blade'], inputs.outputs['Tower']
+    spots = lights.outputs['Spots']
+    base = n.math('ADD', n.math('MULTIPLY', n.value('Gain', 1.0), n.math('SUBTRACT', 1.0, blade)),
+                  n.math('MULTIPLY', n.value('BladeGain', 1.0), blade))
+    exposure = n.math('ADD', base, n.math('MULTIPLY', ground, n.math('ADD', lights.outputs['Fill'], spots)))
+    exposure = n.math('ADD', exposure, n.math('MULTIPLY', n.math('ADD', blade, tower), spots))
+    exposure = n.math('ADD', exposure, n.math('MULTIPLY', blade, n.value('BladeFill', 0.0)))
+    exposure = n.math('ADD', exposure, n.math('MULTIPLY', tower, n.value('TowerFill', 0.0)))
     gain = n.node('ShaderNodeCombineColor', 'GainColor')
-    gain_value = n.value('Gain', 1.0)
     for socket in gain.inputs:
-        n.link(gain_value, socket)
+        n.link(exposure, socket)
     scaled = n.mix_color(1.0, tint.outputs[0], gain.outputs[0], 'MULTIPLY')
     result = n.mix_color(1.0, contrast.outputs[0], scaled, 'MULTIPLY')
     n.link(result, outputs.inputs[0])
@@ -162,10 +348,13 @@ def _material(name, *, blended=False):
     return material, _Nodes(material.node_tree)
 
 
-def _emit(n, color, alpha=None, look=True):
+def _emit(n, color, alpha=None, look=True, lit=None):
+    """Emission output; ``lit`` sets the look inputs Ground/Blade/Tower (how the material takes light)."""
     if look:
         group = n.node('ShaderNodeGroup')
         group.node_tree = _look_group()
+        for key, value in (lit or {}).items():
+            group.inputs[key].default_value = value
         if isinstance(color, tuple):
             group.inputs[0].default_value = color
         else:
@@ -191,10 +380,10 @@ def _emit(n, color, alpha=None, look=True):
     n.link(mix.outputs[0], output.inputs['Surface'])
 
 
-def _image_material(name, image):
+def _image_material(name, image, lit=None):
     material, n = _material(name)
     texture = n.node('ShaderNodeTexImage', 'Image', image=image, interpolation='Linear', extension='EXTEND')
-    _emit(n, texture.outputs['Color'])
+    _emit(n, texture.outputs['Color'], lit=lit)
     return material
 
 
@@ -219,7 +408,27 @@ def _blade_material():
     colored = n.mix_color(n.math('MULTIPLY', red, band_mix), base, _linear((196, 28, 36)))
     colored = n.mix_color(n.math('MULTIPLY', white, band_mix), colored, _linear((232, 234, 236)))
     del s
-    _emit(n, colored)
+    _emit(n, colored, lit=dict(Blade=1.0))
+    return material
+
+
+def _shadow_material():
+    """Blade shadow cast by the fill light: removes the fill share of the ground brightness."""
+    material, n = _material(PREFIX + 'Shadow', blended=True)
+    fill = _lights(n).outputs['Fill']
+    share = n.math('DIVIDE', fill, n.math('ADD', n.math('ADD', fill, n.value('Gain', 1.0)), 1e-4))
+    lat = n.attribute('lat')
+    edge = n.smoothstep(n.math('MINIMUM', lat, n.math('SUBTRACT', 1.0, lat)), 0.0, .08)
+    alpha = n.math('MULTIPLY', n.math('MULTIPLY', share, edge), n.value('Strength', 0.0), clamp=True)
+    _emit(n, (0.0, 0.0, 0.0, 1.0), alpha, look=False)
+    return material
+
+
+def _glare_material():
+    """Lens halo around the local strong lights."""
+    material, n = _material(PREFIX + 'Glare', blended=True)
+    alpha = n.math('MULTIPLY', _lights(n).outputs['Glare'], 1.0, clamp=True)
+    _emit(n, _linear((245, 246, 248)), alpha, look=False)
     return material
 
 
@@ -420,8 +629,8 @@ def _cjk_font():
 
 def _objects(scene):
     return {key: scene.get(PREFIX + key) for key in
-            ('Camera', 'Ground', 'Tower', 'TowerRim', 'Blade', 'Fog', 'Rain', 'Snow', 'Drops', 'Noise',
-             'Vignette', 'Stamp', 'Label')}
+            ('Camera', 'Ground', 'Tower', 'TowerRim', 'Blade', 'Shadow', 'Fog', 'Rain', 'Snow', 'Drops', 'Glare',
+             'Noise', 'Vignette', 'Stamp', 'Label')}
 
 
 def obj(scene, key):
@@ -429,22 +638,97 @@ def obj(scene, key):
     return value if isinstance(value, bpy.types.Object) else None
 
 
-def generate_ground(scene):
+def ensure_backgrounds(settings):
+    """Give the scene at least one background (a procedural ground) and a valid selection."""
+    items = settings.backgrounds
+    with quiet():
+        if not len(items):
+            item = items.add()
+            item.kind, item.texture_seed, item.name = 'PROCEDURAL', 1, '程序地面 1'
+        if not 0 <= settings.background_index < len(items):
+            settings.background_index = min(max(settings.background_index, 0), len(items) - 1)
+
+
+def background_at(settings, plan, time_s):
+    """Background shown at a time: fixed, or per pass in list order or at random."""
+    count = len(settings.backgrounds)
+    if count <= 1 or settings.background_mode == 'FIXED' or plan is None:
+        return min(max(settings.background_index, 0), max(count - 1, 0))
+    group = planning.pass_at_or_after(plan, time_s) // max(settings.background_passes, 1)
+    return planning.background_index(group, count, settings.background_mode, settings.background_seed,
+                                     settings.background_index)
+
+
+def prepare_backgrounds(scene):
+    """Load or generate every background image up front, so switching only reassigns images."""
     settings = scene.wfrl_synth
-    width, height = scene.render.resolution_x, scene.render.resolution_y
-    name = PREFIX + 'GroundImage'
-    path = bpy.path.abspath(settings.background_image) if settings.background_image else ''
-    if path:
-        if not os.path.isfile(path):
-            raise ValueError('背景图片不存在：' + path)
+    shown = scene.get(SHOWN_BACKGROUND_KEY)
+    for index in range(len(settings.backgrounds)):
+        generate_ground(scene, index)
+    if shown is not None:
+        generate_ground(scene, shown)
+
+
+def _background_update(scene, plan, time_s):
+    settings = scene.wfrl_synth
+    if not len(settings.backgrounds):
+        return
+    index = background_at(settings, plan, time_s)
+    if scene.get(SHOWN_BACKGROUND_KEY) == index:
+        return
+    try:
+        generate_ground(scene, index)
+    except ValueError as exc:
+        scene['wfrl_down_synth_error'] = str(exc)
+
+
+def shown_background(scene):
+    """The background item the ground currently shows."""
+    settings = scene.wfrl_synth
+    if not len(settings.backgrounds):
+        return None
+    index = scene.get(SHOWN_BACKGROUND_KEY, settings.background_index)
+    return settings.backgrounds[min(max(int(index), 0), len(settings.backgrounds) - 1)]
+
+
+def background_info(item):
+    if item.kind == 'IMAGE':
+        return dict(kind='IMAGE', image=bpy.path.abspath(item.image_path), show_tower=item.show_tower)
+    return dict(kind='PROCEDURAL', texture_seed=item.texture_seed, show_tower=item.show_tower)
+
+
+def generate_ground(scene, index=None):
+    """Show background ``index`` (default: the selected one) on the ground and tower."""
+    settings = scene.wfrl_synth
+    ensure_backgrounds(settings)
+    index = settings.background_index if index is None else min(max(int(index), 0),
+                                                                 len(settings.backgrounds) - 1)
+    item = settings.backgrounds[index]
+    # Procedural ground at the build size, independent of the export size.
+    height = GROUND_HEIGHT
+    width = int(round(height * aspect_of(scene)))
+    if item.kind == 'IMAGE':
+        path = bpy.path.abspath(item.image_path) if item.image_path else ''
+        if not path or not os.path.isfile(path):
+            raise ValueError('背景图片不存在：' + (path or '未选择图片'))
         image = bpy.data.images.load(path, check_existing=True)
     else:
-        pixels = textures.ground(width, height, settings.texture_seed)
-        image = _image(name, pixels)
+        name = f'{PREFIX}Ground_{item.texture_seed}'
+        image = bpy.data.images.get(name) or _image(name, textures.ground(width, height, item.texture_seed))
     material = obj(scene, 'Ground').active_material
-    material.node_tree.nodes['Image'].image = image
-    tower_pixels = textures.tower(1600, 300, settings.texture_seed)
-    obj(scene, 'Tower').active_material.node_tree.nodes['Image'].image = _image(PREFIX + 'TowerImage', tower_pixels)
+    if material.node_tree.nodes['Image'].image != image:
+        material.node_tree.nodes['Image'].image = image
+    seed = item.texture_seed if item.kind == 'PROCEDURAL' else settings.backgrounds[0].texture_seed
+    name = f'{PREFIX}Tower_{seed}'
+    tower = bpy.data.images.get(name) or _image(name, textures.tower(1600, 300, seed))
+    node = obj(scene, 'Tower').active_material.node_tree.nodes['Image']
+    if node.image != tower:
+        node.image = tower
+    scene[SHOWN_BACKGROUND_KEY] = index
+    for key in ('Tower', 'TowerRim'):
+        part = obj(scene, key)
+        if part.hide_render == item.show_tower or part.hide_viewport == item.show_tower:
+            part.hide_render = part.hide_viewport = not item.show_tower
 
 
 def _image(name, pixels):
@@ -466,12 +750,15 @@ def build_scene(width=2688, height=1520):
     """Create the synthetic-view scene; the caller switches the window to it."""
     scene = bpy.data.scenes.new(SCENE_NAME)
     scene[SCENE_KEY] = True
+    scene[ASPECT_KEY] = width / height
+    scene[VERSION_KEY] = SCENE_VERSION
     render = scene.render
     render.engine = 'BLENDER_EEVEE'
     render.resolution_x, render.resolution_y, render.resolution_percentage = width, height, 100
     render.film_transparent = False
     scene.view_settings.view_transform, scene.view_settings.look = 'Standard', 'None'
-    scene.eevee.taa_render_samples, scene.eevee.taa_samples = 8, 8
+    # 16 anti-aliasing samples keep shallow blade edges free of stair steps.
+    scene.eevee.taa_render_samples, scene.eevee.taa_samples = 16, 8
     world = bpy.data.worlds.new(PREFIX + 'World')
     world.color = (0, 0, 0)
     scene.world = world
@@ -485,12 +772,19 @@ def build_scene(width=2688, height=1520):
     scene.collection.objects.link(camera)
     scene.camera = camera
 
-    ground = _plane(scene, PREFIX + 'Ground', _Z['ground'], _image_material(PREFIX + 'Ground', None), aspect)
-    tower = _tower(scene, _image_material(PREFIX + 'Tower', None), aspect)
+    ground = _plane(scene, PREFIX + 'Ground', _Z['ground'],
+                    _image_material(PREFIX + 'Ground', None, dict(Ground=1.0)), aspect)
+    tower = _tower(scene, _image_material(PREFIX + 'Tower', None, dict(Tower=1.0)), aspect)
     rim_material, n = _material(PREFIX + 'TowerRim')
     _emit(n, _linear((22, 24, 24)))
     rim = _tower_rim(scene, rim_material, aspect)
     blade = _blade(scene, _blade_material())
+    # The shadow shares the blade mesh and is offset each frame.
+    shadow = bpy.data.objects.new(PREFIX + 'Shadow', blade.data)
+    scene.collection.objects.link(shadow)
+    shadow.material_slots[0].link = 'OBJECT'
+    shadow.material_slots[0].material = _shadow_material()
+    glare = _plane(scene, PREFIX + 'Glare', _Z['glare'], _glare_material(), aspect, .01)
     fog = _plane(scene, PREFIX + 'Fog', _Z['fog'], _overlay_material(PREFIX + 'Fog', _fog_color, _fog_alpha),
                  aspect, .01)
     rain = _quads(scene, PREFIX + 'Rain', RAIN_SLOTS,
@@ -507,9 +801,9 @@ def build_scene(width=2688, height=1520):
     _emit(n, _linear((236, 236, 236)), look=False)
     stamp = _text(scene, PREFIX + 'Stamp', text_material, .03, 'LEFT')
     label = _text(scene, PREFIX + 'Label', text_material, .03, 'RIGHT')
-    for key, value in dict(Camera=camera, Ground=ground, Tower=tower, TowerRim=rim, Blade=blade, Fog=fog,
-                           Rain=rain, Snow=snow, Drops=drops, Noise=noise, Vignette=vignette,
-                           Stamp=stamp, Label=label).items():
+    for key, value in dict(Camera=camera, Ground=ground, Tower=tower, TowerRim=rim, Blade=blade, Shadow=shadow,
+                           Fog=fog, Rain=rain, Snow=snow, Drops=drops, Glare=glare, Noise=noise,
+                           Vignette=vignette, Stamp=stamp, Label=label).items():
         scene[PREFIX + key] = value
     return scene
 
@@ -517,6 +811,8 @@ def build_scene(width=2688, height=1520):
 def validate(scene):
     if not is_synth(scene):
         return False, '当前不是 Down 仿真画面场景'
+    if scene.get(VERSION_KEY) != SCENE_VERSION:
+        return False, '场景由旧版本创建，请重新创建'
     missing = [key for key, value in _objects(scene).items() if not isinstance(value, bpy.types.Object)]
     if missing:
         return False, '场景对象缺失：' + '、'.join(missing)
@@ -531,9 +827,12 @@ def config_from(settings, aspect):
         rpm_mode=settings.rpm_mode, rpm=settings.rpm, rpm_min=settings.rpm_min, rpm_max=settings.rpm_max,
         span_deg=settings.span_deg, shape_mode=settings.shape_mode, level=settings.level,
         sequence=settings.sequence, level_min=settings.level_min, level_max=settings.level_max,
-        discrete_levels=settings.discrete_levels, transition_probability=settings.transition_probability,
+        discrete_levels=settings.discrete_levels, tip_sway=settings.tip_sway, tip_sway_hz=settings.tip_sway_hz,
         track_mode=settings.track_mode, track_y=settings.track_y, track_slope=settings.track_slope,
         track_y_min=settings.track_y_min, track_y_max=settings.track_y_max, slope_max=settings.slope_max,
+        climb=settings.climb, climb_shape=settings.climb_shape, climb_direction=settings.climb_direction,
+        climb_px_min=settings.climb_px_min, climb_px_max=settings.climb_px_max, climb_width=settings.climb_width,
+        climb_count=settings.climb_count, climb_probability=settings.climb_probability,
         seed=settings.seed, aspect=aspect)
 
 
@@ -579,11 +878,19 @@ def _blade_update(scene, state, aspect):
     mesh = blade.data
     grid, left, right = shapes.outline(state['level'] if state['visible'] else 0.0)
     rows = len(grid)
+    shadow = obj(scene, 'Shadow')
     if not state['visible']:
-        blade.location = (aspect * 4, 0, 0)
+        blade.location = shadow.location = (aspect * 4, 0, 0)
         return
     blade.location = (0, 0, 0)
+    offset = scene.wfrl_synth.shadow_offset
+    shadow.location = (offset[0], -offset[1], _Z['shadow'] - _Z['blade'])
     u, v = state['tip_u'], state['tip_v']
+    # The level is fixed for the pass; only the tip sways slightly.
+    sway = state.get('tip_sway') or 0.0
+    if sway:
+        bend = sway * shapes.sway_profile(grid)
+        left, right = left + bend, right + bend
     xs = np.r_[u + left, u + right] - aspect / 2
     ys = .5 - (v + np.r_[grid, grid])
     co = np.column_stack([xs, ys, np.full(2 * rows, _Z['blade'])]).astype(np.float32)
@@ -692,42 +999,67 @@ def _text_update(scene, time_s, aspect):
     label.location = _world(aspect - .012, .012 + size * .8, _Z['text'], aspect)
 
 
+def _segment_update(scene, plan, frame):
+    """Apply the recorded settings of the segment holding a whole frame; segments switch between passes."""
+    segments = plan.get('segments')
+    if not segments or 'settings' not in segments[0]:
+        return
+    index = next((item['index'] for item in segments if item['frame_start'] <= frame <= item['frame_end']),
+                 segments[-1]['index'] if frame > segments[-1]['frame_end'] else 0)
+    if scene.get(SEGMENT_KEY) == index:
+        return
+    scene[SEGMENT_KEY] = index
+    apply_settings(scene.wfrl_synth, segments[index]['settings'])
+    apply_look(scene, keep_segment=True)
+
+
 def apply_frame(scene, frame):
     plan = current_plan(scene)
     if plan is None or not validate(scene)[0]:
         return None
+    _segment_update(scene, plan, int(math.floor(frame + 1e-6)))
     aspect = aspect_of(scene)
     time_s = planning.frame_time(plan, frame)
     state = planning.state_at(plan, time_s)
     _blade_update(scene, state, aspect)
-    _weather_update(scene, time_s, aspect)
-    _text_update(scene, time_s, aspect)
+    # Weather and text follow whole frames: their meshes stay fixed across motion-blur subframes,
+    # since EEVEE crashed reading the render result when the rain and drop quads deformed between steps.
+    whole = planning.frame_time(plan, math.floor(frame + 1e-6))
+    if scene.get('_wfrl_weather_frame') != whole:
+        _weather_update(scene, whole, aspect)
+        scene['_wfrl_weather_frame'] = whole
+    # The background changes on whole frames between passes, never while the blade is in view.
+    _background_update(scene, plan, whole)
+    _text_update(scene, whole, aspect)
     return state
 
 
 # ----------------------------------------------------------------------------- look
 
 PRESETS = {
-    'CLEAR': dict(shutter=0.5, gain=1.0, contrast=0.0, saturation=1.0, tint=(1, 1, 1), fog=0.0, rain=0.0, snow=0.0,
-                  lens_drops=0.0, noise=.02, blur_px=1.5, vignette=.1, motion_blur=False),
-    'OVERCAST': dict(shutter=0.5, gain=.78, contrast=-.12, saturation=.75, tint=(.95, .98, 1.03), fog=.08, rain=0.0,
-                     snow=0.0, lens_drops=0.0, noise=.03, blur_px=1.8, vignette=.15, motion_blur=False),
-    'RAIN': dict(shutter=0.25, gain=.68, contrast=-.15, saturation=.65, tint=(.93, .97, 1.04), fog=.18, rain=.45, snow=0.0,
-                 lens_drops=.35, noise=.04, blur_px=2.4, vignette=.2, motion_blur=True),
-    'HEAVY_RAIN': dict(shutter=0.35, gain=.55, contrast=-.25, saturation=.5, tint=(.92, .96, 1.05), fog=.32, rain=1.0,
-                       snow=0.0, lens_drops=.8, noise=.06, blur_px=3.2, vignette=.25, motion_blur=True),
-    'FOG': dict(shutter=0.5, gain=.9, contrast=-.3, saturation=.45, tint=(1, 1, 1), fog=.55, rain=0.0, snow=0.0,
-                lens_drops=0.0, noise=.03, blur_px=3.0, vignette=.1, motion_blur=False),
-    'DUST': dict(shutter=0.5, gain=.85, contrast=-.25, saturation=.7, tint=(1.08, .98, .82), fog=.4, rain=0.0, snow=0.0,
-                 lens_drops=0.0, noise=.04, blur_px=2.6, vignette=.15, motion_blur=False),
-    'SNOW': dict(shutter=0.5, gain=.92, contrast=-.18, saturation=.6, tint=(.96, .99, 1.04), fog=.22, rain=0.0, snow=.6,
-                 lens_drops=.1, noise=.03, blur_px=2.2, vignette=.15, motion_blur=False),
-    'DUSK': dict(shutter=0.35, gain=.42, contrast=-.1, saturation=.55, tint=(1.05, .9, .8), fog=.05, rain=0.0, snow=0.0,
-                 lens_drops=0.0, noise=.08, blur_px=2.0, vignette=.3, motion_blur=True),
-    'NIGHT': dict(shutter=0.5, gain=.16, contrast=-.05, saturation=.3, tint=(.85, .92, 1.1), fog=.0, rain=0.0, snow=0.0,
-                  lens_drops=0.0, noise=.16, blur_px=2.6, vignette=.4, motion_blur=True),
-    'NIGHT_IR': dict(shutter=0.4, gain=.55, contrast=.1, saturation=0.0, tint=(1, 1, 1), fog=.06, rain=0.0, snow=0.0,
-                     lens_drops=0.0, noise=.12, blur_px=2.4, vignette=.45, motion_blur=True),
+    'CLEAR': dict(shutter=0.5, gain=1.0, blade_gain=1.0, contrast=0.0, saturation=1.0, tint=(1, 1, 1), fog=0.0, rain=0.0, snow=0.0,
+                  lens_drops=0.0, noise=.02, blur_px=1.5, vignette=.1, motion_blur=False, fill_light=False),
+    'OVERCAST': dict(shutter=0.5, gain=.78, blade_gain=.78, contrast=-.12, saturation=.75, tint=(.95, .98, 1.03), fog=.08, rain=0.0,
+                     snow=0.0, lens_drops=0.0, noise=.03, blur_px=1.8, vignette=.15, motion_blur=False, fill_light=False),
+    'RAIN': dict(shutter=0.25, gain=.68, blade_gain=.68, contrast=-.15, saturation=.65, tint=(.93, .97, 1.04), fog=.18, rain=.45, snow=0.0,
+                 lens_drops=.35, noise=.04, blur_px=2.4, vignette=.2, motion_blur=True, fill_light=False),
+    'HEAVY_RAIN': dict(shutter=0.35, gain=.55, blade_gain=.55, contrast=-.25, saturation=.5, tint=(.92, .96, 1.05), fog=.32, rain=1.0,
+                       snow=0.0, lens_drops=.8, noise=.06, blur_px=3.2, vignette=.25, motion_blur=True, fill_light=False),
+    'FOG': dict(shutter=0.5, gain=.9, blade_gain=.9, contrast=-.3, saturation=.45, tint=(1, 1, 1), fog=.55, rain=0.0, snow=0.0,
+                lens_drops=0.0, noise=.03, blur_px=3.0, vignette=.1, motion_blur=False, fill_light=False),
+    'DUST': dict(shutter=0.5, gain=.85, blade_gain=.85, contrast=-.25, saturation=.7, tint=(1.08, .98, .82), fog=.4, rain=0.0, snow=0.0,
+                 lens_drops=0.0, noise=.04, blur_px=2.6, vignette=.15, motion_blur=False, fill_light=False),
+    'SNOW': dict(shutter=0.5, gain=.92, blade_gain=.92, contrast=-.18, saturation=.6, tint=(.96, .99, 1.04), fog=.22, rain=0.0, snow=.6,
+                 lens_drops=.1, noise=.03, blur_px=2.2, vignette=.15, motion_blur=False, fill_light=False),
+    'DUSK': dict(shutter=0.35, gain=.42, blade_gain=.42, contrast=-.1, saturation=.55, tint=(1.05, .9, .8), fog=.05, rain=0.0, snow=0.0,
+                 lens_drops=0.0, noise=.08, blur_px=2.0, vignette=.3, motion_blur=True, fill_light=False),
+    'NIGHT': dict(shutter=0.5, gain=.16, blade_gain=.16, contrast=-.05, saturation=.3, tint=(.85, .92, 1.1), fog=.0, rain=0.0, snow=0.0,
+                  lens_drops=0.0, noise=.16, blur_px=2.6, vignette=.4, motion_blur=True, fill_light=False),
+    'NIGHT_FILL': dict(shutter=0.4, gain=.06, blade_gain=.06, contrast=.05, saturation=0.0, tint=(1, 1, 1), fog=.0, rain=0.0,
+                       snow=0.0, lens_drops=0.0, noise=.1, blur_px=2.4, vignette=.35, motion_blur=True,
+                       fill_light=True),
+    'NIGHT_IR': dict(shutter=0.4, gain=.55, blade_gain=.55, contrast=.1, saturation=0.0, tint=(1, 1, 1), fog=.06, rain=0.0, snow=0.0,
+                     lens_drops=0.0, noise=.12, blur_px=2.4, vignette=.45, motion_blur=True, fill_light=False),
 }
 
 
@@ -743,11 +1075,14 @@ def apply_preset(settings, preset):
         settings['_applying_preset'] = False
 
 
-def apply_look(scene):
+def apply_look(scene, keep_segment=False):
     if not validate(scene)[0]:
         return
+    if not keep_segment:
+        scene.pop(SEGMENT_KEY, None)
     settings = scene.wfrl_synth
     group = _look_group()
+    group.nodes['BladeGain'].outputs[0].default_value = settings.blade_gain
     group.nodes['Saturation'].outputs[0].default_value = settings.saturation
     group.nodes['Contrast'].outputs[0].default_value = settings.contrast
     group.nodes['Gain'].outputs[0].default_value = settings.gain
@@ -760,18 +1095,79 @@ def apply_look(scene):
     _set_value(obj(scene, 'Drops').active_material, 'Amount', .45)
     _set_value(obj(scene, 'Noise').active_material, 'Amount', settings.noise)
     _set_value(obj(scene, 'Vignette').active_material, 'Amount', settings.vignette)
+    background = shown_background(scene)
+    tower = background.show_tower if background is not None else True
     for key, on in (('Fog', settings.fog > 0), ('Rain', settings.rain > 0), ('Snow', settings.snow > 0),
                     ('Drops', settings.lens_drops > 0), ('Noise', settings.noise > 0),
-                    ('Vignette', settings.vignette > 0), ('Tower', settings.show_tower),
-                    ('TowerRim', settings.show_tower)):
+                    ('Vignette', settings.vignette > 0), ('Tower', tower), ('TowerRim', tower)):
         item = obj(scene, key)
         if item.hide_render == on or item.hide_viewport == on:
             item.hide_render = item.hide_viewport = not on
+    state = light_state(settings)
+    for key in ('Glare', 'Shadow'):
+        item = obj(scene, key)
+        on = state[key.lower()]
+        if item.hide_render == on or item.hide_viewport == on:
+            item.hide_render = item.hide_viewport = not on
+    apply_lights(scene)
+    scene.pop('_wfrl_weather_frame', None)
     render = scene.render
     render.filter_size = settings.blur_px
     render.use_motion_blur = settings.motion_blur
     render.motion_blur_shutter = settings.shutter
     apply_frame(scene, scene.frame_current)
+
+
+def light_state(settings):
+    spots = [spot for spot in settings.spots[:SPOT_SLOTS] if spot.enabled]
+    return dict(fill=settings.fill_light, spots=spots,
+                shadow=settings.fill_light and settings.shadow_strength > 0,
+                glare=any(spot.halo > 0 and spot.intensity > 0 for spot in spots))
+
+
+def apply_lights(scene):
+    """Write the fill light and the local strong lights into the shared light and look groups."""
+    settings = scene.wfrl_synth
+    aspect = aspect_of(scene)
+    state = light_state(settings)
+    nodes, look = _lights_group().nodes, _look_group().nodes
+
+    def put(tree, name, value):
+        tree[name].outputs[0].default_value = float(value)
+
+    put(nodes, 'Aspect', aspect)
+    angle = math.radians(settings.fill_angle_deg)
+    put(nodes, 'Fill_U', settings.fill_x * aspect)
+    put(nodes, 'Fill_V', settings.fill_y)
+    put(nodes, 'Fill_Cos', math.cos(angle))
+    put(nodes, 'Fill_Sin', math.sin(angle))
+    put(nodes, 'Fill_HalfW', settings.fill_width * aspect / 2)
+    put(nodes, 'Fill_HalfH', settings.fill_height / 2)
+    put(nodes, 'Fill_Soft', max(settings.fill_softness, 1e-4))
+    put(nodes, 'Fill_Amount', settings.fill_intensity if state['fill'] else 0.0)
+    put(look, 'BladeFill', settings.blade_light if state['fill'] else 0.0)
+    put(look, 'TowerFill', settings.tower_light if state['fill'] else 0.0)
+    for index in range(SPOT_SLOTS):
+        key = f'Spot{index}_'
+        spot = state['spots'][index] if index < len(state['spots']) else None
+        if spot is None:
+            put(nodes, key + 'Amount', 0.0)
+            put(nodes, key + 'Halo', 0.0)
+            continue
+        angle = math.radians(spot.angle_deg)
+        put(nodes, key + 'U', spot.x * aspect)
+        put(nodes, key + 'V', spot.y)
+        put(nodes, key + 'Cos', math.cos(angle))
+        put(nodes, key + 'Sin', math.sin(angle))
+        put(nodes, key + 'RU', max(spot.size[0], 1e-4))
+        put(nodes, key + 'RV', max(spot.size[1], 1e-4))
+        put(nodes, key + 'Core', min(spot.core, .99))
+        put(nodes, key + 'Amount', spot.intensity)
+        put(nodes, key + 'Halo', spot.halo)
+        put(nodes, key + 'HaloR', 2.5 * max(spot.size[0], spot.size[1], 1e-4))
+    shadow = obj(scene, 'Shadow').material_slots[0].material
+    _set_value(shadow, 'Strength', settings.shadow_strength if state['shadow'] else 0.0)
+    _set_value(shadow, 'Gain', settings.gain)
 
 
 @bpy.app.handlers.persistent
