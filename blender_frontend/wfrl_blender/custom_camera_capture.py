@@ -348,9 +348,13 @@ class Capture:
             raise RuntimeError('采集绘制上下文已变化，采集未完成')
 
     def _time_mapping(self):
-        timebase = float(self.scene['wfrl_clearance_timebase_fps']
-                         if 'wfrl_clearance_timebase_fps' in self.scene
-                         else self.scene.render.fps / self.scene.render.fps_base)
+        if 'wfrl_clearance_timebase_fps' in self.scene:
+            timebase = float(self.scene['wfrl_clearance_timebase_fps'])
+        else:
+            render = self.scene.render
+            if not math.isfinite(render.fps_base) or render.fps_base <= 0:
+                raise ValueError('无效的采集时间映射')
+            timebase = render.fps / render.fps_base
         source_start = float(self.reader.start_s)
         if not math.isfinite(timebase) or timebase <= 0 or not math.isfinite(source_start):
             raise ValueError('无效的采集时间映射')
@@ -444,15 +448,13 @@ class Capture:
             return self._poll_write()
         self._require_render_context(context)
         self.guard()
-        at=self.times[self.index]
+        at = self.times[self.index]
         if self.sequence:
-            if getattr(self, 'farm_sequence', False):
-                start,timebase,source_start = self.time_mapping
-                mapped=start+(at-source_start)*timebase
-            else:
-                timebase=float(self.scene.get('wfrl_clearance_timebase_fps',60.))
-                mapped=self.scene.frame_start+(at-self.reader.start_s)*timebase
-            self.evaluate(math.floor(mapped),mapped-math.floor(mapped),at)
+            mapping = self.time_mapping if getattr(self, 'farm_sequence', False) else self._time_mapping()
+            start, timebase, source_start = mapping
+            mapped = start + (at - source_start) * timebase
+            frame = math.floor(mapped)
+            self.evaluate(frame, mapped - frame, at)
             self.guard()
             self._require_render_context(context)
         images=preview.render_group(context,self.cameras,target=self.render_target,create_texture=False)

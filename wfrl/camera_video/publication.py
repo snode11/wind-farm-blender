@@ -35,7 +35,10 @@ def open_staging(directory, prefix, *, preserve_mode_of=None, text=False):
                 os.fchmod(fd, stat.S_IMODE(os.stat(preserve_mode_of).st_mode))
             except FileNotFoundError:
                 pass
-        handle = os.fdopen(fd, 'w' if text else 'wb', **({'encoding': 'utf-8'} if text else {}))
+        if text:
+            handle = os.fdopen(fd, 'w', encoding='utf-8')
+        else:
+            handle = os.fdopen(fd, 'wb')
     except BaseException:
         os.close(fd)
         path.unlink(missing_ok=True)

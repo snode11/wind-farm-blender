@@ -153,43 +153,6 @@ def camera_angles(fov_deg, pitch_deg):
     return fov, pitch
 
 
-def configure_camera(scene, name, fov_deg, pitch_deg, focus='farm'):
-    """Aim at a farm/turbine target, retaining distance and horizontal bearing."""
-    import math
-    from mathutils import Vector
-    fov, pitch = camera_angles(fov_deg, pitch_deg)
-    camera = scene.objects.get(name)
-    if camera is None or camera.type != 'CAMERA':
-        raise ValueError('Select an existing WFRL camera')
-    roots = [obj for obj in scene.objects if obj.name.startswith('WFRL.Turbine.')
-             and obj.name.endswith('.YawRoot')]
-    if focus != 'farm':
-        roots = [obj for obj in roots if obj.name == f'WFRL.Turbine.{focus}.YawRoot']
-    if not roots:
-        raise ValueError(f'Focus target is unavailable: {focus}')
-    target = sum((obj.matrix_world.translation for obj in roots), Vector()) / len(roots)
-    # Mounted sensor cameras stay on their nacelle; pitch changes their viewing
-    # direction in mount coordinates. Other cameras orbit the selected focus.
-    if camera.parent:
-        direction = Vector((math.cos(math.radians(pitch)), 0, math.sin(math.radians(pitch))))
-        camera.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
-    else:
-        offset = camera.location - target
-        radius = max(offset.length, 1)
-        bearing = math.atan2(offset.y, offset.x)
-        elevation = -math.radians(pitch)
-        camera.location = target + Vector((radius * math.cos(elevation) * math.cos(bearing),
-                                            radius * math.cos(elevation) * math.sin(bearing),
-                                            radius * math.sin(elevation)))
-        camera.rotation_euler = (target-camera.location).to_track_quat('-Z', 'Y').to_euler()
-    camera.data.type = 'PERSP'
-    camera.data.sensor_fit = 'HORIZONTAL'
-    camera.data.sensor_width = _sensor_width(camera)
-    select_camera(scene, name, fov_deg=fov, focus=focus)
-    camera['pitch_deg'] = pitch
-    return camera
-
-
 _LAYOUT_JOB = None
 
 
@@ -864,6 +827,16 @@ def ensure_nacelle_gimbal(scene, turbine):
             _LOG.exception('Nacelle camera initialization failed; resource cleanup also failed')
         raise
     return camera
+
+
+def screen_delta(pitch, roll, dx, dy):
+    """Convert non-polar screen steps to mounted yaw and pitch increments, in degrees."""
+    roll = math.radians(float(roll) % 360)
+    cosine, sine = math.cos(roll), math.sin(roll)
+    horizontal_scale = max(abs(math.cos(math.radians(pitch))), .05)
+    yaw_delta = (cosine * dx + sine * dy) / horizontal_scale
+    pitch_delta = -sine * dx + cosine * dy
+    return yaw_delta, pitch_delta
 
 
 def aim_gimbal(camera, yaw, pitch, fov):

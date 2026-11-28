@@ -5,7 +5,7 @@ import bpy
 from bpy.props import EnumProperty, FloatProperty
 from bpy.app.handlers import persistent
 from ..cameras import (ensure_gimbal, ensure_nacelle_gimbal, aim_gimbal,
-                       fill_camera_view, reset_gimbal, down_gimbal)
+                       fill_camera_view, reset_gimbal, down_gimbal, screen_delta)
 
 _ACTIVE = None
 
@@ -107,7 +107,7 @@ def switch(scene, context):
 
 
 def change(camera, dx=0, dy=0, zoom=0):
-    """Map screen-axis input to mounted yaw/pitch at the current optical roll."""
+    """Away from the poles, equal steps on either screen axis give equal angular motion."""
     pitch = camera['gimbal_pitch']
     if abs(math.cos(math.radians(pitch))) < .05 and (dx or dy):
         from mathutils import Euler, Quaternion, Vector
@@ -125,11 +125,7 @@ def change(camera, dx=0, dy=0, zoom=0):
         camera['gimbal_roll'] = math.degrees(2 * math.atan2(optical_roll.z, optical_roll.w)) % 360
         aim_gimbal(camera, yaw, pitch, camera['gimbal_fov'] + zoom)
         return
-    roll = math.radians(float(camera.get('gimbal_roll', 0)) % 360)
-    cosine, sine = math.cos(roll), math.sin(roll)
-    horizontal_scale = max(abs(math.cos(math.radians(pitch))), .05)
-    yaw_delta = cosine * dx + sine * dy / horizontal_scale
-    pitch_delta = -sine * dx * horizontal_scale + cosine * dy
+    yaw_delta, pitch_delta = screen_delta(pitch, camera.get('gimbal_roll', 0), dx, dy)
     aim_gimbal(camera, camera['gimbal_yaw'] + yaw_delta,
                pitch + pitch_delta, camera['gimbal_fov'] + zoom)
 
