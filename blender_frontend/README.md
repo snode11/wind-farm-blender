@@ -139,29 +139,64 @@
 
 | 模块 | 职责 |
 | --- | --- |
-| [shapes.py](wfrl_blender/down_synth/shapes.py) | 读取 `assets/down_synth/blade_outlines.json`（`wfrl.down_synth.blade_outline.v2`），按挠度等级在相邻参考轮廓间逐行线性插值；叶尖色带位置与显隐 |
-| [plan.py](wfrl_blender/down_synth/plan.py) | 形态序列解析、逐次划过的转速／形态／轨迹取值与时间安排（`wfrl.down_synth.plan.v2`），`state_at()` 给出任一时刻的叶尖位置与等级 |
-| [textures.py](wfrl_blender/down_synth/textures.py) | NumPy 程序纹理：地面（斑块、划痕、土路车辙、盐碱斑、碎石）与塔筒（白色外壳与斜向污渍） |
-| [scene.py](wfrl_blender/down_synth/scene.py) | 场景搭建、成像预设与外观节点、`frame_change_pre` 逐帧更新 |
-| [export.py](wfrl_blender/down_synth/export.py) | EEVEE 动画渲染、MP4／PNG 发布与 JSON 说明文件 |
-| [recorder.py](wfrl_blender/down_synth/recorder.py) | 设置快照记录与按快照分段的连续导出 |
+| [shapes.py](wfrl_blender/down_synth/shapes.py) | 读取 `assets/down_synth/blade_outlines.json`（`wfrl.down_synth.blade_outline.v2`），按挠度等级插值参考轮廓与叶尖色带 |
+| [plan.py](wfrl_blender/down_synth/plan.py) | 解析形态序列、安排与拼接划过计划（`wfrl.down_synth.plan.v2`），`state_at()` 按时刻给出轨迹位置、挠度、摆动和爬升 |
+| [geometry.py](wfrl_blender/down_synth/geometry.py) | `blade_outline(state, aspect)` 计算渲染与标注共用的叶片轮廓，`visible_bbox_px()` 裁切输出画框内的轮廓 |
+| [textures.py](wfrl_blender/down_synth/textures.py) | 生成程序地面（斑块、划痕、车辙、盐碱斑、碎石）与塔筒污渍纹理，计算图片适配的 UV 变换 |
+| [scene.py](wfrl_blender/down_synth/scene.py) | 搭建场景与材质，按帧更新网格、背景、天气与文字 |
+| [export.py](wfrl_blender/down_synth/export.py) | EEVEE 动画渲染、MP4／PNG 及 JSON 发布、导出状态与临时资源清理 |
+| [recorder.py](wfrl_blender/down_synth/recorder.py) | 记录设置快照，按快照分段连续导出 |
 | [ui.py](wfrl_blender/down_synth/ui.py) | `Scene.wfrl_synth` 属性组、操作器与面板 |
 
-`shapes.py`、`plan.py`、`textures.py` 不依赖 `bpy`。每个参考等级的轮廓在对应现场帧的原始分辨率上从叶片掩膜逐行量取，以该帧高度为单位、相对叶尖点（叶片最上端）存储：行 `s` 位于叶尖下方 `s`，`left`／`right` 为叶片外缘的水平偏移，`reference_tip` 为叶尖点在原帧中的位置。量取的边界沿弧长高斯平滑（叶尖附近收窄平滑宽度以保留尖端），叶尖附近只随 `s` 向外加宽，陡边上的回折以单调平滑过渡衔接，因此轮廓光滑、与原帧叶片边界相差数像素以内；原帧下缘以外的行沿末端切线外推。`tip_bands` 为等级 1～4 实测的红、白、红色带下端位置，中间等级线性插值。参考图片本身不随扩展分发，资源只含量取的数值。
+#### 轮廓与场景
 
-叶片亮度 `blade_gain` 写入 Look 组的 `BladeGain`：曝光基数为 `Gain × (1 − Blade) + BladeGain × Blade`，叶片因此不随画面亮度 `gain` 变化，补光与强光项照常叠加。预设同时设置 `gain` 与 `blade_gain`。节点组 `LOOK_VERSION=3`，场景 `SCENE_VERSION=4`，旧版本场景须重新创建。
+`shapes.py`、`plan.py`、`geometry.py` 和 `textures.py` 均可在 Blender 以外使用。六种参考等级的轮廓来自相应现场帧的原始分辨率叶片掩膜。资源以原帧高度为单位，`reference_tip` 是原帧叶尖位置，`grid` 是各行距叶尖的纵向距离，`left`／`right` 是外缘相对叶尖的水平偏移。边界沿弧长高斯平滑，叶尖附近收窄平滑宽度，陡边回折用单调曲线衔接，原帧下缘以外沿末端切线外推。`tip_bands` 存储等级 1～4 的红、白、红色带下端位置。中间等级对相邻参考轮廓和色带位置做线性插值。扩展仅分发量取的数值。
 
-背景为 `Scene.wfrl_synth.backgrounds` 列表（`WFRL_SynthBackground`：`kind` 为 PROCEDURAL／IMAGE、`texture_seed`、`image_path`、`show_tower`）。`generate_ground(scene, index)` 显示指定项：程序地面按 1520 像素高生成并以 `WFRL_Synth_Ground_<种子>` 缓存，图片按路径载入；塔筒纹理用该项（图片项用列表首项）的种子；当前显示项存于场景属性 `wfrl_down_synth_background_shown`。`background_mode` 为 FIXED／SEQUENCE／RANDOM，`background_passes` 为每个背景持续的划过次数；`background_at()` 由 `plan.pass_at_or_after()`（当前或下一次划过）与 `plan.background_index()` 求出背景，`apply_frame()` 每个整帧调用，划过期间结果不变，因此只在两次划过之间切换。导出前 `prepare_backgrounds()` 预先载入全部背景。
+画面坐标 `(u, v)` 以合成画面高度为单位，原点在左上角，`u` 向右，`v` 向下。场景宽高比 `aspect` 存在 `wfrl_down_synth_aspect`。`blade_outline()` 返回每行的左缘 `u`、右缘 `u` 和行坐标 `v`，其中包含叶尖摆动和整支叶片的爬升。`scene._blade_update()` 把轮廓映射为世界坐标 `(u − aspect/2, 0.5 − v)`。条带网格按资源 `grid` 建两列，当前为 1301 行。划过时以 `foreach_set` 更新顶点及 `band`、`band_mix`、`highlight` 点属性，划过间隙将叶片和共享网格的阴影对象移出画面。
 
-设置快照：`scene.settings_dict()` 按 RNA 遍历 `Scene.wfrl_synth` 全部属性（集合为字典列表，不含 `spot_index`），`apply_settings()` 在 `quiet()` 中写回，期间 UI 回调不重建计划、不刷新外观。记录（`recorder.py`）：开始时存入当前快照，计时器每 0.5 秒比较，设置与上一条不同且保持 2 秒不变时追加一条；结束时补记当前设置。快照不含 `export_format`／`export_scale`，以 JSON 存于场景属性 `wfrl_down_synth_snapshots`，记录状态只在当前会话内存中。导出：`build_plan()` 按每条快照以 `PASSES_PER_SNAPSHOT=3` 次划过建计划（帧率统一取第一条），`plan.concat_plans()` 首尾相接并标注 `segment`、每次划过的 `tip_sway`／`tip_sway_hz` 与 `segments` 帧范围；各段以引入和引出时间开始和结束，段界落在划过之间；`build_plan()` 把各段快照存入 `segments[i].settings`。`export_recording()` 预先按各段快照载入全部背景，写入合并计划与整段帧范围，以与普通导出相同的单次同步 `render.render(animation=True)` 直接输出 MP4 或 PNG 序列，不生成中间图片；`apply_frame()` 的 `_segment_update()` 在每段第一个整帧以 `apply_settings()` 写入该段快照并刷新外观，已应用段号存于 `_wfrl_segment_applied`。`render.filter_size`、运动模糊与快门在渲染开始时由 Blender 读取，整段沿用第一条快照。结束后恢复原设置、计划与渲染尺寸。说明文件 `wfrl.down_synth.recording.v1` 记录合并计划、各段帧范围／成像参数／背景和逐帧叶尖。
+`wfrl_down_synth=True` 标识合成场景。正交相机俯视使用自发光材质的平面，采用 Standard 视图变换。沿 z 轴依次布置地面、叶片阴影、塔筒及底缘阴影、叶片、雾、雨、雪、镜头水滴、光晕、传感器噪声、暗角与文字。若 `wfrl_down_synth_version` 不符合 `SCENE_VERSION=4` 或场景缺少所需对象，面板提供“重新创建场景”。重建时先切换到新场景，再释放旧场景独占的数据，并保留返回原场景的入口。
 
-画面坐标以画面高度为单位：`u` 自左向右（0～宽高比），`v` 自上向下（0～1），世界坐标为 `(u − 宽高比/2, 0.5 − v)`。场景 `wfrl_scene_kind=down_synth`（另有 `wfrl_down_synth=True`），正交相机俯视平面，全部使用自发光材质与 Standard 视图变换，按 z 分层：地面、叶片阴影、塔筒与底缘阴影、叶片、雾、雨、雪、镜头水滴、强光光晕、传感器噪声、暗角、文字。叶片为 85 行 × 2 列的条带网格，每帧以 `foreach_set` 改写顶点和点属性（`band`、`band_mix`、`highlight`），不可见时移出画面。成像参数经共享节点组 `WFRL_Synth_Look`（饱和度、对比度、亮度、色调）作用于除暗角、光晕、阴影与文字外的全部材质。场景光由节点组 `WFRL_Synth_Lights` 按世界坐标逐像素求出：矩形补光（旋转矩形加 smoothstep 软边）、最多 `SPOT_SLOTS`=4 处椭圆局部强光及其高斯光晕；Look 组的曝光为 `Gain×(1−Blade) + BladeGain×Blade + Ground×(Fill+Spots) + (Blade+Tower)×Spots + Blade×BladeFill + Tower×TowerFill`，地面、叶片、塔筒材质分别以 Ground／Blade／Tower 输入声明受光方式。叶片阴影为共享叶片网格的第二个对象（对象级材质），按“阴影偏移”平移，透明度为补光在地面亮度中的占比乘阴影浓度；参数由 `apply_lights()` 写入。节点组带 `wfrl_version`，版本不符时重建；场景带 `wfrl_down_synth_version`，旧版本场景须重新创建。模糊使用 `render.filter_size`，运动模糊使用 EEVEE 运动模糊，逐帧回调按 `frame_current + frame_subframe` 求值；叶片随子帧移动，雨、雪、水滴、雾、噪声与文字只按整帧更新，因为雨丝与水滴网格在运动模糊子帧间变形时，blender 5.2.1 的 EEVEE 会在读取渲染结果时崩溃（`render_read_result` 访问违例）。雨、雪和水滴位置由天气种子与画面时间确定。场景宽高比在创建时存入 `wfrl_down_synth_aspect`，导出尺寸不改变画面布局。
+材质通过 `WFRL_Synth_Look` 调节饱和度、对比度、亮度和色调，暗角、光晕、阴影与文字有各自的材质。`WFRL_Synth_Lights` 按世界坐标计算软边矩形补光、最多 4 处椭圆强光及其高斯光晕。Look 组曝光为 `Gain×(1−Blade) + BladeGain×Blade + Ground×(Fill+Spots) + (Blade+Tower)×Spots + Blade×BladeFill + Tower×TowerFill`。预设同时设置画面与叶片亮度，之后可分别调节。阴影对象按“阴影偏移”平移，透明度取决于补光占地面亮度的比例和阴影浓度。节点组按 `LOOK_VERSION=3` 匹配。同一文件内的合成场景共用外观与照明节点组，一个场景应用亮度或灯光设置会影响其他引用同一组的材质。
 
-划过计划：速度 = 宽高比 × 6 × rpm / 画面覆盖角度（画面高度每秒），相邻两次划过中心间隔 60 / (3 × rpm) 秒，并保证前一次完全离开后下一次才进入；入出画位置按该次形态在画面内的最大左右伸展计算。轨迹 `v = y + k (u − 宽高比/2)`，|k| ≤ 0.1，整条轨迹限制在 `TRACK_MIN_V`（塔筒最低底边下方）与 `TRACK_MAX_V` 之间。挠度等级在入画前按次确定，整次划过不变；画面中只有叶尖摆动：横向偏移 `tip_sway·sin(2π(f·t + 相位))`（幅度上限 `MAX_TIP_SWAY`=0.02，相位按次随机），沿叶片按 `shapes.sway_profile()` 从叶尖的 1 平滑衰减到 `TIP_SWAY_LENGTH`=0.08 处的 0。序列中的 `a>b` 被拒绝。叶尖爬升：开启 `climb` 时每次划过用独立随机流（种子派生，不改变同种子的其余计划）抽取是否爬升（`climb_probability`）、高度（`climb_px_min`～`climb_px_max`，以 `CLIMB_REFERENCE_PX`=1520 像素高画面计，上限 `MAX_CLIMB_PX`=200）与方向（UP／DOWN／RANDOM），存为该次划过的 `climb`（画面高度，向下为正）及 `climb_shape`、`climb_count`、`climb_width`。`climb_offset()` 在以中线为中心、宽 `climb_width × 宽高比` 的区间内按行进方向进度 p 取 `climb × climb_profile(p)`：STEP 为 2n−1 段等宽阶梯（1/n…1…1/n），SAWTOOTH 为 n 个线性上升后立即回落的齿；区间外为 0。`state_at()` 的 `tip_v` 包含该偏移并另给 `climb`，整支叶片平移、形态不变。`_fit_climb()` 调整轨迹高度使凸出后仍在 `TRACK_MIN_V`～`TRACK_MAX_V` 内。计划以 JSON 存于场景属性 `wfrl_down_synth_plan`，并设置帧范围与帧率。
+#### 划过与拼接
 
-导出在窗口与后台中都以 `temp_override(scene=...)` 同步调用 `render.render(animation=True)`（渲染从上下文场景读取当前帧），不弹渲染窗口，界面等待最后一帧完成；`render_post` 回调更新窗口管理器进度。不使用 `INVOKE_DEFAULT` 渲染窗口方式，因为该方式在 Blender 5.2.1 的 EEVEE 动画渲染中途可能崩溃。输出先写入临时目录再移动到目标路径，导出尺寸取 `EXPORT_SIZES`（2688 × 1520、1280 × 720、1344 × 760），输出宽度对应整幅画面宽度，宽高比不同时上下等量裁切；结束后恢复渲染路径、分辨率与噪声网格。JSON 说明文件（`wfrl.down_synth.export.v1`）包含计划、成像与补光参数、GPU 名称、`frame_px_per_height`／`frame_offset_y_px` 和逐帧 `tip_px`（输出像素，x 向右、y 向下）。
+每个序列项指定一次划过的等级，可依次附加 `@轨迹高度`、`/斜率`、`r转速`。逗号、分号或空白均可分隔划过。四个字段都接受带可选正负号的整数或小数，包括 `.5`、`0.` 和 `+.5@.5/-.05r.5`。等级范围为 0～4，轨迹高度为 0～1，斜率绝对值上限为 0.1，转速为 0.5～40 rpm。同次划过保持入画前选定的等级，从等级 `a` 切换到 `b` 应写为两次划过 `a, b`。
 
-验证脚本：`tests/test_down_synth_plan.py`（轮廓、序列解析、时间安排、叶尖爬升形状与范围、计划拼接与背景选择、纹理确定性）与 `tests/blender/down_synth_regression.py`（逐帧叶尖位置、叶尖爬升偏移、各预设 2688 × 1520 单帧、补光与局部强光亮度、叶片亮度独立于画面亮度、背景按划过轮换且划过中不变、短片 MP4 与 JSON、1280 × 720 PNG 序列与尺寸恢复、三条快照的单次渲染 MP4 导出：各段设置在渲染中切换、无中间 PNG 与残留临时目录、设置恢复）。
+划过速度为 `aspect × 6 × rpm / 画面覆盖角度`，单位为画面高度每秒。相邻划过的中心间隔按前一次的 `60 / (3 × rpm)` 秒计算，必要时延长至两次划过之间留有间隙。入画与出画分别按左、右轮廓在画面高度内的最大伸展计算，并留出摆动余量。直线轨迹为 `v = y + k (u − aspect/2)`。叶尖横向偏移为 `tip_sway × sin(2π(f·t + 相位))`，其中 `t` 从该次划过开始计时，幅度上限 `MAX_TIP_SWAY=0.02`。`shapes.sway_profile()` 将摆动从尖端平滑衰减至距尖端 `TIP_SWAY_LENGTH=0.08` 处的零。
+
+启用 `climb` 后，每次划过用独立随机流按 `climb_probability` 抽取是否爬升，并按高度范围和方向确定 `climb`（向下为正）。`climb_px_min`／`climb_px_max` 以 1520 像素高的参考画面计，上限为 200 px。`climb_offset()` 在画面竖直中线两侧共 `climb_width × aspect` 宽的区间内求值。`STEP` 给出 2n−1 段等宽台阶（1/n…1…1/n），`SAWTOOTH` 给出 n 个线性上升后回落的齿，区间外偏移为零。`state_at()` 返回含爬升的 `tip_v` 和单独的 `climb` 值。`clamp_track()` 按斜率与爬升量约束轨迹，使画内轨迹位于 `TRACK_MIN_V` 与 `TRACK_MAX_V` 之间。计划以 JSON 存在 `wfrl_down_synth_plan`，决定场景帧率和帧范围。
+
+`concat_plans()` 按整帧拼接同帧率、同宽高比的计划。`segments` 中的 `frame_start`、`frame_end` 均为从 1 起算的含端点帧号，切点时刻 `frame_end / fps` 归下一段。按次数（`PASSES`）的段在两次划过之间衔接。按时长（`DURATION`）的段会裁去越过段尾的划过部分。`state_at()` 与 `pass_at_or_after()` 均遵守段界，再次拼接时保留原划过的段界和 `tip_sway`／`tip_sway_hz`。
+
+#### 背景与运动模糊
+
+`Scene.wfrl_synth.backgrounds` 每项含 `kind`、`texture_seed`、`image_path`、`fit` 与 `show_tower`。`generate_ground(scene, index)` 显示指定项，`wfrl_down_synth_background_shown` 记录显示索引。程序地面按 1520 像素高生成，按种子和尺寸复用 `WFRL_Synth_Ground_<种子>` 图片。程序项的塔筒取本项种子，图片项的塔筒取列表首项种子。图片适配默认为 `COVER`（等比居中裁切），`STRETCH` 将完整图片拉伸铺满。`background_info()` 将 `fit` 写入背景信息。
+
+“更新背景”刷新列表选中项。程序项原位重算地面与塔筒纹理，图片项按文件路径重读。编辑、刷新或删除背景时，`prune_background_images()` 回收已无合成场景列表引用且 Blender 用户数为零的本地程序地面和塔筒图片。其他场景列表、材质引用的图片以及外部载入的图片均保留。导出期间跳过回收。
+
+`background_mode` 支持 `FIXED`、`SEQUENCE`、`RANDOM`。后两者按当前或下一次划过的索引和 `background_passes` 选择背景，导出前 `prepare_backgrounds()` 预载各项。EEVEE 渲染时，`render_pre` 锁定正在输出的帧号，录制段、背景、天气、噪声和文字都按该帧求值，即使运动模糊的曝光跨过段界也保持一致。叶片按 `frame_current + frame_subframe` 的曝光采样时刻移动。渲染结束或取消后释放帧号，时间轴继续按所选时刻求值。
+
+#### 录制与导出
+
+开始记录时保存当前设置，计时器每 0.5 秒比较一次。相对上一条发生变化并稳定 2 秒的设置形成新快照，手动结束时补记最后一次不同的设置。`scene.settings_dict()` 将 RNA 集合写成字典列表，`apply_settings()` 通过 `quiet()` 抑制写回期间的 UI 回调。快照以 JSON 存在 `wfrl_down_synth_snapshots`，排除 UI 选择 `spot_index` 和导出选项 `export_format`、`export_scale`、`record_passes`。活动录制状态只在内存中，载入 `.blend` 前 `load_pre` 停止录制并注销计时器。
+
+录制面板的“每条划过次数”对应 `record_passes`，范围 1～50，默认 3。导出操作器把当前值统一传给各快照，面板按快照数乘当前值显示总划过数。`recorder.build_plan()` 将每条快照存入 `segments[i].settings`，以 `PASSES` 建段并拼接。导出格式与尺寸取导出面板当前值。整段帧率、像素模糊（`render.filter_size`）、运动模糊开关与快门沿用第一条快照。`render_level_differences()` 比较后续快照与首条的这四项，面板列出差异，成功导出时操作器以 `WARNING` 提示相应项目。
+
+普通与录制导出共用一次同步的 `render.render(animation=True)` 调用，通过 `temp_override(scene=...)` 指定场景。MP4 直接编码为 H.264，PNG 序列输出至 `<名称>_frames/`。窗口等待渲染完成，`render_post` 更新进度。`EXPORT_SIZES` 提供 2688 × 1520、1280 × 720 和 1344 × 760。输出宽度覆盖整幅合成画面，垂直方向按中心对齐。
+
+媒体先写入临时目录。`_finish_outputs()` 在目标文件系统暂存可序列化的 JSON，再移动媒体，最后用 `os.replace()` 放置同名 JSON。JSON 序列化失败时，已有目标媒体和 JSON 均保留。成功或异常退出时，`_job()` 释放导出占用、移除进度回调、结束已开启的进度显示、清理渲染临时目录，并恢复渲染路径、分辨率、缩放比例与噪声网格。录制导出另恢复原快照设置与当前计划，失败原因由操作器显示。
+
+普通导出使用 `wfrl.down_synth.export.v1`，录制导出使用 `wfrl.down_synth.recording.v1`。两种 JSON 均记录计划、成像参数、渲染器和 `frames_state`。录制 JSON 另存 `passes_per_snapshot` 以及每段的帧范围、快照与背景。输出像素原点在左上，x 向右、y 向下。`frame_px_per_height = 输出宽度 / aspect`，`frame_offset_y_px = (输出高度 − frame_px_per_height) / 2`。
+
+| 逐帧标注 | 含义 |
+| --- | --- |
+| `visible` | 该帧时刻是否处于计划的一次划过内。划过期间叶片也可能完全在输出画框外。 |
+| `tip_px` | 划过期间，取共享轮廓首行左顶点的输出像素坐标，含横向摆动和纵向爬升，四舍五入至 0.01 px，可在画外。`climb_px` 单列纵向爬升，向下为正。 |
+| `blade_bbox_px` | 叶片轮廓与输出画框相交部分的 `[x0, y0, x1, y1]`，按轮廓边与画框的交点计算，向外取整至 0.01 px。右、下边界分别可取输出宽、高。完全出画或处于划过间隙时省略。 |
+
+主机测试覆盖轮廓、序列数字与范围、轨迹、段界裁切和背景选择，并核对像素投影、外接框边缘、录制次数与警告。[计划测试](tests/test_down_synth_plan.py) · [标注与录制测试](tests/test_down_synth_labels.py)
+
+Blender 后台回归比对实际网格顶点与 JSON 投影，检查成像预设与补光、MP4／PNG 输出、录制分段、序列化异常收尾和载入文件停止录制。界面回归检查场景重建与共享数据、图片适配与刷新、程序纹理回收、录制面板和跨段曝光采样。[渲染与导出回归](tests/blender/down_synth_regression.py) · [界面与曝光回归](tests/blender/down_synth_ui_regression.py)
 
 ## 源码资源生命周期
 

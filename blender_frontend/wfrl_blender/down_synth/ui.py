@@ -74,18 +74,23 @@ def _frame_changed(settings, context):
         synth.apply_frame(scene, scene.frame_current)
 
 
-def _background_changed(item, context):
-    """A background item or the selection changed: show the selected one."""
-    scene = item.id_data
-    if not synth.is_synth(scene) or synth.is_quiet() or export.busy():
-        return
+def _show_selected_background(scene, *, refresh=False):
     try:
-        synth.generate_ground(scene)
-        scene.pop('wfrl_down_synth_error', None)
-    except ValueError as exc:
+        synth.generate_ground(scene, refresh=refresh)
+    except (ValueError, RuntimeError) as exc:
         scene['wfrl_down_synth_error'] = str(exc)
-        return
-    synth.apply_look(scene)
+        return str(exc)
+    finally:
+        synth.prune_background_images()
+    scene.pop('wfrl_down_synth_error', None)
+    return None
+
+
+def _background_changed(item, context):
+    """Show the selected background when its settings or the selection changes."""
+    scene = item.id_data
+    if synth.is_synth(scene) and not synth.is_quiet() and not export.busy():
+        _show_selected_background(scene)
 
 
 def _background_mode_changed(settings, context):
@@ -111,12 +116,15 @@ def _light(**kwargs):
 
 
 class WFRL_SynthBackground(bpy.types.PropertyGroup):
-    """One background: a procedural ground texture or an image stretched over the frame."""
+    """A procedural ground texture or an image mapped across the frame."""
     name: StringProperty(name='名称', default='背景')
     kind: EnumProperty(name='类型', items=(('PROCEDURAL', '程序地面', '按纹理种子生成地面与塔筒纹理'),
-                                         ('IMAGE', '图片', '图片拉伸铺满画面')),
+                                         ('IMAGE', '图片', '使用图片作为背景')),
                        default='PROCEDURAL', update=_background_changed)
     image_path: StringProperty(name='图片', subtype='FILE_PATH', default='', update=_background_changed)
+    fit: EnumProperty(name='图片适配', items=(('COVER', '居中裁切', '保持图片比例，居中裁切至铺满画面'),
+                                            ('STRETCH', '拉伸铺满', '拉伸整张图片至画面大小')),
+                      default='COVER', update=_background_changed)
     texture_seed: IntProperty(name='纹理种子', default=1, min=0, update=_background_changed)
     show_tower: BoolProperty(name='显示塔筒', default=True, update=_background_changed,
                              description='图片已含塔筒时关闭合成塔筒')
@@ -272,6 +280,7 @@ class WFRL_SynthSettings(bpy.types.PropertyGroup):
     camera_label: StringProperty(name='相机标签', default='ZC-14', update=_frame_changed)
 
     # Export.
+    record_passes: IntProperty(name='每条划过次数', default=3, min=1, max=50)
     export_format: EnumProperty(name='格式', items=(('MP4', 'MP4 (H.264)', ''), ('PNG', 'PNG 序列', '')),
                                 default='MP4')
     export_scale: EnumProperty(name='分辨率', items=(
@@ -292,6 +301,13 @@ def _view_camera(context):
         space.lock_camera = False
 
 
+def _previous_scene():
+    previous = bpy.data.scenes.get(_PREVIOUS_SCENE.get('name', ''))
+    if previous is not None and not synth.is_synth(previous):
+        return previous
+    return next((item for item in bpy.data.scenes if not synth.is_synth(item)), None)
+
+
 class WFRL_OT_SynthEnter(bpy.types.Operator):
     bl_idname = 'wfrl.down_synth_enter'
     bl_label = '创建 / 进入 Down 仿真场景'
@@ -299,23 +315,30 @@ class WFRL_OT_SynthEnter(bpy.types.Operator):
     bl_options = {'REGISTER'}
 
     def execute(self, context):
-        current = context.window.scene
-        scene = next((item for item in bpy.data.scenes if synth.is_synth(item)), None)
-        if scene is not None and not synth.validate(scene)[0]:
-            bpy.data.scenes.remove(scene)
-            scene = None
-        created = scene is None
-        if created:
-            scene = synth.build_scene()
-        if not synth.is_synth(current):
-            _PREVIOUS_SCENE['name'] = current.name
-        context.window.scene = scene
+        current = context.scene
+        if synth.is_synth(current):
+            existing, previous = current, _previous_scene()
+        else:
+            existing = next((item for item in bpy.data.scenes if synth.is_synth(item)), None)
+            previous = current
+        if previous is not None:
+            _PREVIOUS_SCENE['name'] = previous.name
+        else:
+            _PREVIOUS_SCENE.clear()
+        created = existing is None or not synth.validate(existing)[0]
+        scene = synth.build_scene() if created else existing
+        if context.window:
+            context.window.scene = scene
+        if created and existing is not None:
+            name = existing.name
+            synth.remove_scene(existing)
+            scene.name = name
         synth.ensure_backgrounds(scene.wfrl_synth)
         if created:
             synth.apply_preset(scene.wfrl_synth, scene.wfrl_synth.preset)
             try:
                 synth.generate_ground(scene)
-            except ValueError as exc:
+            except (ValueError, RuntimeError) as exc:
                 self.report({'WARNING'}, str(exc))
         synth.rebuild_plan(scene)
         synth.apply_look(scene)
@@ -329,9 +352,7 @@ class WFRL_OT_SynthLeave(bpy.types.Operator):
     bl_options = {'REGISTER'}
 
     def execute(self, context):
-        target = bpy.data.scenes.get(_PREVIOUS_SCENE.get('name', ''))
-        if target is None:
-            target = next((item for item in bpy.data.scenes if not synth.is_synth(item)), None)
+        target = _previous_scene()
         if target is None:
             self.report({'WARNING'}, '没有可返回的场景')
             return {'CANCELLED'}
@@ -350,22 +371,10 @@ class WFRL_OT_SynthBackground(bpy.types.Operator):
         return synth.is_synth(context.scene) and not export.busy()
 
     def execute(self, context):
-        scene = context.scene
-        item = synth.background_of(scene.wfrl_synth)
-        if item.kind == 'PROCEDURAL':
-            image = bpy.data.images.get(f'{synth.PREFIX}Ground_{item.texture_seed}')
-            if image is not None:
-                bpy.data.images.remove(image)
-        else:
-            image = bpy.data.images.get(os.path.basename(bpy.path.abspath(item.image_path)))
-            if image is not None:
-                image.reload()
-        try:
-            synth.generate_ground(scene)
-        except (ValueError, RuntimeError) as exc:
-            self.report({'ERROR'}, str(exc))
+        error = _show_selected_background(context.scene, refresh=True)
+        if error:
+            self.report({'ERROR'}, error)
             return {'CANCELLED'}
-        synth.apply_look(scene)
         return {'FINISHED'}
 
 
@@ -431,7 +440,8 @@ class WFRL_OT_SynthBackgroundRemove(bpy.types.Operator):
         settings = context.scene.wfrl_synth
         with synth.quiet():
             settings.backgrounds.remove(settings.background_index)
-        settings.background_index = min(settings.background_index, len(settings.backgrounds) - 1)
+            settings.background_index = min(settings.background_index, len(settings.backgrounds) - 1)
+        _background_changed(settings, context)
         return {'FINISHED'}
 
 
@@ -650,6 +660,8 @@ class WFRL_PT_DownSynthScene(_Sub):
             box = layout.box()
             box.prop(item, 'kind')
             box.prop(item, 'image_path' if item.kind == 'IMAGE' else 'texture_seed')
+            if item.kind == 'IMAGE':
+                box.prop(item, 'fit')
             box.prop(item, 'show_tower')
             box.operator('wfrl.down_synth_background', icon='FILE_REFRESH')
         layout.separator()
@@ -811,6 +823,14 @@ class WFRL_PT_DownSynthRecord(_Sub):
         layout.use_property_decorate = False
         recording = recorder.is_recording(scene)
         n = recorder.snapshot_count(scene)
+        settings = scene.wfrl_synth
+        layout.prop(settings, 'record_passes')
+        if hasattr(recorder, 'render_level_differences'):
+            differences = recorder.render_level_differences(scene)
+            if differences:
+                alert = layout.row()
+                alert.alert = True
+                alert.label(text='、'.join(differences) + '整段沿用第一条记录', icon='ERROR')
         if recording:
             row = layout.row()
             row.alert = True
@@ -819,11 +839,11 @@ class WFRL_PT_DownSynthRecord(_Sub):
         else:
             layout.operator('wfrl.down_synth_record_start', icon='REC')
             if n:
-                layout.label(text=scene.get('wfrl_down_synth_record_status', ''))
+                layout.label(text=f'已记录 {n} 条设置，导出共 {n * settings.record_passes} 次划过')
                 layout.operator('wfrl.down_synth_record_export', icon='RENDER_ANIMATION')
                 layout.operator('wfrl.down_synth_record_clear', icon='TRASH')
             else:
-                layout.label(text='开始后每次改设置并停 2 秒记一条，每条 3 次划过', icon='INFO')
+                layout.label(text=f'设置保持 2 秒后记一条，每条 {settings.record_passes} 次划过', icon='INFO')
 
 
 class WFRL_PT_DownSynthExport(_Sub):
@@ -863,15 +883,17 @@ def register():
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.Scene.wfrl_synth = PointerProperty(type=WFRL_SynthSettings)
-    if synth.on_frame_change not in bpy.app.handlers.frame_change_pre:
-        bpy.app.handlers.frame_change_pre.append(synth.on_frame_change)
+    synth.register_handlers()
+    if hasattr(recorder, 'register'):
+        recorder.register()
 
 
 def unregister():
     recorder.stop_all()
+    if hasattr(recorder, 'unregister'):
+        recorder.unregister()
     export.unregister()
-    if synth.on_frame_change in bpy.app.handlers.frame_change_pre:
-        bpy.app.handlers.frame_change_pre.remove(synth.on_frame_change)
+    synth.unregister_handlers()
     if hasattr(bpy.types.Scene, 'wfrl_synth'):
         del bpy.types.Scene.wfrl_synth
     for cls in reversed(CLASSES):

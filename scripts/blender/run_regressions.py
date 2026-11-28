@@ -119,6 +119,9 @@ REGRESSIONS = (
                scope='Manual Down camera framing per blade shape and MP4 + JSON export.'),
     Regression('down_synth_regression.py', 'DOWN_SYNTH_PASS', 'result.json', timeout_s=900,
                scope='T1 Down synthetic view: per-frame tip track, presets at 2688x1520 and MP4 + JSON export.'),
+    Regression('down_synth_ui_regression.py', 'DOWN_SYNTH_UI_PASS', 'result.json', timeout_s=240,
+               scope='Down synth scene recreation, background refresh, image framing, texture lifetime and '
+                     'recorded segment boundaries in EEVEE motion-blur renders.'),
     Regression('triple_down_rig_regression.py', 'TRIPLE_DOWN_RIG_PASS', 'result.json', timeout_s=600,
                scope='T1 three-camera Down rig and shake amplitude by rotor speed.'),
     Regression('live_stream_register.py', 'LIVE_STREAM_REGISTER_PASS', None,

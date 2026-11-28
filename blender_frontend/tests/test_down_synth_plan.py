@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from wfrl_blender.down_synth import plan, shapes, textures
+from wfrl_blender.down_synth import geometry, plan, shapes, textures
 
 
 class OutlineTests(unittest.TestCase):
@@ -21,6 +21,15 @@ class OutlineTests(unittest.TestCase):
         _, left, right = shapes.outline(2.5)
         np.testing.assert_allclose(left, (left2 + left3) / 2)
         np.testing.assert_allclose(right, (right2 + right3) / 2)
+
+    def test_extents_include_the_intersection_with_the_bottom_edge(self):
+        grid, left, right = shapes.outline(2.0)
+        i = grid.searchsorted(.4965)
+        bottom = (grid[i - 1] + grid[i]) / 2
+        expected = -(left[i - 1] + left[i]) / 2, (right[i - 1] + right[i]) / 2
+        self.assertGreater(expected[0], -left[:i].min())
+        self.assertGreater(expected[1], right[:i].max())
+        np.testing.assert_allclose(shapes.extents(2.0, 1.0 - bottom), expected, rtol=0, atol=1e-12)
 
     def test_flat_tips_have_no_bands(self):
         self.assertEqual(shapes.band_mix(0.0), 0.0)
@@ -53,6 +62,17 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual([s.level for s in specs], [0, 3, 2, 4])
         self.assertEqual((specs[2].track_y, specs[2].slope, specs[2].rpm), (.4, -.05, 10))
 
+    def test_decimal_forms_in_each_field(self):
+        specs = plan.parse_sequence('.5, 0., +.5@.5/-.05r.5')
+        self.assertEqual([s.level for s in specs], [.5, 0., .5])
+        self.assertEqual((specs[2].track_y, specs[2].slope, specs[2].rpm), (.5, -.05, .5))
+
+    def test_decimal_forms_use_the_field_limits(self):
+        for token, message in (('-.05', '形态值'), ('0@-.05', '轨迹高度'), ('0/+.5', '轨迹斜率'),
+                               ('0r.49', '转速'), ('.', '无法识别'), ('+.', '无法识别')):
+            with self.subTest(token=token), self.assertRaisesRegex(ValueError, message):
+                plan.parse_sequence(token)
+
     def test_invalid_tokens_are_rejected(self):
         for text in ('', 'x', '5', '1@1.5', '1/0.2', '1r100', '0>3', '0 > 3'):
             with self.assertRaises(ValueError, msg=text):
@@ -60,6 +80,46 @@ class SequenceTests(unittest.TestCase):
 
 
 class ScheduleTests(unittest.TestCase):
+    def test_pass_endpoints_clear_every_row_of_the_blade(self):
+        tracks = (
+            dict(track_y=.55, tip_sway=0),
+            dict(track_y=.41, track_slope=.1, climb=True, climb_direction='UP', tip_sway=.02, seed=51),
+            dict(track_y=.79, track_slope=-.1, climb=True, climb_direction='DOWN', climb_shape='SAWTOOTH',
+                 climb_count=3, tip_sway=.02, seed=26),
+            dict(track_y=.7, track_slope=-.1, tip_sway=0),
+            dict(track_y=.97, tip_sway=.02, seed=26),
+            dict(track_y=.256, rpm=40, span_deg=1, tip_sway=0),
+            dict(track_y=.77, track_slope=.1, rpm=.5, span_deg=90, tip_sway=0),
+        )
+        for level in shapes.LEVELS:
+            for track in tracks:
+                cfg = plan.PlanConfig(level=level, passes=1, climb_px_min=200, climb_px_max=200,
+                                      climb_width=1, tip_sway_hz=0, **track)
+                result = plan.build_plan(cfg)
+                entry = result['passes'][0]
+                for event in ('t_enter', 't_exit'):
+                    with self.subTest(level=level, track=track, event=event):
+                        state = plan.state_at(result, entry[event])
+                        self.assertTrue(state['visible'])
+                        left, right, rows = geometry.blade_outline(state, cfg.aspect)
+                        top, bottom = max(0.0, rows[0]), min(1.0, rows[-1])
+                        self.assertLess(top, bottom)
+                        visible_rows = np.r_[top, rows[(rows > top) & (rows < bottom)], bottom]
+                        if event == 't_enter':
+                            clearance = np.interp(visible_rows, rows, left).min() - cfg.aspect
+                        else:
+                            clearance = -np.interp(visible_rows, rows, right).max()
+                        self.assertGreaterEqual(clearance, plan._EDGE_MARGIN)
+
+    def test_standalone_plan_fields_for_a_right_to_left_pass(self):
+        cfg = plan.PlanConfig(level=4, passes=1, tip_sway=0)
+        self.assertEqual(plan.build_plan(cfg), dict(
+            schema='wfrl.down_synth.plan.v2', aspect=2688 / 1520, fps=25, frames=30, duration_s=1.2,
+            config=vars(cfg), passes=[dict(
+                index=0, level=4.0, rpm=12.0, speed=4.244211, track_y=.55, slope=0.0,
+                sway_phase=.134364, climb=0.0, climb_shape='STEP', climb_count=1, climb_width=.4,
+                u_enter=1.854413, u_exit=-.623322, t_enter=.3, t_center=.528594, t_exit=.883792)]))
+
     def test_sequence_passes_move_right_to_left_on_near_straight_tracks(self):
         cfg = plan.PlanConfig(shape_mode='SEQUENCE', sequence='0, 3, 2', passes=5, track_mode='RANDOM',
                               slope_max=.1, seed=3)
@@ -88,6 +148,22 @@ class ScheduleTests(unittest.TestCase):
         self.assertGreater(first['u_enter'], result['aspect'])
         gap = (first['t_exit'] + second['t_enter']) / 2
         self.assertFalse(plan.state_at(result, gap)['visible'])
+
+    def test_discrete_levels_choose_the_nearest_reference_when_the_interval_is_empty(self):
+        for low, high, expected in ((1.1, 1.2, {1}), (1.9, 1.8, {2}), (1.25, 1.75, {1}), (.5, 2, {.5, 1, 2})):
+            with self.subTest(low=low, high=high):
+                cfg = plan.PlanConfig(shape_mode='RANDOM', discrete_levels=True, level_min=low, level_max=high,
+                                      passes=20, seed=5)
+                self.assertEqual({p['level'] for p in plan.build_plan(cfg)['passes']}, expected)
+
+    def test_rounded_random_levels_and_speeds_stay_in_the_requested_interval(self):
+        cases = ((1.001, 1.004, 12.006, 12.009, 1.001, 12.009),
+                 (1.009, 1.006, 12.004, 12.001, 1.009, 12.001))
+        for level_min, level_max, rpm_min, rpm_max, level, rpm in cases:
+            cfg = plan.PlanConfig(shape_mode='RANDOM', level_min=level_min, level_max=level_max,
+                                  rpm_mode='RANDOM', rpm_min=rpm_min, rpm_max=rpm_max)
+            with self.subTest(cfg=cfg):
+                self.assertEqual({(p['level'], p['rpm']) for p in plan.build_plan(cfg)['passes']}, {(level, rpm)})
 
     def test_tip_sway_is_small_and_confined_to_the_tip(self):
         result = plan.build_plan(plan.PlanConfig(level=2, passes=1, tip_sway=.004, tip_sway_hz=2))
@@ -133,6 +209,34 @@ class ScheduleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan.build_plan(plan.PlanConfig(climb=True, climb_px_max=plan.MAX_CLIMB_PX + 1))
 
+    def test_rounded_tracks_with_and_without_climb_stay_within_both_limits(self):
+        for track_y in (0.0, 1.0):
+            for slope in (-.1, .07106):
+                for direction in (None, 'UP', 'DOWN'):
+                    with self.subTest(track_y=track_y, slope=slope, direction=direction):
+                        cfg = plan.PlanConfig(passes=1, track_y=track_y, track_slope=slope, climb=bool(direction),
+                                              climb_direction=direction or 'UP', climb_width=1,
+                                              climb_px_min=76, climb_px_max=76)
+                        entry = plan.build_plan(cfg)['passes'][0]
+                        self.assertEqual(entry['track_y'], round(entry['track_y'], 4))
+                        self.assertEqual(entry['slope'], round(slope, 4))
+                        for u in (0, 1e-7, cfg.aspect - 1e-7, cfg.aspect):
+                            v = plan.track_v(entry, u, cfg.aspect) + plan.climb_offset(entry, u, cfg.aspect)
+                            self.assertGreaterEqual(v, plan.TRACK_MIN_V)
+                            self.assertLessEqual(v, plan.TRACK_MAX_V)
+
+    def test_rpm_limits_apply_to_fixed_random_and_sequence_values(self):
+        for field in ('rpm', 'rpm_min', 'rpm_max'):
+            for value in (0, .4999, 40.0001, float('nan'), float('inf'), None, 'abc'):
+                with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, '转速须在 0[.]5～40'):
+                    plan.build_plan(plan.PlanConfig(**{field: value}))
+        for token in ('1r0', '1r.4999', '1r40.0001'):
+            with self.subTest(token=token), self.assertRaisesRegex(ValueError, '转速须在 0[.]5～40'):
+                plan.build_plan(plan.PlanConfig(shape_mode='SEQUENCE', sequence=token))
+        cfg = plan.PlanConfig(shape_mode='SEQUENCE', sequence='1r.5, 1r40', passes=2,
+                              rpm_mode='RANDOM', rpm=.5, rpm_min=.5, rpm_max=40)
+        self.assertEqual([p['rpm'] for p in plan.build_plan(cfg)['passes']], [.5, 40])
+
     def test_rpm_sets_speed_and_interval(self):
         slow = plan.build_plan(plan.PlanConfig(rpm=6, passes=2))
         fast = plan.build_plan(plan.PlanConfig(rpm=12, passes=2))
@@ -168,6 +272,68 @@ class RecordingTests(unittest.TestCase):
         self.assertEqual(state['tip_sway'], 0.0)
         reference = plan.state_at(second, second['passes'][1]['t_center'])
         self.assertAlmostEqual(state['tip_u'], reference['tip_u'], places=4)
+
+    def test_duration_pass_stops_at_join_before_next_lead_in(self):
+        first = plan.build_plan(plan.PlanConfig(length_mode='DURATION', duration_s=2.3, rpm=12, level=0))
+        second = plan.build_plan(plan.PlanConfig(passes=2, rpm=12, level=4))
+        joined = plan.concat_plans([first, second])
+        boundary = plan.frame_time(joined, joined['segments'][1]['frame_start'])
+        self.assertEqual(boundary, 2.32)
+        self.assertGreater(first['passes'][1]['t_exit'], 2.35)
+        self.assertEqual(plan.state_at(first, 2.35)['pass_index'], 1)
+        self.assertEqual(joined['passes'][1]['t_exit'], boundary)
+
+        before = np.nextafter(boundary, -np.inf)
+        self.assertEqual(plan.state_at(joined, before), plan.state_at(first, before))
+        self.assertEqual(plan.pass_at_or_after(joined, before), 1)
+        for time_s in (boundary, 2.35):
+            with self.subTest(time_s=time_s):
+                self.assertFalse(plan.state_at(joined, time_s)['visible'])
+                self.assertEqual(plan.pass_at_or_after(joined, time_s), 2)
+        entry = joined['passes'][2]
+        self.assertEqual(plan.state_at(joined, entry['t_enter'])['level'], 4)
+        self.assertEqual(plan.pass_at_or_after(joined, entry['t_enter']), 2)
+
+    def test_duration_passes_meet_on_a_frame_and_stop_at_the_final_cut(self):
+        first = plan.build_plan(plan.PlanConfig(fps=30, length_mode='DURATION', duration_s=.55))
+        second = plan.build_plan(plan.PlanConfig(fps=30, length_mode='DURATION', duration_s=.25,
+                                                 lead_in_s=0, level=4))
+        joined = plan.concat_plans([first, second])
+        boundary = plan.frame_time(joined, first['frames'] + 1)
+        for time_s in (boundary, joined['segments'][1]['t_start']):
+            self.assertEqual(plan.state_at(joined, time_s)['level'], 4)
+            self.assertEqual(plan.pass_at_or_after(joined, time_s), 1)
+        end = joined['frames'] / joined['fps']
+        self.assertEqual(plan.state_at(joined, np.nextafter(end, -np.inf))['level'], 4)
+        self.assertFalse(plan.state_at(joined, end)['visible'])
+        self.assertFalse(plan.state_at(joined, joined['duration_s'])['visible'])
+        self.assertEqual(plan.pass_at_or_after(joined, end), 1)
+
+    def test_saved_nominal_exit_does_not_cover_an_empty_segment(self):
+        first = plan.build_plan(plan.PlanConfig(length_mode='DURATION', duration_s=.5))
+        empty = plan.build_plan(plan.PlanConfig(length_mode='DURATION', duration_s=.2))
+        last = plan.build_plan(plan.PlanConfig(passes=1))
+        joined = plan.concat_plans([first, empty, last])
+        joined['passes'][0]['t_exit'] = first['passes'][0]['t_exit']
+        self.assertEqual(empty['passes'], [])
+        for segment in joined['segments'][1:]:
+            self.assertFalse(plan.state_at(joined, segment['t_start'])['visible'])
+            self.assertEqual(plan.pass_at_or_after(joined, segment['t_start']), 1)
+
+    def test_rejoining_preserves_the_inner_cut_and_sway(self):
+        first = plan.build_plan(plan.PlanConfig(length_mode='DURATION', duration_s=.55))
+        second = plan.build_plan(plan.PlanConfig(passes=1, lead_in_s=0, level=4, tip_sway=0.0, tip_sway_hz=3))
+        joined = plan.concat_plans([first, second])
+        prefix = plan.build_plan(plan.PlanConfig(length_mode='DURATION', duration_s=.04))
+        nested = plan.concat_plans([prefix, joined])
+        boundary = plan.frame_time(nested, prefix['frames'] + first['frames'] + 1)
+        self.assertEqual(len(nested['segments']), 2)
+        self.assertEqual(plan.state_at(nested, np.nextafter(boundary, -np.inf))['pass_index'], 0)
+        self.assertEqual(plan.state_at(nested, boundary)['level'], 4)
+        self.assertEqual(plan.pass_at_or_after(nested, boundary), 1)
+        last = nested['passes'][-1]
+        self.assertEqual(last['tip_sway_hz'], 3)
+        self.assertEqual(plan.state_at(nested, last['t_center'])['tip_sway'], 0.0)
 
     def test_background_choice(self):
         self.assertEqual([plan.background_index(i, 2, 'SEQUENCE') for i in range(4)], [0, 1, 0, 1])

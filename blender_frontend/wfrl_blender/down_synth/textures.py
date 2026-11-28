@@ -9,6 +9,18 @@ and depend only on the size and the seed.
 import numpy as np
 
 
+def background_uv_transform(frame_aspect, image_size, fit):
+    """Scale and offset the ground UVs to sample a centred rectangle of the image."""
+    sx = sy = 1.0
+    if fit == 'COVER':
+        width, height = image_size
+        if width <= 0 or height <= 0:
+            raise ValueError('背景图片尺寸无效')
+        ratio = frame_aspect * height / width
+        sx, sy = min(1.0, ratio), min(1.0, 1.0 / ratio)
+    return (sx, sy, 1.0), ((1.0 - sx) / 2, (1.0 - sy) / 2, 0.0)
+
+
 def _smooth(x):
     return x * x * (3 - 2 * x)
 

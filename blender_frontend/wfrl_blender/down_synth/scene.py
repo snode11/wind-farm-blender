@@ -6,8 +6,8 @@ ground, blade shadow, tower, blade, then weather overlays, glare and the
 on-screen text. Scene lights (the rectangular fill light and local strong
 lights) are evaluated per pixel in the shared look node group. Image
 coordinates ``(u, v)`` in frame heights map to world ``(u - aspect/2, 0.5 - v)``.
-A ``frame_change_pre`` handler moves the blade and the overlays, so timeline
-playback, scrubbing, motion blur and rendering all evaluate the same state.
+A ``frame_change_pre`` handler samples the blade at the current subframe.
+During rendering, the segment, background and overlays follow the output frame.
 The ground comes from a list of backgrounds (procedural texture or image);
 :func:`generate_ground` shows one of them.
 """
@@ -21,7 +21,7 @@ import bpy
 import numpy as np
 
 from . import plan as planning
-from . import shapes, textures
+from . import geometry, shapes, textures
 
 SCENE_KEY = 'wfrl_down_synth'
 PLAN_KEY = 'wfrl_down_synth_plan'
@@ -44,8 +44,11 @@ _CJK_FONTS = ('C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/msyh.ttf', 'C:/Wind
               '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
               '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc')
 _PLAN_CACHE = {}
+_RENDER_FRAMES = {}
 _QUIET = [0]
 SHOWN_BACKGROUND_KEY = 'wfrl_down_synth_background_shown'
+_TEXTURE_KEY = 'wfrl_down_synth_texture'
+_GROUND_FIT = 'BackgroundFit'
 # Segment of a recorded plan whose settings are applied.
 SEGMENT_KEY = '_wfrl_segment_applied'
 GROUND_HEIGHT = 1520
@@ -110,6 +113,9 @@ def apply_settings(settings, values):
     """Write a :func:`settings_dict` back without update callbacks."""
     with quiet():
         _apply_group(settings, values)
+    if 'backgrounds' in values:
+        # An index identifies an item only within its own background list.
+        settings.id_data.pop(SHOWN_BACKGROUND_KEY, None)
 
 
 def is_synth(scene):
@@ -229,9 +235,14 @@ def _versioned_group(name):
     group = bpy.data.node_groups.get(name)
     if group is not None and group.get('wfrl_version') == LOOK_VERSION:
         return group, False
-    if group is not None:
+    # A material in another scene can still use the group with the original name.
+    for candidate in bpy.data.node_groups:
+        if candidate.get('wfrl_synth_group') == name and candidate.get('wfrl_version') == LOOK_VERSION:
+            return candidate, False
+    if group is not None and group.users == 0 and group.library is None:
         bpy.data.node_groups.remove(group)
     group = bpy.data.node_groups.new(name, 'ShaderNodeTree')
+    group['wfrl_synth_group'] = name
     group['wfrl_version'] = LOOK_VERSION
     return group, True
 
@@ -341,7 +352,7 @@ def _look_group():
 
 
 def _material(name, *, blended=False):
-    material = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    material = bpy.data.materials.new(name)
     material.use_nodes = True
     material.node_tree.nodes.clear()
     material.surface_render_method = 'BLENDED' if blended else 'DITHERED'
@@ -578,7 +589,7 @@ def _tower_rim(scene, material, aspect):
 
 
 def _blade(scene, material):
-    grid, _, _ = shapes.outline(0.0)
+    grid, _ = shapes.outlines()
     rows = len(grid)
     vertices = [(0.0, 0.0, _Z['blade'])] * (2 * rows)
     faces = [(i, i + 1, rows + i + 1, rows + i) for i in range(rows - 1)]
@@ -649,6 +660,12 @@ def ensure_backgrounds(settings):
             settings.background_index = min(max(settings.background_index, 0), len(items) - 1)
 
 
+def background_of(settings):
+    """Return the selected background, including the default of an empty list."""
+    ensure_backgrounds(settings)
+    return settings.backgrounds[settings.background_index]
+
+
 def background_at(settings, plan, time_s):
     """Background shown at a time: fixed, or per pass in list order or at random."""
     count = len(settings.backgrounds)
@@ -674,11 +691,12 @@ def _background_update(scene, plan, time_s):
     if not len(settings.backgrounds):
         return
     index = background_at(settings, plan, time_s)
-    if scene.get(SHOWN_BACKGROUND_KEY) == index:
+    if (scene.get(SHOWN_BACKGROUND_KEY) == index
+            and _GROUND_FIT in obj(scene, 'Ground').active_material.node_tree.nodes):
         return
     try:
         generate_ground(scene, index)
-    except ValueError as exc:
+    except (ValueError, RuntimeError) as exc:
         scene['wfrl_down_synth_error'] = str(exc)
 
 
@@ -693,34 +711,110 @@ def shown_background(scene):
 
 def background_info(item):
     if item.kind == 'IMAGE':
-        return dict(kind='IMAGE', image=bpy.path.abspath(item.image_path), show_tower=item.show_tower)
-    return dict(kind='PROCEDURAL', texture_seed=item.texture_seed, show_tower=item.show_tower)
+        return dict(kind='IMAGE', image=bpy.path.abspath(item.image_path, library=item.id_data.library),
+                    fit=item.fit, show_tower=item.show_tower)
+    return dict(kind='PROCEDURAL', texture_seed=item.texture_seed, fit=item.fit, show_tower=item.show_tower)
 
 
-def generate_ground(scene, index=None):
-    """Show background ``index`` (default: the selected one) on the ground and tower."""
+def _tower_seed(settings, item):
+    return item.texture_seed if item.kind == 'PROCEDURAL' else settings.backgrounds[0].texture_seed
+
+
+def _texture_key(image):
+    key = image.get(_TEXTURE_KEY)
+    if key:
+        return key
+    if (not image.filepath and image.packed_file and image.name.startswith((PREFIX + 'Ground_', PREFIX + 'Tower_'))
+            and image.name.rsplit('_', 1)[-1].isdigit()):
+        return image.name
+    return None
+
+
+def _procedural_image(kind, seed, width, height, generate, refresh):
+    key = f'{PREFIX}{kind}_{seed}'
+    image = bpy.data.images.get(key)
+    if image is None or _texture_key(image) != key or tuple(image.size) != (width, height):
+        # A user image can have the cache name, and scenes can have different aspects.
+        image = next((img for img in bpy.data.images
+                      if _texture_key(img) == key and tuple(img.size) == (width, height)), None)
+    if image is not None and not refresh:
+        return image
+    pixels = generate(width, height, seed)
+    if image is None:
+        image = bpy.data.images.new(key, width, height, alpha=False)
+    image[_TEXTURE_KEY] = key
+    rgba = np.ones((height, width, 4), np.float32)
+    rgba[..., :3] = pixels[::-1] / 255.0
+    image.pixels.foreach_set(rgba.ravel())
+    image.update()
+    image.pack()
+    return image
+
+
+def prune_background_images():
+    """Release unused procedural textures after editing backgrounds in the sidebar."""
+    from . import export
+    if export.busy():
+        return
+    keep = set()
+    for scene in bpy.data.scenes:
+        if not is_synth(scene):
+            continue
+        settings = scene.wfrl_synth
+        for item in settings.backgrounds:
+            if item.kind == 'PROCEDURAL':
+                keep.add(f'{PREFIX}Ground_{item.texture_seed}')
+            keep.add(f'{PREFIX}Tower_{_tower_seed(settings, item)}')
+    for image in list(bpy.data.images):
+        key = _texture_key(image)
+        # Material users include the displayed images and images shared outside the synth scenes.
+        if key and key not in keep and image.users == 0 and image.library is None:
+            bpy.data.images.remove(image)
+
+
+def _set_ground_image(scene, image, fit):
+    tree = obj(scene, 'Ground').active_material.node_tree
+    texture = tree.nodes['Image']
+    mapping = tree.nodes.get(_GROUND_FIT)
+    if mapping is None:
+        n = _Nodes(tree)
+        mapping = n.node('ShaderNodeMapping', _GROUND_FIT, vector_type='POINT')
+        uv = n.node('ShaderNodeTexCoord')
+        n.link(uv.outputs['UV'], mapping.inputs['Vector'])
+        n.link(mapping.outputs['Vector'], texture.inputs['Vector'])
+    scale, offset = textures.background_uv_transform(aspect_of(scene), image.size, fit)
+    mapping.inputs['Scale'].default_value = scale
+    mapping.inputs['Location'].default_value = offset
+    if texture.image != image:
+        texture.image = image
+
+
+def generate_ground(scene, index=None, *, refresh=False):
+    """Show a background on the ground and tower. Refresh rereads the selected source."""
     settings = scene.wfrl_synth
-    ensure_backgrounds(settings)
-    index = settings.background_index if index is None else min(max(int(index), 0),
-                                                                 len(settings.backgrounds) - 1)
-    item = settings.backgrounds[index]
-    # Procedural ground at the build size, independent of the export size.
-    height = GROUND_HEIGHT
-    width = int(round(height * aspect_of(scene)))
+    item = background_of(settings)
+    if index is None:
+        index = settings.background_index
+    else:
+        index = min(max(int(index), 0), len(settings.backgrounds) - 1)
+        item = settings.backgrounds[index]
     if item.kind == 'IMAGE':
-        path = bpy.path.abspath(item.image_path) if item.image_path else ''
+        path = bpy.path.abspath(item.image_path, library=scene.library) if item.image_path else ''
         if not path or not os.path.isfile(path):
             raise ValueError('背景图片不存在：' + (path or '未选择图片'))
         image = bpy.data.images.load(path, check_existing=True)
+        if refresh:
+            image.reload()
+        if not all(image.size):
+            raise ValueError('无法读取背景图片：' + path)
+        fit = item.fit
     else:
-        name = f'{PREFIX}Ground_{item.texture_seed}'
-        image = bpy.data.images.get(name) or _image(name, textures.ground(width, height, item.texture_seed))
-    material = obj(scene, 'Ground').active_material
-    if material.node_tree.nodes['Image'].image != image:
-        material.node_tree.nodes['Image'].image = image
-    seed = item.texture_seed if item.kind == 'PROCEDURAL' else settings.backgrounds[0].texture_seed
-    name = f'{PREFIX}Tower_{seed}'
-    tower = bpy.data.images.get(name) or _image(name, textures.tower(1600, 300, seed))
+        width = int(round(GROUND_HEIGHT * aspect_of(scene)))
+        image = _procedural_image('Ground', item.texture_seed, width, GROUND_HEIGHT, textures.ground, refresh)
+        fit = 'STRETCH'
+    tower = _procedural_image('Tower', _tower_seed(settings, item), 1600, 300, textures.tower,
+                             refresh and item.kind == 'PROCEDURAL')
+    _set_ground_image(scene, image, fit)
     node = obj(scene, 'Tower').active_material.node_tree.nodes['Image']
     if node.image != tower:
         node.image = tower
@@ -729,21 +823,6 @@ def generate_ground(scene, index=None):
         part = obj(scene, key)
         if part.hide_render == item.show_tower or part.hide_viewport == item.show_tower:
             part.hide_render = part.hide_viewport = not item.show_tower
-
-
-def _image(name, pixels):
-    height, width = pixels.shape[:2]
-    image = bpy.data.images.get(name)
-    if image is None or tuple(image.size) != (width, height):
-        if image is not None:
-            bpy.data.images.remove(image)
-        image = bpy.data.images.new(name, width, height, alpha=False)
-    rgba = np.ones((height, width, 4), np.float32)
-    rgba[..., :3] = pixels[::-1] / 255.0
-    image.pixels.foreach_set(rgba.ravel())
-    image.update()
-    image.pack()
-    return image
 
 
 def build_scene(width=2688, height=1520):
@@ -813,10 +892,32 @@ def validate(scene):
         return False, '当前不是 Down 仿真画面场景'
     if scene.get(VERSION_KEY) != SCENE_VERSION:
         return False, '场景由旧版本创建，请重新创建'
-    missing = [key for key, value in _objects(scene).items() if not isinstance(value, bpy.types.Object)]
+    missing = [key for key, value in _objects(scene).items()
+               if not isinstance(value, bpy.types.Object) or scene.objects.get(value.name) != value]
     if missing:
         return False, '场景对象缺失：' + '、'.join(missing)
     return True, ''
+
+
+def remove_scene(scene):
+    """Remove the synth scene and its local data that has no users outside the scene."""
+    objects = set(scene.objects)
+    resources = objects.union(scene.collection.children_recursive)
+    resources.update(obj.data for obj in objects if obj.data is not None)
+    resources.update(slot.material for obj in objects for slot in obj.material_slots
+                     if slot.material and slot.material.name.startswith(PREFIX))
+    if scene.world is not None:
+        resources.add(scene.world)
+    _PLAN_CACHE.pop(scene.as_pointer(), None)
+    _RENDER_FRAMES.pop(scene.as_pointer(), None)
+    bpy.data.scenes.remove(scene)
+    removable = {block for block in resources if block.library is None and not block.use_fake_user}
+    users = bpy.data.user_map(subset=removable)
+    # Retain dependencies of a shared object, mesh or instanced collection as well.
+    while shared := {block for block in removable if users[block] - removable}:
+        removable.difference_update(shared)
+    if removable:
+        bpy.data.batch_remove(ids=removable)
 
 
 # ----------------------------------------------------------------------------- plan
@@ -875,9 +976,6 @@ def _set_value(material, name, value):
 
 def _blade_update(scene, state, aspect):
     blade = obj(scene, 'Blade')
-    mesh = blade.data
-    grid, left, right = shapes.outline(state['level'] if state['visible'] else 0.0)
-    rows = len(grid)
     shadow = obj(scene, 'Shadow')
     if not state['visible']:
         blade.location = shadow.location = (aspect * 4, 0, 0)
@@ -885,22 +983,19 @@ def _blade_update(scene, state, aspect):
     blade.location = (0, 0, 0)
     offset = scene.wfrl_synth.shadow_offset
     shadow.location = (offset[0], -offset[1], _Z['shadow'] - _Z['blade'])
-    u, v = state['tip_u'], state['tip_v']
-    # The level is fixed for the pass; only the tip sways slightly.
-    sway = state.get('tip_sway') or 0.0
-    if sway:
-        bend = sway * shapes.sway_profile(grid)
-        left, right = left + bend, right + bend
-    xs = np.r_[u + left, u + right] - aspect / 2
-    ys = .5 - (v + np.r_[grid, grid])
-    co = np.column_stack([xs, ys, np.full(2 * rows, _Z['blade'])]).astype(np.float32)
+    left, right, row_v = geometry.blade_outline(state, aspect)
+    xs = np.r_[left, right] - aspect / 2
+    vertex_v = np.tile(row_v, 2)
+    co = np.column_stack([xs, .5 - vertex_v, np.full(xs.size, _Z['blade'])]).astype(np.float32)
+    mesh = blade.data
     mesh.vertices.foreach_set('co', co.ravel())
     level = state['level']
-    band = shapes.band_coordinate(level, np.r_[grid, grid])
+    below_tip = vertex_v - state['tip_v']
+    band = shapes.band_coordinate(level, below_tip)
     amplitude = .35 + .65 * min(level / 2.0, 1.0)
-    highlight = amplitude * np.exp(-np.r_[grid, grid] / .10)
+    highlight = amplitude * np.exp(-below_tip / .10)
     mesh.attributes['band'].data.foreach_set('value', band.astype(np.float32))
-    mesh.attributes['band_mix'].data.foreach_set('value', np.full(2 * rows, shapes.band_mix(level), np.float32))
+    mesh.attributes['band_mix'].data.foreach_set('value', np.full(xs.size, shapes.band_mix(level), np.float32))
     mesh.attributes['highlight'].data.foreach_set('value', highlight.astype(np.float32))
     mesh.update()
 
@@ -1017,14 +1112,14 @@ def apply_frame(scene, frame):
     plan = current_plan(scene)
     if plan is None or not validate(scene)[0]:
         return None
-    _segment_update(scene, plan, int(math.floor(frame + 1e-6)))
+    output_frame = _RENDER_FRAMES.get(scene.as_pointer(), math.floor(frame + 1e-6))
+    _segment_update(scene, plan, output_frame)
     aspect = aspect_of(scene)
     time_s = planning.frame_time(plan, frame)
     state = planning.state_at(plan, time_s)
     _blade_update(scene, state, aspect)
-    # Weather and text follow whole frames: their meshes stay fixed across motion-blur subframes,
-    # since EEVEE crashed reading the render result when the rain and drop quads deformed between steps.
-    whole = planning.frame_time(plan, math.floor(frame + 1e-6))
+    # EEVEE samples on either side of the output frame. Keep weather geometry fixed for that exposure.
+    whole = planning.frame_time(plan, output_frame)
     if scene.get('_wfrl_weather_frame') != whole:
         _weather_update(scene, whole, aspect)
         scene['_wfrl_weather_frame'] = whole
@@ -1111,11 +1206,14 @@ def apply_look(scene, keep_segment=False):
             item.hide_render = item.hide_viewport = not on
     apply_lights(scene)
     scene.pop('_wfrl_weather_frame', None)
-    render = scene.render
-    render.filter_size = settings.blur_px
-    render.use_motion_blur = settings.motion_blur
-    render.motion_blur_shutter = settings.shutter
-    apply_frame(scene, scene.frame_current)
+    # The recording prepares the render from its first snapshot before the animation starts.
+    if not keep_segment or scene.as_pointer() not in _RENDER_FRAMES:
+        render = scene.render
+        render.filter_size = settings.blur_px
+        render.use_motion_blur = settings.motion_blur
+        render.motion_blur_shutter = settings.shutter
+    if not keep_segment:
+        apply_frame(scene, scene.frame_current + scene.frame_subframe)
 
 
 def light_state(settings):
@@ -1178,3 +1276,34 @@ def on_frame_change(scene, depsgraph=None):
         apply_frame(scene, scene.frame_current + scene.frame_subframe)
     except (ReferenceError, AttributeError, KeyError) as exc:
         scene['wfrl_down_synth_error'] = f'更新画面失败：{exc}'
+
+
+@bpy.app.handlers.persistent
+def _render_pre(scene, *args):
+    if is_synth(scene):
+        _RENDER_FRAMES[scene.as_pointer()] = scene.frame_current
+
+
+@bpy.app.handlers.persistent
+def _render_end(scene, *args):
+    _RENDER_FRAMES.pop(scene.as_pointer(), None)
+
+
+_HANDLERS = (('frame_change_pre', on_frame_change), ('render_pre', _render_pre),
+             ('render_post', _render_end), ('render_complete', _render_end), ('render_cancel', _render_end))
+
+
+def register_handlers():
+    for name, handler in _HANDLERS:
+        handlers = getattr(bpy.app.handlers, name)
+        if handler not in handlers:
+            handlers.append(handler)
+
+
+def unregister_handlers():
+    for name, handler in _HANDLERS:
+        handlers = getattr(bpy.app.handlers, name)
+        if handler in handlers:
+            handlers.remove(handler)
+    _RENDER_FRAMES.clear()
+    _PLAN_CACHE.clear()
