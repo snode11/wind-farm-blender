@@ -86,9 +86,9 @@ def test_differences_name_only_clip_wide_settings_once(recorder):
     second = dict(first, fps=30, shutter=.75, gain=.8)
     third = dict(first, blur_px=2, motion_blur=True, shutter=.75)
     assert recorder._different_render_settings([]) == []
-    assert recorder._different_render_settings([first, dict(first, gain=.8)]) == []
+    assert recorder._different_render_settings([first, dict(first, gain=.8, blur_px=8, noise=.4, read_noise=.01)]) == []
     scene = {recorder.SNAPSHOTS_KEY: json.dumps([first, second, third, first])}
-    assert recorder.render_level_differences(scene) == ['帧率', '模糊', '运动模糊', '快门']
+    assert recorder.render_level_differences(scene) == ['帧率', '运动模糊', '快门']
 
 
 @pytest.mark.parametrize(('record_passes', 'change_blur'), [(None, False), (7, True)])
@@ -119,7 +119,6 @@ def test_recording_pass_count_and_operator_report(recorder, monkeypatch, record_
     assert recorder.WFRL_OT_SynthRecordExport.execute(operator, context) == {'FINISHED'}
     submit.assert_called_once_with(context, scene, 'clip.mp4', 'MP4', '720', passes)
     severity, message = operator.report.call_args.args
-    assert severity == ({'WARNING'} if change_blur else {'INFO'})
+    assert severity == {'INFO'}
     assert 'clip.mp4' in message
-    if change_blur:
-        assert '模糊' in message and '第一条' in message
+    assert '第一条' not in message

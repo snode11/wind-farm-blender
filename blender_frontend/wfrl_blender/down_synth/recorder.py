@@ -14,9 +14,7 @@ animation render straight to MP4 (or PNG when chosen), like the normal export;
 the frame handler applies the settings of a segment on its first whole frame.
 Every segment starts and ends with the blade out of view, so settings and
 backgrounds change only between passes. The frame rate of the first snapshot
-applies to the whole clip; render-level settings (pixel blur, motion blur and
-shutter) are read by Blender when the render starts and therefore follow the
-first snapshot.
+applies to the whole clip. Blender also takes motion blur and shutter from the first snapshot.
 """
 import json
 import os
@@ -38,7 +36,7 @@ _DEBOUNCE_S = 2.0
 _POLL_S = .5
 # Not part of a snapshot: output choices.
 _EXCLUDED = ('export_format', 'export_scale', 'record_passes')
-_RENDER_LEVEL_LABELS = (('fps', '帧率'), ('blur_px', '模糊'), ('motion_blur', '运动模糊'), ('shutter', '快门'))
+_RENDER_LEVEL_LABELS = (('fps', '帧率'), ('motion_blur', '运动模糊'), ('shutter', '快门'))
 _RECORDING = {}     # scene name -> dict(pending, since)
 
 
@@ -209,7 +207,7 @@ def _prepare_recording(scene, joined, job, size, passes):
         fps=joined['fps'], frames=joined['frames'], engine=render.engine,
         renderer=export._gpu_renderer(),
         note='合成示意画面：按记录的设置分段，一次渲染输出；每段在叶片不在画面时切换设置与背景。'
-             '帧率、模糊、运动模糊与快门整段沿用第一条记录。',
+             '帧率、运动模糊与快门整段沿用第一条记录。',
         coordinates=export.COORDINATES, frame_aspect=aspect, frame_px_per_height=scale, frame_offset_y_px=offset,
         passes_per_snapshot=int(passes), plan={k: v for k, v in joined.items() if k != 'segments'},
         segments=segments, frames_state=export.frame_records(joined, *size, aspect))

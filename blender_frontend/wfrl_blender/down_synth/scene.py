@@ -16,18 +16,19 @@ from datetime import datetime, timedelta
 import json
 import math
 import os
+from types import SimpleNamespace
 
 import bpy
 import numpy as np
 
 from . import plan as planning
-from . import geometry, shapes, textures
+from . import geometry, post, shapes, textures
 
 SCENE_KEY = 'wfrl_down_synth'
 PLAN_KEY = 'wfrl_down_synth_plan'
 ASPECT_KEY = 'wfrl_down_synth_aspect'
 VERSION_KEY = 'wfrl_down_synth_version'
-SCENE_VERSION = 5
+SCENE_VERSION = 6
 SCENE_NAME = 'WFRL Down 仿真画面'
 PREFIX = 'WFRL_Synth_'
 TOWER_LEFT_U = .902
@@ -36,7 +37,7 @@ TOWER_BOTTOM_RIGHT_V = .185
 RAIN_SLOTS, SNOW_SLOTS, DROP_SLOTS = 700, 500, 40
 SPOT_SLOTS = 4
 _Z = dict(ground=0.0, shadow=.005, tower=.01, rim=.011, blade=.02, fog=.03, rain=.031, snow=.032, drops=.033,
-          glare=.0335, noise=.034, vignette=.035, text=.04)
+          glare=.0335, text=.04)
 WEEKDAYS = ('星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日')
 WEEKDAYS_EN = ('MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN')
 _CJK_FONTS = ('C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/msyh.ttf', 'C:/Windows/Fonts/simhei.ttf',
@@ -220,7 +221,7 @@ class _Nodes:
         return separate.outputs[0], separate.outputs[1], node.outputs['UV']
 
 
-LOOK_VERSION = 4
+LOOK_VERSION = 5
 
 
 def _rotated(n, u, v, cu, cv, cos, sin):
@@ -308,7 +309,7 @@ def _lights(n):
 
 
 def _look_group():
-    """Shared imaging look: saturation, contrast, tint and exposure including the scene lights.
+    """Surface exposure including the scene lights.
 
     The blade has its own ambient gain. Rain, snow and lens drops use the
     global ambient gain and a share of the blade's local fill and spot light.
@@ -323,17 +324,6 @@ def _look_group():
     n = _Nodes(group)
     inputs, outputs = n.node('NodeGroupInput'), n.node('NodeGroupOutput')
     color = inputs.outputs['Color']
-    luma = n.node('ShaderNodeVectorMath', 'Rec.709 Luma', operation='DOT_PRODUCT')
-    n.link(color, luma.inputs[0])
-    luma.inputs[1].default_value = (.2126, .7152, .0722)
-    saturated = n.mix_color(n.value('Saturation', 1.0), luma.outputs['Value'], color)
-    saturated.node.clamp_factor = False
-    contrast = n.node('ShaderNodeBrightContrast')
-    n.link(saturated, _socket(contrast.inputs, 'Color'))
-    n.link(n.value('Contrast', 0.0), _socket(contrast.inputs, 'Contrast'))
-    tint = n.node('ShaderNodeRGB', 'Tint')
-    tint.outputs[0].default_value = (1, 1, 1, 1)
-
     lights = _lights(n)
     ground, blade, tower = inputs.outputs['Ground'], inputs.outputs['Blade'], inputs.outputs['Tower']
     spots = lights.outputs['Spots']
@@ -348,8 +338,7 @@ def _look_group():
     gain = n.node('ShaderNodeCombineColor', 'GainColor')
     for socket in gain.inputs:
         n.link(exposure, socket)
-    scaled = n.mix_color(1.0, tint.outputs[0], gain.outputs[0], 'MULTIPLY')
-    result = n.mix_color(1.0, contrast.outputs[0], scaled, 'MULTIPLY')
+    result = n.mix_color(1.0, color, gain.outputs[0], 'MULTIPLY')
     n.link(result, outputs.inputs[0])
     return group
 
@@ -505,51 +494,15 @@ def _drop_alpha(n):
     return n.math('MULTIPLY', n.math('GREATER_THAN', disc, 0.0), n.math('ADD', .25, n.math('MULTIPLY', ring, 1.2)))
 
 
-def _noise_material(name, width, height):
-    """Linear sensor noise: uniform relative gain ±Amount and independent read noise ±0.01 × Amount."""
-    material, n = _material(name, blended=True)
-    amount = n.value('Amount', 0.0)
-    window = n.node('ShaderNodeTexCoord').outputs['Window']
-    pixels = n.node('ShaderNodeVectorMath', 'PixelGrid', operation='MULTIPLY')
-    n.link(window, pixels.inputs[0])
-    pixels.inputs[1].default_value = (width, height, 0.0)
-    floor = n.node('ShaderNodeVectorMath', 'PixelFloor', operation='FLOOR')
-    n.link(pixels.outputs[0], floor.inputs[0])
-    noise = n.node('ShaderNodeTexWhiteNoise', noise_dimensions='4D')
-    n.link(floor.outputs[0], noise.inputs['Vector'])
-    n.link(n.value('Time', 0.0), noise.inputs['W'])
-    channels = n.node('ShaderNodeSeparateColor', mode='RGB')
-    n.link(noise.outputs['Color'], channels.inputs[0])
-    shot = n.math('SUBTRACT', channels.outputs['Red'], .5)
-    read = n.math('SUBTRACT', channels.outputs['Green'], .5)
-    amplitude = n.math('MULTIPLY', 2.0, amount)
-    transmission = n.node('ShaderNodeBsdfTransparent')
-    n.link(n.math('ADD', 1.0, n.math('MULTIPLY', amplitude, shot)), transmission.inputs['Color'])
-    # EEVEE's Background closure carries a signed radiance offset through the blended surface.
-    offset = n.node('ShaderNodeBackground', 'Read Noise')
-    n.link(read, offset.inputs['Color'])
-    n.link(n.math('MULTIPLY', .01, amplitude), offset.inputs['Strength'])
-    combined = n.node('ShaderNodeAddShader')
-    n.link(transmission.outputs[0], combined.inputs[0])
-    n.link(offset.outputs[0], combined.inputs[1])
-    n.link(combined.outputs[0], n.node('ShaderNodeOutputMaterial').inputs['Surface'])
-    return material, pixels
-
-
-def set_noise_grid(scene, width, height, percentage=100):
-    """Sensor noise cells follow the output pixel grid."""
-    node = obj(scene, 'Noise').active_material.node_tree.nodes.get('PixelGrid')
-    if node is not None:
-        node.inputs[1].default_value = (max(1, width * percentage // 100), max(1, height * percentage // 100), 0.0)
-
-
-def _vignette_alpha(n):
-    x, y, _ = n.uv()
-    dx = n.math('MULTIPLY', n.math('SUBTRACT', x, .5), 1.77)
-    dy = n.math('SUBTRACT', y, .5)
-    radius = n.math('SQRT', n.math('ADD', n.math('MULTIPLY', dx, dx), n.math('MULTIPLY', dy, dy)))
-    falloff = n.math('MAXIMUM', n.math('SUBTRACT', radius, .35), 0.0)
-    return n.math('POWER', n.math('DIVIDE', falloff, .75), 2.0)
+def _noise_clock(scene):
+    """The exposure handler writes Time on the per-scene sensor material, including during shutter subframes."""
+    material, n = _material(PREFIX + 'Noise')
+    n.value('Time', 0.0)
+    mesh = bpy.data.meshes.new(PREFIX + 'Noise')
+    mesh.materials.append(material)
+    clock = bpy.data.objects.new(PREFIX + 'Noise', mesh)
+    scene.collection.objects.link(clock)
+    return clock
 
 
 # ----------------------------------------------------------------------------- geometry
@@ -642,15 +595,17 @@ def _quads(scene, name, slots, material, z):
     return _mesh_object(scene, name, vertices, faces, material, uvs)
 
 
-def _text(scene, name, material, size, align):
+def _text(scene, name, size, align, aspect):
     curve = bpy.data.curves.new(name, 'FONT')
     curve.size, curve.align_x = size, align
     font = _cjk_font()
     if font is not None:
         curve.font = font
-    curve.materials.append(material)
     obj = bpy.data.objects.new(name, curve)
     scene.collection.objects.link(obj)
+    obj.hide_viewport = obj.hide_render = True
+    u = .012 if align == 'LEFT' else aspect - .012
+    obj.location = _world(u, .012 + size * .8, _Z['text'], aspect)
     return obj
 
 
@@ -674,7 +629,7 @@ def _cjk_font():
 def _objects(scene):
     return {key: scene.get(PREFIX + key) for key in
             ('Camera', 'Ground', 'Tower', 'TowerRim', 'Blade', 'Shadow', 'Fog', 'Rain', 'Snow', 'Drops', 'Glare',
-             'Noise', 'Vignette', 'Stamp', 'Label')}
+             'Noise', 'Stamp', 'Label')}
 
 
 def obj(scene, key):
@@ -916,21 +871,19 @@ def build_scene(width=2688, height=1520):
     drops = _quads(scene, PREFIX + 'Drops', DROP_SLOTS,
                    _overlay_material(PREFIX + 'Drops', _linear((200, 206, 212)), _drop_alpha, lit=dict(Weather=1)),
                    0.0)
-    noise_material, _ = _noise_material(PREFIX + 'Noise', width, height)
-    noise = _plane(scene, PREFIX + 'Noise', 0.0, noise_material, aspect, .01)
-    vignette = _plane(scene, PREFIX + 'Vignette', 0.0,
-                      _overlay_material(PREFIX + 'Vignette', (0.0, 0.0, 0.0, 1.0), _vignette_alpha), aspect, .01)
-    # EEVEE sorts blended objects by their origins. Keep the camera effects in optical order.
-    for key, layer in (('fog', fog), ('rain', rain), ('snow', snow), ('drops', drops), ('glare', glare),
-                       ('noise', noise), ('vignette', vignette)):
+    # EEVEE sorts the blended optical scene surfaces by their origins.
+    for key, layer in (('fog', fog), ('rain', rain), ('snow', snow), ('drops', drops), ('glare', glare)):
         layer.location.z = _Z[key]
-    text_material, n = _material(PREFIX + 'Text')
-    _emit(n, _linear((236, 236, 236)), look=False)
-    stamp = _text(scene, PREFIX + 'Stamp', text_material, .03, 'LEFT')
-    label = _text(scene, PREFIX + 'Label', text_material, .03, 'RIGHT')
+    noise = _noise_clock(scene)
+    stamp = _text(scene, PREFIX + 'Stamp', .03, 'LEFT', aspect)
+    label = _text(scene, PREFIX + 'Label', .03, 'RIGHT', aspect)
+    tree = post.new_tree(bpy.data.node_groups, PREFIX + 'CameraPost')
+    post.build(scene, _Nodes(tree), aspect, stamp, label, _linear((236, 236, 236)))
+    post.configure(scene)
+    render.filter_size = post.AA_FILTER_PX
     for key, value in dict(Camera=camera, Ground=ground, Tower=tower, TowerRim=rim, Blade=blade, Shadow=shadow,
                            Fog=fog, Rain=rain, Snow=snow, Drops=drops, Glare=glare, Noise=noise,
-                           Vignette=vignette, Stamp=stamp, Label=label).items():
+                           Stamp=stamp, Label=label).items():
         scene[PREFIX + key] = value
     return scene
 
@@ -1163,18 +1116,49 @@ def stamp_text(settings, time_s):
 def _text_update(scene, time_s, aspect):
     settings = scene.wfrl_synth
     stamp, label = obj(scene, 'Stamp'), obj(scene, 'Label')
-    size = .03
-    for item in (stamp, label):
-        item.hide_render = item.hide_viewport = not settings.stamp
-    if not settings.stamp:
+    clock = obj(scene, 'Noise').active_material.node_tree.nodes['Time'].outputs[0].default_value
+    for item, body in ((stamp, stamp_text(settings, time_s)), (label, settings.camera_label)):
+        if item.data.body != body:
+            item.data.body = body
+    post.set_overlay(scene, clock, stamp.data.body if settings.stamp else '', label.data.body if settings.stamp else '')
+
+
+def _stage_post(scene, frame):
+    """Blender snapshots the animation compositor before render_pre and EEVEE's frame callbacks."""
+    if not is_synth(scene) or scene.get(VERSION_KEY) != SCENE_VERSION:
         return
-    text = stamp_text(settings, time_s)
-    if stamp.data.body != text:
-        stamp.data.body = text
-    if label.data.body != settings.camera_label:
-        label.data.body = settings.camera_label
-    stamp.location = _world(.012, .012 + size * .8, _Z['text'], aspect)
-    label.location = _world(aspect - .012, .012 + size * .8, _Z['text'], aspect)
+    plan = current_plan(scene)
+    if plan is None:
+        return
+    settings = scene.wfrl_synth
+    segments = plan.get('segments')
+    if segments and 'settings' in segments[0]:
+        segment = next((s for s in segments if frame <= s['frame_end']), segments[-1])
+        snapshot = segment['settings']
+        keys = ('blur_px', 'vignette', 'contrast', 'saturation', 'tint', 'noise', 'read_noise',
+                'stamp', 'stamp_start', 'camera_label')
+        settings = SimpleNamespace(**{k: snapshot.get(k, getattr(settings, k)) for k in keys})
+    post.configure(scene, settings)
+    time_s = planning.frame_time(plan, frame)
+    post.set_overlay(scene, time_s * 37.0, stamp_text(settings, time_s) if settings.stamp else '',
+                     settings.camera_label if settings.stamp else '')
+
+
+@bpy.app.handlers.persistent
+def _post_start(scene, *args):
+    _stage_post(scene, scene.frame_start)
+
+
+@bpy.app.handlers.persistent
+def _post_current(scene, *args):
+    _stage_post(scene, scene.frame_current)
+
+
+@bpy.app.handlers.persistent
+def _post_next(scene, *args):
+    frame = scene.frame_current + scene.frame_step
+    if frame <= scene.frame_end:
+        _stage_post(scene, frame)
 
 
 def _segment_update(scene, plan, frame):
@@ -1217,38 +1201,38 @@ def apply_frame(scene, frame):
 PRESETS = {
     'CLEAR': dict(shutter=0.5, gain=1.0, blade_gain=1.0, contrast=0.0, saturation=1.0, tint=(1, 1, 1), fog=0.0, rain=0.0, snow=0.0,
                   fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
-                  lens_drops=0.0, noise=.039, blur_px=1.5, vignette=.1, motion_blur=False, fill_light=False),
+                  lens_drops=0.0, noise=0.0225167, read_noise=0.0008, blur_px=1.5, vignette=.1, motion_blur=False, fill_light=False),
     'OVERCAST': dict(shutter=0.5, gain=.78, blade_gain=.78, contrast=-.12, saturation=.75, tint=(.95, .98, 1.03), fog=.08, rain=0.0,
                      fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
-                     snow=0.0, lens_drops=0.0, noise=.045, blur_px=1.8, vignette=.15, motion_blur=False, fill_light=False),
+                     snow=0.0, lens_drops=0.0, noise=0.0259808, read_noise=0.001, blur_px=1.8, vignette=.15, motion_blur=False, fill_light=False),
     'RAIN': dict(shutter=0.25, gain=.68, blade_gain=.68, contrast=-.15, saturation=.65, tint=(.93, .97, 1.04), fog=.18, rain=.45, snow=0.0,
                  fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
-                 lens_drops=.35, noise=.056, blur_px=2.4, vignette=.2, motion_blur=True, fill_light=False),
+                 lens_drops=.35, noise=0.0323316, read_noise=0.0012, blur_px=2.4, vignette=.2, motion_blur=True, fill_light=False),
     'HEAVY_RAIN': dict(shutter=0.35, gain=.55, blade_gain=.55, contrast=-.25, saturation=.5, tint=(.92, .96, 1.05), fog=.32, rain=1.0,
                        fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
-                       snow=0.0, lens_drops=.8, noise=.06, blur_px=3.2, vignette=.25, motion_blur=True, fill_light=False),
+                       snow=0.0, lens_drops=.8, noise=0.0346410, read_noise=0.0015, blur_px=3.2, vignette=.25, motion_blur=True, fill_light=False),
     'FOG': dict(shutter=0.5, gain=.9, blade_gain=.9, contrast=-.3, saturation=.45, tint=(1, 1, 1), fog=.55, rain=0.0, snow=0.0,
                 fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
-                lens_drops=0.0, noise=.03, blur_px=3.0, vignette=.1, motion_blur=False, fill_light=False),
+                lens_drops=0.0, noise=0.0173205, read_noise=0.0008, blur_px=3.0, vignette=.1, motion_blur=False, fill_light=False),
     'DUST': dict(shutter=0.5, gain=.85, blade_gain=.85, contrast=-.25, saturation=.7, tint=(1.08, .98, .82), fog=.4, rain=0.0, snow=0.0,
                  fog_color=(.62, .47, .29), rain_angle_deg=12.0, ir_mode=False,
-                 lens_drops=0.0, noise=.04, blur_px=2.6, vignette=.15, motion_blur=False, fill_light=False),
+                 lens_drops=0.0, noise=0.0230940, read_noise=0.001, blur_px=2.6, vignette=.15, motion_blur=False, fill_light=False),
     'SNOW': dict(shutter=0.5, gain=.92, blade_gain=.92, contrast=-.18, saturation=.6, tint=(.96, .99, 1.04), fog=.22, rain=0.0, snow=.6,
                  fog_color=(.78, .82, .88), rain_angle_deg=12.0, ir_mode=False,
-                 lens_drops=.1, noise=.040, blur_px=2.2, vignette=.15, motion_blur=False, fill_light=False),
+                 lens_drops=.1, noise=0.0230940, read_noise=0.0009, blur_px=2.2, vignette=.15, motion_blur=False, fill_light=False),
     'DUSK': dict(shutter=0.35, gain=.42, blade_gain=.42, contrast=-.1, saturation=.55, tint=(1.05, .9, .8), fog=.05, rain=0.0, snow=0.0,
                  fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
-                 lens_drops=0.0, noise=.125, blur_px=2.0, vignette=.3, motion_blur=True, fill_light=False),
+                 lens_drops=0.0, noise=0.0721688, read_noise=0.003, blur_px=2.0, vignette=.3, motion_blur=True, fill_light=False),
     'NIGHT': dict(shutter=0.5, gain=.16, blade_gain=.16, contrast=-.05, saturation=.3, tint=(.85, .92, 1.1), fog=.0, rain=0.0, snow=0.0,
                   fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
-                  lens_drops=0.0, noise=.280, blur_px=2.6, vignette=.4, motion_blur=True, fill_light=False),
+                  lens_drops=0.0, noise=0.1616581, read_noise=0.0045, blur_px=2.6, vignette=.4, motion_blur=True, fill_light=False),
     'NIGHT_FILL': dict(shutter=0.4, gain=.06, blade_gain=.06, contrast=.05, saturation=0.0, tint=(1, 1, 1), fog=.0, rain=0.0,
                        fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=True,
-                       snow=0.0, lens_drops=0.0, noise=.167, blur_px=2.4, vignette=.35, motion_blur=True,
+                       snow=0.0, lens_drops=0.0, noise=0.0964175, read_noise=0.004, blur_px=2.4, vignette=.35, motion_blur=True,
                        fill_light=True),
     'NIGHT_IR': dict(shutter=0.4, gain=.55, blade_gain=.55, contrast=.1, saturation=0.0, tint=(1, 1, 1), fog=.06, rain=0.0, snow=0.0,
                      fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=True,
-                     lens_drops=0.0, noise=.329, blur_px=2.4, vignette=.45, motion_blur=True, fill_light=False),
+                     lens_drops=0.0, noise=0.1899482, read_noise=0.005, blur_px=2.4, vignette=.45, motion_blur=True, fill_light=False),
 }
 
 
@@ -1275,10 +1259,7 @@ def apply_look(scene, keep_segment=False):
     settings = scene.wfrl_synth
     group = _look_group()
     group.nodes['BladeGain'].outputs[0].default_value = settings.blade_gain
-    group.nodes['Saturation'].outputs[0].default_value = settings.saturation
-    group.nodes['Contrast'].outputs[0].default_value = settings.contrast
     group.nodes['Gain'].outputs[0].default_value = settings.gain
-    group.nodes['Tint'].outputs[0].default_value = tuple(settings.tint) + (1.0,)
     blade = obj(scene, 'Blade').active_material
     _set_value(blade, 'IRMode', float(settings.ir_mode))
     _set_value(blade, 'IRRedLevel', settings.ir_red_level)
@@ -1289,13 +1270,11 @@ def apply_look(scene, keep_segment=False):
     _set_value(obj(scene, 'Rain').active_material, 'Amount', .55)
     _set_value(obj(scene, 'Snow').active_material, 'Amount', .9)
     _set_value(obj(scene, 'Drops').active_material, 'Amount', .45)
-    _set_value(obj(scene, 'Noise').active_material, 'Amount', settings.noise)
-    _set_value(obj(scene, 'Vignette').active_material, 'Amount', settings.vignette)
+    post.configure(scene)
     background = shown_background(scene)
     tower = background.show_tower if background is not None else True
     for key, on in (('Fog', settings.fog > 0), ('Rain', settings.rain > 0), ('Snow', settings.snow > 0),
-                    ('Drops', settings.lens_drops > 0), ('Noise', settings.noise > 0),
-                    ('Vignette', settings.vignette > 0), ('Tower', tower), ('TowerRim', tower)):
+                    ('Drops', settings.lens_drops > 0), ('Tower', tower), ('TowerRim', tower)):
         item = obj(scene, key)
         if item.hide_render == on or item.hide_viewport == on:
             item.hide_render = item.hide_viewport = not on
@@ -1310,11 +1289,7 @@ def apply_look(scene, keep_segment=False):
     # The recording prepares the render from its first snapshot before the animation starts.
     if not keep_segment or scene.as_pointer() not in _RENDER_FRAMES:
         render = scene.render
-        set_noise_grid(scene, render.resolution_x, render.resolution_y, render.resolution_percentage)
-        # The viewport uses the scene's camera resolution. Exports set it to the output size at 100%.
-        filter_width = settings.blur_px * render.resolution_x / 2688
-        bounds = render.bl_rna.properties['filter_size']
-        render.filter_size = min(bounds.hard_max, max(bounds.hard_min, filter_width))
+        render.filter_size = post.AA_FILTER_PX
         render.use_motion_blur = settings.motion_blur
         render.motion_blur_shutter = settings.shutter
     if not keep_segment:
@@ -1396,7 +1371,9 @@ def _render_end(scene, *args):
 
 
 _HANDLERS = (('frame_change_pre', on_frame_change), ('render_pre', _render_pre),
-             ('render_post', _render_end), ('render_complete', _render_end), ('render_cancel', _render_end))
+             ('render_post', _render_end), ('render_complete', _render_end), ('render_cancel', _render_end),
+             ('render_init', _post_start), ('render_pre', _post_current), ('render_write', _post_next),
+             ('render_complete', _post_current), ('render_cancel', _post_current))
 
 
 def register_handlers():

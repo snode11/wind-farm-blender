@@ -229,12 +229,12 @@ class WFRL_SynthSettings(bpy.types.PropertyGroup):
     blade_gain: FloatProperty(**_look(name='叶片亮度', description='叶片本身的亮度，不随画面亮度变化；'
                                                                '补光与强光仍叠加在叶片上',
                                       default=1.0, min=0.0, max=3.0, soft_max=2.0, precision=2))
-    contrast: FloatProperty(**_look(name='对比度', default=0.0, min=-.8, max=.8))
-    saturation: FloatProperty(**_look(name='饱和度', default=1.0, min=0.0, max=2.0))
+    contrast: FloatProperty(**_look(name='对比度', description='以线性 18% 灰为枢轴，整幅场景的斜率为 1 加对比度', default=0.0, min=-.8, max=.8))
+    saturation: FloatProperty(**_look(name='饱和度', description='按整幅场景的线性 Rec.709 亮度去饱和，大于 1 时外推', default=1.0, min=0.0, max=2.0))
     ir_mode: BoolProperty(**_look(name='红外叶尖色带', description='按近红外反射亮度显示红色叶尖带', default=False))
     ir_red_level: FloatProperty(**_look(name='红带相对白带亮度', default=.85, min=0.0, max=1.2,
                                         description='红外画面中红带相对白带的亮度；默认值为假设，待现场红外画面确认'))
-    tint: FloatVectorProperty(**_look(name='色调', subtype='COLOR', size=3, default=(1.0, 1.0, 1.0), min=0.0,
+    tint: FloatVectorProperty(**_look(name='色调', description='曝光和对比度之后整幅场景的 RGB 乘数', subtype='COLOR', size=3, default=(1.0, 1.0, 1.0), min=0.0,
                                       max=2.0, soft_max=1.5))
     fog: FloatProperty(**_look(name='雾', default=0.0, min=0.0, max=1.0, subtype='FACTOR'))
     fog_near: FloatProperty(**_look(name='近处雾量比例', default=.5, min=0.0, max=1.0, subtype='FACTOR',
@@ -252,8 +252,11 @@ class WFRL_SynthSettings(bpy.types.PropertyGroup):
                                    description='距画面上缘的画面高度数，向下为正，可位于画外'))
     snow: FloatProperty(**_look(name='雪', default=0.0, min=0.0, max=1.0, subtype='FACTOR'))
     lens_drops: FloatProperty(**_look(name='镜头水滴', default=0.0, min=0.0, max=1.0, subtype='FACTOR'))
-    noise: FloatProperty(**_look(name='噪声', default=.02, min=0.0, max=.6, subtype='FACTOR'))
-    blur_px: FloatProperty(**_look(name='模糊', description='像素滤波宽度，模拟失焦与水汽', default=1.5,
+    noise: FloatProperty(**_look(name='18% 灰相对噪声', default=.0225167, min=0.0, max=.6, precision=4,
+                                 description='线性 18% 灰处含读出项的标准差除以 0.18，0 关闭感测器噪声'))
+    read_noise: FloatProperty(**_look(name='读出底噪', default=.0008, min=0.0, max=.04, precision=4, step=.01,
+                                      description='线性绝对标准差，上限为 0.18 × 相对噪声。默认值为假设，待现场画面确认'))
+    blur_px: FloatProperty(**_look(name='光学模糊', description='按 2688 像素宽标定，随输出宽度缩放，仅模糊场景', default=1.5,
                                    min=.5, max=12.0))
     vignette: FloatProperty(**_look(name='暗角', default=.1, min=0.0, max=1.0, subtype='FACTOR'))
     motion_blur: BoolProperty(**_look(name='运动模糊', default=False))
@@ -310,6 +313,7 @@ def _view_camera(context):
             continue
         space = area.spaces.active
         space.shading.type = 'MATERIAL'
+        space.shading.use_compositor = 'CAMERA'
         space.overlay.show_overlays = False
         space.region_3d.view_perspective = 'CAMERA'
         space.lock_camera = False
@@ -706,7 +710,7 @@ class WFRL_PT_DownSynthLook(_Sub):
         column.prop(settings, 'fog_near', slider=True)
         layout.prop(settings, 'fog_color')
         column = layout.column(align=True)
-        for name in ('rain', 'snow', 'lens_drops', 'noise', 'vignette'):
+        for name in ('rain', 'snow', 'lens_drops', 'vignette', 'noise', 'read_noise'):
             column.prop(settings, name, slider=True)
         layout.prop(settings, 'precip_mode')
         if settings.precip_mode == 'SCREEN':

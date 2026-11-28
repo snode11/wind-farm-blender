@@ -115,11 +115,11 @@ def _gpu_renderer():
 
 def _configure(scene, fmt, temp_dir, size):
     render = scene.render
-    if _JOB.get('scene') == scene:
-        _JOB.setdefault('saved_filter_size', render.filter_size)
     render.resolution_x, render.resolution_y = size
     render.resolution_percentage = 100
-    render.use_compositing = render.use_sequencer = render.use_multiview = False
+    render.filter_size = synth.post.AA_FILTER_PX
+    render.use_compositing = True
+    render.use_sequencer = render.use_multiview = False
     render.use_border = render.use_crop_to_border = False
     render.pixel_aspect_x = render.pixel_aspect_y = 1
     render.engine = 'BLENDER_EEVEE'
@@ -144,8 +144,6 @@ def _configure(scene, fmt, temp_dir, size):
         render.filepath = os.path.join(temp_dir, 'frame_')
     render.use_file_extension = True
     render.use_overwrite = True
-    # The per-pixel sensor noise follows the output pixel grid.
-    synth.set_noise_grid(scene, *size)
 
 
 def _publish_media(job):
@@ -184,9 +182,8 @@ def _restore(job):
         render = scene.render
         render.filepath, render.resolution_percentage = job['saved_filepath'], job['saved_percentage']
         render.resolution_x, render.resolution_y = job['saved_size']
-        if 'saved_filter_size' in job:
-            render.filter_size = job['saved_filter_size']
-        synth.set_noise_grid(scene, *job['saved_size'], percentage=job['saved_percentage'])
+        render.filter_size = job['saved_filter_size']
+        render.use_compositing = job['saved_compositing']
     except (ReferenceError, AttributeError):
         pass
     finally:
@@ -243,6 +240,7 @@ def _job(scene, filepath, fmt, summary=''):
     _JOB.update(scene=scene, output=output, sidecar_path=sidecar_path, format=fmt,
                 saved_filepath=render.filepath, saved_percentage=render.resolution_percentage,
                 saved_size=(render.resolution_x, render.resolution_y),
+                saved_filter_size=render.filter_size, saved_compositing=render.use_compositing,
                 temp=tempfile.mkdtemp(prefix='wfrl_down_synth_'))
     try:
         yield _JOB
