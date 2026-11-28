@@ -17,7 +17,7 @@ PYTHONDONTWRITEBYTECODE=1 /opt/anaconda3/envs/wfrl-mac/bin/python \
 
 默认库目录为仓库 `data/turbulence/`，在外层 `.gitignore` 中忽略。`WFRL_TURBULENCE_DIR` 可指定另一目录，`--output-dir` 优先于该环境变量。BTS、对应 `.inp`、TurbSim 原始 `.sum` 和 `manifest.json` 是保留的运行输入与来源资料，不提交 Git。分发到服务器时应将它们一起复制，并设置相同的库目录；不依赖机器上其他环境的风文件。
 
-临时计算使用 `/private/tmp` 下的独立目录，可由 `--scratch-root` 指定；正常完成、生成错误及超时会清理临时目录。每个成功盒子发布后原子替换清单；后续组合失败时，已发布的盒子仍有效。生成器拒绝覆盖已有组合或同名文件；改变时长、网格或缩放方法时使用独立库目录。`.generation.lock` 防止两个生成器同时写同一库；进程被强制终止后，须先确认该库没有活动生成任务再处理遗留锁。
+TurbSim 默认取当前 Python 环境内（conda `bin`、`Scripts` 或 `Library/bin`）的 `turbsim`，找不到时查 PATH，可由 `--turbsim` 指定。临时计算在 macOS 上使用 `/private/tmp`，其他系统使用系统临时目录，可由 `--scratch-root` 指定；正常完成、生成错误及超时会清理临时目录。每个成功盒子发布后原子替换清单；后续组合失败时，已发布的盒子仍有效。生成器拒绝覆盖已有组合或同名文件；改变时长、网格或缩放方法时使用独立库目录。`.generation.lock` 防止两个生成器同时写同一库；进程被强制终止后，须先确认该库没有活动生成任务再处理遗留锁。
 
 文件名例：`ts_u8_ti16_s42.bts`、`ts_u12_iecA_s42.bts`。小数点编码为 `p`，如 `ts_u8p5_ti8_s42.bts`。种子可以为负数。名称中的 TI/类别表示请求条件，实际统计以清单为准。
 
@@ -115,7 +115,7 @@ PYTHONDONTWRITEBYTECODE=1 /opt/anaconda3/envs/wfrl-mac/bin/python \
   --layout turb3_row --seconds 60 --timeout 180
 ```
 
-脚本自动查找 Python 环境内或 PATH 中的 `mpiexec`，也可用 `--mpiexec` 指定匹配的启动器。工作进程由 `mpiexec -n 1` 启动，保留 YAML 中的原始选择字符串，调用真实 `SceneRuntime` 和 `FastFarmDriver`。只有烟测场景将预热设为零，使总求解时长等于 `--seconds`；普通场景和训练的预热设置保持不变。
+脚本按同一规则查找 Python 环境内或 PATH 中的 `mpiexec` 与 `FAST.Farm`，也可用 `--mpiexec`、`--fastfarm` 指定；临时目录规则与生成器相同。工作进程由 `mpiexec -n 1` 启动，保留 YAML 中的原始选择字符串，调用真实 `SceneRuntime` 和 `FastFarmDriver`。只有烟测场景将预热设为零，使总求解时长等于 `--seconds`；普通场景和训练的预热设置保持不变。
 
 输出包含请求字符串、实际加载哈希、MPI 交换数、各机组 Driver/MPI 功率与轮毂风速统计，以及原生输出完整末时刻。Driver 重置帧可能没有功率值，统计显式报告缺失数量；MPI 原始功率单独统计，不将缺失值填零。完整文件的背景纵向 TI 与短窗机组轮毂读数的测点、分量和时间窗不同，不能要求二者数值相等。
 
