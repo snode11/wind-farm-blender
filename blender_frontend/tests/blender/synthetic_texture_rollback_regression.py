@@ -52,7 +52,8 @@ for kind in ['pack','mesh','apply']:
         register(resources,group,block,**kw)
         if kind=='pack' and group=='images':
             block.buffers_free();block.filepath='/missing/native-pack-fault.png'
-    with patch.object(surface_io,'load_surface_package',decoded),patch.object(same_source._ImportResources,'register',record):
+    with patch.object(surface,'_read_surface_sequence',return_value=sequence), \
+         patch.object(surface_io,'load_surface_package',decoded),patch.object(same_source._ImportResources,'register',record):
         if kind=='mesh':
             with patch.object(surface,'_mesh',after(surface._mesh)): reject(lambda:surface.load_surface(context,detail_texture_path()/'surface.json'))
         elif kind=='apply':
@@ -77,7 +78,8 @@ with patch.object(review,'_mesh',after(review._mesh)):reject(lambda:synthetic.en
 assert scene.as_pointer() not in synthetic._PENDING_IMPORTS and inventory()==before
 checks.append('cleanup_retry')
 before=inventory()
-with patch.object(surface_io,'load_surface_package',decoded),patch.object(surface,'apply',side_effect=RuntimeError('apply')):
+with patch.object(surface,'_read_surface_sequence',return_value=sequence), \
+     patch.object(surface_io,'load_surface_package',decoded),patch.object(surface,'apply',side_effect=RuntimeError('apply')):
     with patch.object(same_source._ImportResources,'rollback',failed_cleanup):
         reject(lambda:surface.load_surface(context,detail_texture_path()/'surface.json'))
     assert surface._PENDING_IMPORTS

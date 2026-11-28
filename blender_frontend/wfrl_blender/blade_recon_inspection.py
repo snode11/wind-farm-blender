@@ -251,52 +251,77 @@ def toggle_texture_mode(scene, blades, rotor, enhanced='FALSE_COLOR'):
     return set_texture_mode(scene, blades, rotor, mode)
 
 
+def _atlas_triangle(layer, rotor, radius, tau, *, shift_first):
+    """Return a lateral face and its weights. Seam ties use shift or polygon order."""
+    tolerance = 1e-6
+    r = rotor.tpl.r
+    v = 1. - (radius - r[0]) / (r[-1] - r[0])
+    loops = np.empty((len(layer.data), 2), dtype=np.float32)
+    layer.data.foreach_get('uv', loops.ravel())
+    lateral = (len(r) - 1) * rotor.cfg.n_ring * 2
+    triangles = loops[:3 * lateral].reshape(-1, 3, 2)
+
+    # Include both section bands at a shared edge, with room for the barycentric tolerance.
+    top = triangles[:, :, 1].max(axis=1).astype(float)
+    bottom = triangles[:, :, 1].min(axis=1).astype(float)
+    margin = 2 * tolerance * (top - bottom)
+    faces = np.flatnonzero((bottom - margin <= v) & (v <= top + margin))
+    uv = triangles[faces].astype(float)
+    edges = (uv[:, 1:] - uv[:, :1]).transpose(0, 2, 1)
+    area = np.abs(np.linalg.det(edges))
+    valid = area > 1e-12 if shift_first else area >= 1e-12
+    faces, edges, origins = faces[valid], edges[valid], uv[valid, 0]
+
+    best = None
+    for shift in (0., 1., -1.):
+        delta = np.array([tau + shift, v]) - origins
+        pairs = np.linalg.solve(edges, delta[..., None])[..., 0]
+        weights = np.column_stack((1. - pairs.sum(axis=1), pairs))
+        matches = np.flatnonzero((weights.min(axis=1) >= -tolerance) &
+                                 (weights.max(axis=1) <= 1. + tolerance))
+        if matches.size:
+            i = matches[0]
+            if shift_first:
+                return int(faces[i]), weights[i]
+            if best is None or faces[i] < best[0]:
+                best = int(faces[i]), weights[i]
+    return best
+
+
 def _surface_sample(sequence, obj, blade, index, radius, tau):
     """Interpolate the exact estimated mesh triangle containing the atlas UV."""
     vertices, axes = sequence.geometry(index)
-    vertices = vertices[blade].reshape(-1, 3)
     rotor = sequence.rotor
-    target_uv = np.array([tau, 1. - (radius - rotor.tpl.r[0]) / (rotor.tpl.r[-1] - rotor.tpl.r[0])])
     layer = obj.data.uv_layers.get('atlas')
     if layer is None:
         raise ValueError('局部检查需要表面纹理的 atlas UV')
-    for polygon in obj.data.polygons:
-        if len(polygon.vertices) != 3:
-            continue
-        uv = np.array([tuple(layer.data[i].uv) for i in polygon.loop_indices], dtype=float)
-        edges = np.column_stack((uv[1] - uv[0], uv[2] - uv[0]))
-        if abs(float(np.linalg.det(edges))) < 1e-12:
-            continue  # UV-degenerate tip caps are outside the atlas surface.
-        for shift in (0., 1., -1.):
-            local_uv = target_uv + [shift, 0.]
-            weights = np.linalg.solve(edges, local_uv - uv[0])
-            weights = np.array([1. - weights.sum(), weights[0], weights[1]])
-            if weights.min() < -1e-6 or weights.max() > 1. + 1e-6:
-                continue
-            points = vertices[list(polygon.vertices)]
-            point = weights @ points
-            normal = np.cross(points[1] - points[0], points[2] - points[0])
-            section = min(max(int(np.searchsorted(rotor.tpl.r, radius)) - 1, 0), len(rotor.tpl.r) - 2)
-            fraction = (radius - rotor.tpl.r[section]) / (rotor.tpl.r[section + 1] - rotor.tpl.r[section])
-            axis = axes[blade, section] * (1. - fraction) + axes[blade, section + 1] * fraction
-            if np.dot(normal, point - axis) < 0:
-                normal = -normal
-            up = axes[blade, section + 1] - axes[blade, section]
-            matrix = obj.matrix_world
-            point = matrix @ Vector(point)
-            normal = matrix.to_3x3().inverted().transposed() @ Vector(normal)
-            up = matrix.to_3x3() @ Vector(up)
-            if normal.length < 1e-8:
-                raise ValueError('选中表面三角形法线无效')
-            normal.normalize()
-            up -= normal * up.dot(normal)
-            if up.length < 1e-8:
-                up = normal.cross(Vector((1., 0., 0.)))
-                if up.length < 1e-8:
-                    up = normal.cross(Vector((0., 1., 0.)))
-            up.normalize()
-            return point, normal, up
-    raise ValueError('所选 atlas UV 没有匹配到估计叶片表面')
+    match = _atlas_triangle(layer, rotor, radius, tau, shift_first=False)
+    if match is None:
+        raise ValueError('所选 atlas UV 没有匹配到估计叶片表面')
+    face, weights = match
+    points = vertices[blade].reshape(-1, 3)[list(obj.data.polygons[face].vertices)]
+    point = weights @ points
+    normal = np.cross(points[1] - points[0], points[2] - points[0])
+    section = min(max(int(np.searchsorted(rotor.tpl.r, radius)) - 1, 0), len(rotor.tpl.r) - 2)
+    fraction = (radius - rotor.tpl.r[section]) / (rotor.tpl.r[section + 1] - rotor.tpl.r[section])
+    axis = axes[blade, section] * (1. - fraction) + axes[blade, section + 1] * fraction
+    if np.dot(normal, point - axis) < 0:
+        normal = -normal
+    up = axes[blade, section + 1] - axes[blade, section]
+    matrix = obj.matrix_world
+    point = matrix @ Vector(point)
+    normal = matrix.to_3x3().inverted().transposed() @ Vector(normal)
+    up = matrix.to_3x3() @ Vector(up)
+    if normal.length < 1e-8:
+        raise ValueError('选中表面三角形法线无效')
+    normal.normalize()
+    up -= normal * up.dot(normal)
+    if up.length < 1e-8:
+        up = normal.cross(Vector((1., 0., 0.)))
+        if up.length < 1e-8:
+            up = normal.cross(Vector((0., 1., 0.)))
+    up.normalize()
+    return point, normal, up
 
 
 def focus(context, sequence, blades, areas=None, scene=None, index=None):

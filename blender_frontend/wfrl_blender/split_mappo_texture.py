@@ -638,21 +638,8 @@ def _tracked_surface(scene, value):
     obj = value['blades'][b]
     identity = b, radius, tau
     if value['tracking'].get('identity') != identity:
-        layer = obj.data.uv_layers['atlas']
-        uv = np.array([[tuple(layer.data[i].uv) for i in p.loop_indices] for p in obj.data.polygons])
-        targets = np.array([tau, 1.-(radius-sequence.rotor.tpl.r[0])/(sequence.rotor.tpl.r[-1]-sequence.rotor.tpl.r[0])])
-        edges = np.stack((uv[:,1]-uv[:,0], uv[:,2]-uv[:,0]), axis=-1)
-        valid = np.abs(np.linalg.det(edges)) > 1e-12
-        candidates = np.flatnonzero(valid)
-        chosen = None
-        for shift in (0.,1.,-1.):
-            pairs = np.linalg.solve(edges[valid], (targets+[shift,0.]-uv[valid,0])[...,None])[...,0]
-            weights = np.column_stack((1.-pairs.sum(axis=1), pairs))
-            matches = np.flatnonzero((weights.min(axis=1) >= -1e-6) & (weights.max(axis=1) <= 1.+1e-6))
-            if len(matches):
-                position = matches[0]
-                chosen = candidates[position], weights[position]
-                break
+        chosen = inspection._atlas_triangle(obj.data.uv_layers['atlas'], sequence.rotor,
+                                            radius, tau, shift_first=True)
         if chosen is None:
             raise ValueError('所选 atlas UV 没有匹配到同源估计叶片表面')
         poly, weights = chosen
