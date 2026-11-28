@@ -154,9 +154,37 @@
 
 画面坐标 `(u, v)` 以合成画面高度为单位，原点在左上角，`u` 向右，`v` 向下。场景宽高比 `aspect` 存在 `wfrl_down_synth_aspect`。`blade_outline()` 返回每行的左缘 `u`、右缘 `u` 和行坐标 `v`，其中包含叶尖摆动和整支叶片的爬升。`scene._blade_update()` 把轮廓映射为世界坐标 `(u − aspect/2, 0.5 − v)`。条带网格按资源 `grid` 建两列，当前为 1301 行。划过时以 `foreach_set` 更新顶点及 `band`、`band_mix`、`highlight` 点属性，划过间隙将叶片和共享网格的阴影对象移出画面。
 
-`wfrl_down_synth=True` 标识合成场景。正交相机俯视使用自发光材质的平面，采用 Standard 视图变换。沿 z 轴依次布置地面、叶片阴影、塔筒及底缘阴影、叶片、雾、雨、雪、镜头水滴、光晕、传感器噪声、暗角与文字。若 `wfrl_down_synth_version` 不符合 `SCENE_VERSION=4` 或场景缺少所需对象，面板提供“重新创建场景”。重建时先切换到新场景，再释放旧场景独占的数据，并保留返回原场景的入口。
+`wfrl_down_synth=True` 标识合成场景。正交相机俯视使用自发光材质的平面，采用 Standard 视图变换。从地面向相机依次为地面、叶片阴影、远雾、塔筒及底缘阴影、叶片、近雾、雨、雪、镜头水滴、光晕、传感器噪声、暗角与文字。场景属性 `wfrl_down_synth_version` 记录结构版本 `SCENE_VERSION=5`。旧版本场景或缺少所需对象的场景须在面板点“重新创建场景”。重建按默认设置创建新场景，再释放旧场景独占的数据，并保留返回原场景的入口。
 
-材质通过 `WFRL_Synth_Look` 调节饱和度、对比度、亮度和色调，暗角、光晕、阴影与文字有各自的材质。`WFRL_Synth_Lights` 按世界坐标计算软边矩形补光、最多 4 处椭圆强光及其高斯光晕。Look 组曝光为 `Gain×(1−Blade) + BladeGain×Blade + Ground×(Fill+Spots) + (Blade+Tower)×Spots + Blade×BladeFill + Tower×TowerFill`。预设同时设置画面与叶片亮度，之后可分别调节。阴影对象按“阴影偏移”平移，透明度取决于补光占地面亮度的比例和阴影浓度。节点组按 `LOOK_VERSION=3` 匹配。同一文件内的合成场景共用外观与照明节点组，一个场景应用亮度或灯光设置会影响其他引用同一组的材质。
+#### 成像、照明与天气
+
+`WFRL_Synth_Look` 在线性 RGB 中按 Rec.709 求亮度 `Y = 0.2126 R + 0.7152 G + 0.0722 B`。饱和度为 0 时三个通道均取 Y，为 1 时保留原色，大于 1 时从 Y 向原色方向外推。随后应用对比度、色调和曝光。`WFRL_Synth_Look` 与 `WFRL_Synth_Lights` 按 `LOOK_VERSION=4` 匹配。同一文件内引用这两个节点组的材质共享亮度与灯光设置。
+
+`WFRL_Synth_Lights` 按世界坐标输出软边矩形遮罩 `FillMask`、地面补光 `Fill`（遮罩乘地面照度）、最多 4 处椭圆强光之和 `Spots` 及其高斯光晕。`_emit(..., lit=...)` 通过以下 Look 输入指定材质如何受光。关闭矩形补光时，`Fill`、`BladeFill` 和 `TowerFill` 均为零。
+
+| 受光端口 | 对象 | 环境增益 | 局部光照增益 |
+| --- | --- | --- | --- |
+| `Ground` | 地面 | `Gain` | `Fill + Spots` |
+| `Blade` | 叶片 | `BladeGain` | `FillMask × BladeFill + Spots` |
+| `Tower` | 塔筒 | `Gain` | `FillMask × TowerFill + Spots` |
+| `Weather` | 雨丝、雪花、镜头水滴 | `Gain` | `WeatherLight × (FillMask × BladeFill + Spots)` |
+
+叶片阴影按“阴影偏移”平移，透明度取决于矩形补光占地面亮度的比例、阴影浓度和叶缘渐变。远、近雾面采样同一雾纹。地面叠加两层后得到总雾量，叶片和塔筒只叠加近雾。以下设置随录制快照保存，在普通导出 JSON 的 `imaging` 和录制导出的 `segments[i].imaging` 中可查。
+
+| `Scene.wfrl_synth` 字段 | 默认值 | 含义 |
+| --- | --- | --- |
+| `fog_near` | 0.5 | 近雾不透明度占同一像素总雾不透明度的比例，取 0～1。默认比例为建模假设，待现场雾天画面确认。 |
+| `weather_light` | 1.0 | 雨、雪和镜头水滴的局部光照增益相对叶片的倍数，取 0～2。同时缩放矩形补光与局部强光，取 0 时只用环境亮度。 |
+| `ir_mode` | `False` | 开启时，用中性灰表示叶尖红漆的近红外反射亮度。全画面去饱和由饱和度控制。 |
+| `ir_red_level` | 0.85 | 红外模式下红漆亮度与白漆亮度之比，取 0～1.2。默认比值为建模假设，待现场红外画面确认。 |
+| `precip_mode` | `SCREEN` | 雨按倾角下落、雪向下飘动。`NADIR` 使雨雪沿射线汇向消失点，越近移动越慢、投影越小。 |
+| `nadir_u`、`nadir_v` | 1.34、0.21 | `NADIR` 消失点距画面左缘、上缘的距离，均以画面高度为单位，允许位于画外。默认点取参考画幅塔筒底缘中点，为建模假设，待现场降水画面确认。 |
+
+各成像预设同时写入画面与叶片亮度、雾色、雨丝倾角（12°）和红外开关。沙尘雾色为暖褐色，雪天为偏蓝的浅灰，其余为中性灰。`NIGHT_IR` 和 `NIGHT_FILL` 开启红外色带并将饱和度设为 0，只有 `NIGHT_FILL` 开启矩形补光。晴、阴、雨、暴雨、雾、沙尘和雪天预设关闭列表中各处局部强光并保留灯位和参数。傍晚与夜间各档保留局部强光的启用状态。
+
+- **噪声**按输出像素和帧采样。对于线性通道值 L，噪声层输出 `L × (1 + g) + e`。`g` 在 ±`noise` 内均匀分布，`e` 是独立的读出噪声，在 ±`0.01 × noise` 内均匀分布。两项均值为零，标准差分别为 `noise / √3` 和 `0.01 × noise / √3`。
+- **暗角**以暗角平面的中心为原点，在其 UV 坐标中取 `r = √((1.77 × (U − 0.5))² + (V − 0.5)²)`。当 r ≤ 0.35 时保持亮度，超出后按 `vignette × ((r − 0.35) / 0.75)²` 增加黑色叠层的不透明度。
+- **像素模糊**的 `blur_px` 以 2688 像素宽全画幅计。导出时将 `blur_px × 输出宽度 / 2688` 限定在 Blender 的 `render.filter_size` 硬范围内。例如 `blur_px=8` 在 1344 像素宽输出上对应 4 像素的滤波宽度。
 
 #### 划过与拼接
 
@@ -180,11 +208,11 @@
 
 开始记录时保存当前设置，计时器每 0.5 秒比较一次。相对上一条发生变化并稳定 2 秒的设置形成新快照，手动结束时补记最后一次不同的设置。`scene.settings_dict()` 将 RNA 集合写成字典列表，`apply_settings()` 通过 `quiet()` 抑制写回期间的 UI 回调。快照以 JSON 存在 `wfrl_down_synth_snapshots`，排除 UI 选择 `spot_index` 和导出选项 `export_format`、`export_scale`、`record_passes`。活动录制状态只在内存中，载入 `.blend` 前 `load_pre` 停止录制并注销计时器。
 
-录制面板的“每条划过次数”对应 `record_passes`，范围 1～50，默认 3。导出操作器把当前值统一传给各快照，面板按快照数乘当前值显示总划过数。`recorder.build_plan()` 将每条快照存入 `segments[i].settings`，以 `PASSES` 建段并拼接。导出格式与尺寸取导出面板当前值。整段帧率、像素模糊（`render.filter_size`）、运动模糊开关与快门沿用第一条快照。`render_level_differences()` 比较后续快照与首条的这四项，面板列出差异，成功导出时操作器以 `WARNING` 提示相应项目。
+录制面板的“每条划过次数”对应 `record_passes`，范围 1～50，默认 3。导出操作器把当前值统一传给各快照，面板按快照数乘当前值显示总划过数。`recorder.build_plan()` 将每条快照存入 `segments[i].settings`，以 `PASSES` 建段并拼接。导出格式与尺寸取导出面板当前值。整段帧率、全画幅滤波宽度（`blur_px`）、运动模糊开关与快门沿用第一条快照。`render_level_differences()` 比较后续快照与首条的这四项，面板列出差异，成功导出时操作器以 `WARNING` 提示相应项目。
 
 普通与录制导出共用一次同步的 `render.render(animation=True)` 调用，通过 `temp_override(scene=...)` 指定场景。MP4 直接编码为 H.264，PNG 序列输出至 `<名称>_frames/`。窗口等待渲染完成，`render_post` 更新进度。`EXPORT_SIZES` 提供 2688 × 1520、1280 × 720 和 1344 × 760。输出宽度覆盖整幅合成画面，垂直方向按中心对齐。
 
-媒体先写入临时目录。`_finish_outputs()` 在目标文件系统暂存可序列化的 JSON，再移动媒体，最后用 `os.replace()` 放置同名 JSON。JSON 序列化失败时，已有目标媒体和 JSON 均保留。成功或异常退出时，`_job()` 释放导出占用、移除进度回调、结束已开启的进度显示、清理渲染临时目录，并恢复渲染路径、分辨率、缩放比例与噪声网格。录制导出另恢复原快照设置与当前计划，失败原因由操作器显示。
+媒体先写入临时目录。`_finish_outputs()` 在目标文件系统暂存可序列化的 JSON，再移动媒体，最后用 `os.replace()` 放置同名 JSON。JSON 序列化失败时，已有目标媒体和 JSON 均保留。成功或异常退出时，`_job()` 释放导出占用、移除进度回调、结束已开启的进度显示、清理渲染临时目录，并恢复渲染路径、分辨率、缩放比例、滤波宽度与噪声网格。录制导出另恢复原快照设置与当前计划，失败原因由操作器显示。
 
 普通导出使用 `wfrl.down_synth.export.v1`，录制导出使用 `wfrl.down_synth.recording.v1`。两种 JSON 均记录计划、成像参数、渲染器和 `frames_state`。录制 JSON 另存 `passes_per_snapshot` 以及每段的帧范围、快照与背景。输出像素原点在左上，x 向右、y 向下。`frame_px_per_height = 输出宽度 / aspect`，`frame_offset_y_px = (输出高度 − frame_px_per_height) / 2`。
 
@@ -194,9 +222,11 @@
 | `tip_px` | 划过期间，取共享轮廓首行左顶点的输出像素坐标，含横向摆动和纵向爬升，四舍五入至 0.01 px，可在画外。`climb_px` 单列纵向爬升，向下为正。 |
 | `blade_bbox_px` | 叶片轮廓与输出画框相交部分的 `[x0, y0, x1, y1]`，按轮廓边与画框的交点计算，向外取整至 0.01 px。右、下边界分别可取输出宽、高。完全出画或处于划过间隙时省略。 |
 
-主机测试覆盖轮廓、序列数字与范围、轨迹、段界裁切和背景选择，并核对像素投影、外接框边缘、录制次数与警告。[计划测试](tests/test_down_synth_plan.py) · [标注与录制测试](tests/test_down_synth_labels.py)
+主机测试覆盖轮廓、序列与轨迹、段界裁切、背景选择、像素标注和录制参数，也核对预设切换与雨雪朝消失点的运动。[计划测试](tests/test_down_synth_plan.py) · [标注与录制测试](tests/test_down_synth_labels.py) · [预设与降水测试](tests/test_down_synth_light.py)
 
 Blender 后台回归比对实际网格顶点与 JSON 投影，检查成像预设与补光、MP4／PNG 输出、录制分段、序列化异常收尾和载入文件停止录制。界面回归检查场景重建与共享数据、图片适配与刷新、程序纹理回收、录制面板和跨段曝光采样。[渲染与导出回归](tests/blender/down_synth_regression.py) · [界面与曝光回归](tests/blender/down_synth_ui_regression.py)
+
+成像回归读取 EEVEE 渲染的灰阶、色块和黑白边缘，核对暗角、噪声均值与标准差、Rec.709 去饱和及不同输出宽度的滤波效果。照明回归以配对画面核对补光边界、远近雾、红外色带亮度比、雨雪和水滴受光及降水投影。[成像像素回归](tests/blender/down_synth_look_regression.py) · [照明与天气像素回归](tests/blender/down_synth_light_regression.py)
 
 ## 源码资源生命周期
 

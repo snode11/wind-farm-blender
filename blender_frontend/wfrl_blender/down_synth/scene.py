@@ -363,7 +363,7 @@ def _material(name, *, blended=False):
 
 
 def _emit(n, color, alpha=None, look=True, lit=None):
-    """Emission output; ``lit`` sets the look inputs Ground/Blade/Tower (how the material takes light)."""
+    """Emit color with optional alpha. The lit mapping sets the Ground, Blade, Tower and Weather look inputs."""
     if look:
         group = n.node('ShaderNodeGroup')
         group.node_tree = _look_group()
@@ -1217,13 +1217,13 @@ def apply_frame(scene, frame):
 PRESETS = {
     'CLEAR': dict(shutter=0.5, gain=1.0, blade_gain=1.0, contrast=0.0, saturation=1.0, tint=(1, 1, 1), fog=0.0, rain=0.0, snow=0.0,
                   fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
-                  lens_drops=0.0, noise=.02, blur_px=1.5, vignette=.1, motion_blur=False, fill_light=False),
+                  lens_drops=0.0, noise=.039, blur_px=1.5, vignette=.1, motion_blur=False, fill_light=False),
     'OVERCAST': dict(shutter=0.5, gain=.78, blade_gain=.78, contrast=-.12, saturation=.75, tint=(.95, .98, 1.03), fog=.08, rain=0.0,
                      fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
-                     snow=0.0, lens_drops=0.0, noise=.03, blur_px=1.8, vignette=.15, motion_blur=False, fill_light=False),
+                     snow=0.0, lens_drops=0.0, noise=.045, blur_px=1.8, vignette=.15, motion_blur=False, fill_light=False),
     'RAIN': dict(shutter=0.25, gain=.68, blade_gain=.68, contrast=-.15, saturation=.65, tint=(.93, .97, 1.04), fog=.18, rain=.45, snow=0.0,
                  fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
-                 lens_drops=.35, noise=.04, blur_px=2.4, vignette=.2, motion_blur=True, fill_light=False),
+                 lens_drops=.35, noise=.056, blur_px=2.4, vignette=.2, motion_blur=True, fill_light=False),
     'HEAVY_RAIN': dict(shutter=0.35, gain=.55, blade_gain=.55, contrast=-.25, saturation=.5, tint=(.92, .96, 1.05), fog=.32, rain=1.0,
                        fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
                        snow=0.0, lens_drops=.8, noise=.06, blur_px=3.2, vignette=.25, motion_blur=True, fill_light=False),
@@ -1235,20 +1235,20 @@ PRESETS = {
                  lens_drops=0.0, noise=.04, blur_px=2.6, vignette=.15, motion_blur=False, fill_light=False),
     'SNOW': dict(shutter=0.5, gain=.92, blade_gain=.92, contrast=-.18, saturation=.6, tint=(.96, .99, 1.04), fog=.22, rain=0.0, snow=.6,
                  fog_color=(.78, .82, .88), rain_angle_deg=12.0, ir_mode=False,
-                 lens_drops=.1, noise=.03, blur_px=2.2, vignette=.15, motion_blur=False, fill_light=False),
+                 lens_drops=.1, noise=.040, blur_px=2.2, vignette=.15, motion_blur=False, fill_light=False),
     'DUSK': dict(shutter=0.35, gain=.42, blade_gain=.42, contrast=-.1, saturation=.55, tint=(1.05, .9, .8), fog=.05, rain=0.0, snow=0.0,
                  fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
-                 lens_drops=0.0, noise=.08, blur_px=2.0, vignette=.3, motion_blur=True, fill_light=False),
+                 lens_drops=0.0, noise=.125, blur_px=2.0, vignette=.3, motion_blur=True, fill_light=False),
     'NIGHT': dict(shutter=0.5, gain=.16, blade_gain=.16, contrast=-.05, saturation=.3, tint=(.85, .92, 1.1), fog=.0, rain=0.0, snow=0.0,
                   fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
-                  lens_drops=0.0, noise=.16, blur_px=2.6, vignette=.4, motion_blur=True, fill_light=False),
+                  lens_drops=0.0, noise=.280, blur_px=2.6, vignette=.4, motion_blur=True, fill_light=False),
     'NIGHT_FILL': dict(shutter=0.4, gain=.06, blade_gain=.06, contrast=.05, saturation=0.0, tint=(1, 1, 1), fog=.0, rain=0.0,
                        fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=True,
-                       snow=0.0, lens_drops=0.0, noise=.1, blur_px=2.4, vignette=.35, motion_blur=True,
+                       snow=0.0, lens_drops=0.0, noise=.167, blur_px=2.4, vignette=.35, motion_blur=True,
                        fill_light=True),
     'NIGHT_IR': dict(shutter=0.4, gain=.55, blade_gain=.55, contrast=.1, saturation=0.0, tint=(1, 1, 1), fog=.06, rain=0.0, snow=0.0,
                      fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=True,
-                     lens_drops=0.0, noise=.12, blur_px=2.4, vignette=.45, motion_blur=True, fill_light=False),
+                     lens_drops=0.0, noise=.329, blur_px=2.4, vignette=.45, motion_blur=True, fill_light=False),
 }
 
 
