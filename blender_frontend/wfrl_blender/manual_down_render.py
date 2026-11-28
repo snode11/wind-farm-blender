@@ -172,6 +172,20 @@ def _draw_offscreen(scene, job, view, camera, ffmpeg, output):
     _draw_offscreen_multi(scene, job, view, (camera,), ffmpeg, (output,))
 
 
+def _offscreen_command(ffmpeg, width, height, fps, output):
+    """Encode display-referred RGBA as limited-range BT.709 YUV with sRGB transfer."""
+    fps = str(fps)
+    return [
+        ffmpeg, '-y', '-hide_banner', '-loglevel', 'error', '-nostdin',
+        '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', f'{width}x{height}', '-r', fps, '-i', '-',
+        '-vf', 'vflip,scale=in_range=full:out_range=tv:out_color_matrix=bt709,'
+               'setparams=range=limited:color_primaries=bt709:color_trc=iec61966-2-1:colorspace=bt709',
+        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
+        '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1',
+        '-g', fps, '-an', '-movflags', '+faststart', str(output),
+    ]
+
+
 def _draw_offscreen_multi(scene, job, view, cameras_list, ffmpeg, outputs):
     """Draw every camera at each frame and encode in parallel using a shared GPU buffer."""
     import gpu
@@ -179,15 +193,13 @@ def _draw_offscreen_multi(scene, job, view, cameras_list, ffmpeg, outputs):
     window, area, region = view
     render, plan = scene.render, job['plan']
     width, height = render.resolution_x, render.resolution_y
-    fps = str(plan['fps'])
-    command = [ffmpeg, '-y', '-hide_banner', '-loglevel', 'error', '-nostdin',
-               '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', f'{width}x{height}', '-r', fps, '-i', '-',
-               '-vf', 'vflip', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
-               '-g', fps, '-an', '-movflags', '+faststart']
     with ExitStack() as resources:
         offscreen = gpu.types.GPUOffScreen(width, height, format='RGBA8')
         resources.callback(offscreen.free)
-        writers = [resources.enter_context(_offscreen_encoder([*command, str(path)], job=job)) for path in outputs]
+        writers = []
+        for path in outputs:
+            command = _offscreen_command(ffmpeg, width, height, plan['fps'], path)
+            writers.append(resources.enter_context(_offscreen_encoder(command, job=job)))
         with bpy.context.temp_override(window=window, area=area, region=region, scene=scene):
             scene.frame_set(scene.frame_start)
             space, layer = area.spaces.active, bpy.context.view_layer

@@ -23,6 +23,7 @@
 - `manual_down.py` 直接导出公开函数、常量、操作器与注册函数，`__init__.py` 仍从此注册，现场视频仍从此导入 `ffmpeg_executable()`。相机、标注与外形由 `manual_down_cameras.py` 管理。`_EXPORT`／`_JOBS` 只属于 `manual_down_jobs.py`，其他实现模块调用 `is_exporting()`、`_check_owner()` 和 `stop_exports()`；渲染回调与清理计时器使用该模块的函数对象，注册、重复检查和卸载使用同一身份。故障注入 patch 实际所属模块的名称，不 patch 入口重新导出的别名。
 - `wfrl.manual_down_video` 与 `wfrl.manual_triple_down_video` 在手动场景中渲染。预检拒绝风机受控对象、导出相机或其父级的原生约束、动画和驱动，以及相机镜头动画。预检通过后暂停全部风机，按起始叶轮角度、RPM、起点／设定桨距与变桨速度生成逐帧计划。`apply_frame()` 直接写入转子与叶片变换，保留机组属性。
 - 视口方式（`VIEWPORT_MATERIAL`／`VIEWPORT_SOLID`）需要窗口中的 3D 视图并同步阻塞。找到 FFmpeg 时离屏绘制并经管道交给 libx264，否则走 Blender 内置编码。三路导出只支持视口方式且要求 FFmpeg。单路和三路离屏绘制均在导出起始帧计算场景，风机和相机由导出时钟逐帧推进。离屏缓冲、写帧线程和编码器在同一次调用中取得和释放。编码无进展或启动失败时，结束已启动的进程，恢复场景并报告错误。`SCENE` 明确使用 EEVEE，`WORKBENCH` 使用 Workbench，窗口中可取消，后台同步渲染。
+- 离屏 RGBA8 经场景显示设备转换。单路和三路的 FFmpeg 命令均按全范围 sRGB 输入，以 BT.709 矩阵转为有限范围 YUV，写入 TV 范围、BT.709 矩阵与原色及 sRGB 传递函数（IEC 61966-2-1）标记。
 - `_configure_video()` 以完整相机画幅、单视图和步长 1 输出。导出时关闭渲染区域、裁剪、VSE 与合成器，在设置导出相机前解除时间线标记的相机绑定。`_finish()` 在成功、失败或取消时恢复渲染设置（含渲染区域、多视图和图片位深）、视图和实际桨距，清除作业占用与临时目录。`_restore()` 按标记名和帧号恢复相机绑定，帧号改变时按名称匹配。恢复帧范围、步长、帧与子帧后，再恢复场景的活动相机。
 - `apply_motion()` 返回当前帧的转子、桨距、抖动和启用时的结构运动样本。离屏渲染在当前帧的所有相机画面交给编码器后追加样本，EEVEE／Workbench 以 `render_write` 确认，`render.opengl` 按下一帧到达和操作符成功返回确认。样本经 `atomic_json.write_json_array()` 按序写入作业私有文件。姿态更新、样本写入或帧序号失败，以及最终样本数不完整，均阻止发布。
 - 预检确认 MP4 和逐帧 JSON 路径彼此独立，记录目标路径、目录身份以及文件状态（设备、inode、`st_mode`、大小与 mtime）或缺失状态。发布时复核预检状态，渲染和暂存期间目标出现、消失、被替换或改写会阻止提交；只改变 ctime 的元数据写入（如扩展属性、硬链接）不视为冲突。三路导出只在中心路旁写 JSON。`video_output.publish_staged()` 将全部输出暂存在目标文件系统内的作业私有目录，再逐文件提交。已有目标先移到作业私有备份并核对实际移出的条目，再排他提交。交接期间目标路径可能短暂空缺。提交冲突时保留外部写入，回滚同样使用排他恢复。外部占用或文件系统错误阻碍恢复时，错误会给出保留的备份位置。
@@ -49,7 +50,7 @@
 
 | 范围 | 宿主入口 | 原生入口 |
 | --- | --- | --- |
-| 手动 Down 视频与现场视频 | `test_manual_motion.py`、`test_manual_down_frames.py`、`test_manual_down_encoder.py`、`test_manual_down_publish.py`、`test_manual_down_lifecycle_faults.py`；`test_live_stream.py`、`test_bt_view_area_isolation.py` 检查调用视口隔离与启动失败恢复 | 后台 `manual_down_video_regression.py`、`manual_dynamics_regression.py`、`triple_down_rig_regression.py`、`live_stream_register.py`；窗口 `manual_down_video_window.py`（手动运行）。分屏画面需在交互窗口中检查。 |
+| 手动 Down 视频与现场视频 | `test_manual_motion.py`、`test_manual_down_shake.py`、`test_manual_down_frames.py`、`test_manual_down_encoder.py`、`test_manual_down_publish.py`、`test_manual_down_lifecycle_faults.py`；`test_live_stream.py`、`test_bt_view_area_isolation.py` 检查调用视口隔离与启动失败恢复 | 后台 `manual_down_video_regression.py`、`manual_dynamics_regression.py`、`triple_down_rig_regression.py`、`live_stream_register.py`；窗口 `manual_down_video_window.py`（手动运行）。分屏画面需在交互窗口中检查。 |
 | 普通后台动画渲染 | `test_animation_render.py` | 后台 `animation_render_regression.py` 验证 32 位 EXR 来源到 16 位 PNG、短动画、取消、源设置保留和 MAPPO 运动；不代替完整片段或 FPS 验收。 |
 | 已有 MP4 与 RTSP | `test_video_output.py` | 安装版 `video_output_regression.py` 核对字节一致、真实 RTSP 收流与解码、停止及文件加载。需要 `WFRL_TEST_OUTPUT`、`WFRL_VIDEO_SOURCE`、`WFRL_FFMPEG`、`WFRL_MEDIAMTX`。 |
 
