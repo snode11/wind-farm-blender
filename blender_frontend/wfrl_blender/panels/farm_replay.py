@@ -655,7 +655,14 @@ class WFRL_OT_FarmSplitView(bpy.types.Operator):
                 cameras.set_view_layout(context, 'SINGLE', camera_names=(scene.camera.name,))
             else:
                 _required_camera(scene, 'WFRL.Camera.T1.FrontQuarter')
+                # The nested view switch restores itself only when it fails; once it succeeds,
+                # this state also owns the gimbal camera it posed or created.
+                gimbal_name = 'WFRL.Camera.T1.' + ('NacelleGimbal' if self.mode == 'NACELLE' else 'Gimbal')
+                existing = scene.objects.get(gimbal_name)
+                state.remember_camera(existing)
                 result = bpy.ops.wfrl.farm_flex_view(turbine='T1', angle=self.mode)
+                if existing is None and scene.objects.get(gimbal_name) is not None:
+                    state.created.append(scene.objects[gimbal_name])
                 if result != {'FINISHED'}:
                     raise RuntimeError('风场视角切换已取消')
                 cameras.set_view_layout(context, 'DUAL', camera_names=(

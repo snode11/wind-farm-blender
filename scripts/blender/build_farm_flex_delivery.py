@@ -65,7 +65,7 @@ exec /Applications/Blender.app/Contents/MacOS/Blender --factory-startup --python
 观察视角提供 T1/T2/T3 Down、T1 侧前方和风场全景；轨迹、播放与进度各保留一个入口。
 面板分为“挠度 / 净空 / 工具”；工具页含视角与云台，净空页显示测距和叶尖—塔筒净空。
 三机遥测、环境及截图录制在工具页；测量统计在净空页。三机回放时隐藏重复 Camera 面板。
-扩展 ZIP 内置完整 MAPPO 数据；旧 66 秒脚本和专属面板已移除。
+扩展 ZIP 内置完整 MAPPO 数据。
 单步推进 1/60 秒；停止保留当前位置，复位回到起点，片尾不添加虚构顺桨过程。
 功率、转矩、叶根载荷来自同源已保存仿真输出，奖励没有记录。
 T1 Down、T1 侧前方和全景之间切换保留当前轨迹及播放进度；换机组仍从当前时刻重新记录。
@@ -83,7 +83,7 @@ T1 Down、T1 侧前方和全景之间切换保留当前轨迹及播放进度；�
     if manifest.get('tower_model') == 'elastodyn-flexible':
         with (destination/'使用说明.md').open('a', encoding='utf-8') as notes:
             notes.write('''
-## 本次塔架柔性重算
+## 塔架柔性重算
 
 三台塔架均开启前后、侧向两阶弯曲；机舱、叶轮和雷达安装随求解器运动。
 塔架和叶片保持真实尺度，未放大摇晃幅度。T1 结构叶尖参考随塔顶平移和倾斜，

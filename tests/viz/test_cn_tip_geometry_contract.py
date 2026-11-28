@@ -7,7 +7,7 @@ import pytest
 
 from wfrl.viz.tip_geometry import (
     CameraModel, RpmAzimuthIntegrator, TurbineGeometry, finite_scalar,
-    finite_vector, rotation_matrix, tip_3d_from_pixel,
+    finite_vector, rotation_matrix, tip_3d_from_pixel, visible_arc,
 )
 
 
@@ -113,3 +113,16 @@ def test_rpm_integration_uses_seconds_and_wraps_angles(direction):
     with pytest.raises(ValueError, match="Rewind"):
         integrator.step(3, 10)
     assert (integrator.phi, integrator.t) == (expected, 4)
+
+
+@pytest.mark.parametrize("step", [0.25, 1.0, 5.0])
+def test_visible_arc_counts_one_step_per_visible_sample(step):
+    geom = geometry()
+    cam = CameraModel.look_at(640, 392, 49.2, 31.36, geom.hub - 8 * geom.n_axis + np.array([0, 0, -3]),
+                              geom.tip_position(180), geom.e_lat, upright=True)
+    arc = visible_arc(cam, geom, step)
+    visible = sum(cam.project(geom.tip_position(i * step))[2] for i in range(round(360 / step)))
+    assert arc['total_deg'] == pytest.approx(visible * step, abs=0.02)
+    assert arc['total_deg'] == pytest.approx(sum(hi - lo for lo, hi in arc['segments']), abs=0.02)
+    # Bin-centred counting stays within half a step of the fine-grid arc at each end.
+    assert arc['total_deg'] == pytest.approx(visible_arc(cam, geom, 0.01)['total_deg'], abs=step)

@@ -14,7 +14,9 @@ def solver_processes(farm):
     result = []
     for process in psutil.process_iter(['name', 'cmdline']):
         try:
-            if 'FAST.Farm' in process.info['name'] and str(farm) in process.info['cmdline']:
+            name = process.info.get('name') or ''
+            cmdline = process.info.get('cmdline') or []
+            if 'FAST.Farm' in name and str(farm) in cmdline:
                 result.append(process)
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             pass

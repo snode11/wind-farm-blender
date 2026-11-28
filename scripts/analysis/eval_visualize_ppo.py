@@ -33,6 +33,11 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
+import sys as _sys
+_ROOT = str(Path(__file__).resolve().parents[2])
+if _ROOT not in _sys.path:  # direct path runs need the repository root for scripts.*
+    _sys.path.insert(0, _ROOT)
+
 from wfcrl import environments as envs
 from scripts.train.train_ppo import CheckpointPair
 from wfrl.sb3_checkpoint import validate_model_normalization

@@ -111,6 +111,8 @@ def test_failed_diagnostic_write_preserves_existing_report(tmp_path, monkeypatch
     fake = NS(validate_saved_cameras=lambda *a: None, sample_view=lambda *a: None,
               frame_views=lambda *a, **kw: [], main=lambda: None)
     monkeypatch.setitem(sys.modules, 'texture', fake)
+    monkeypatch.setattr(sys, 'argv', ['runner', '--recon', str(tmp_path / 'recon.json'),
+                                      '--out', str(tmp_path / 'texture')])
     inject_text_write_failure(monkeypatch)
     with pytest.raises(OSError, match='short write'):
         exec(compile(code, str(runner), 'exec'), {'__file__': str(runner)})
@@ -376,16 +378,61 @@ class Atlas:
 def test_failed_texture_engine_leaves_no_partial_texture(tmp_path, monkeypatch):
     out, engine = tmp_path / 'out', tmp_path / 'engine'
     engine.mkdir()
-    runner = tmp_path / 'runner.py'
     monkeypatch.setattr(sys, 'argv', ['texture', '--output', str(out)])
     monkeypatch.setattr(texture, 'prepare', lambda args: (out, engine))
-    monkeypatch.setattr(texture, 'write_diagnostic_runner', lambda *args: runner)
     def fail(command, **kwargs):
         destination = Path(command[command.index('--out') + 1])
         destination.mkdir(parents=True)
         (destination / 'blade1_tex.png').write_bytes(b'partial texture')
+        (destination.parent / 'sampling_diagnostics.json').write_bytes(b'{}')
         raise texture.subprocess.CalledProcessError(1, command)
     monkeypatch.setattr(texture.subprocess, 'run', fail)
     with pytest.raises(texture.subprocess.CalledProcessError):
         texture.main()
-    assert not (out / 'texture').exists()
+    assert not out.exists()
+
+
+def test_texture_run_publishes_runner_command_and_diagnostics_together(tmp_path, monkeypatch):
+    out, engine = tmp_path / 'out', tmp_path / 'out/engine/blade_recon0.2'
+    engine.mkdir(parents=True)
+    (engine / 'texture.py').write_text('# engine\n')
+    monkeypatch.setattr(sys, 'argv', ['texture', '--output', str(out)])
+    monkeypatch.setattr(texture, 'prepare', lambda args: (out, engine))
+    packaged = []
+    monkeypatch.setattr(texture, 'package', lambda args, published: packaged.append(
+        sorted(str(p.relative_to(published)) for p in published.rglob('*') if p.is_file())))
+    runs = []
+    def run(command, **kwargs):
+        runs.append(command)
+        assert not (out / 'generation_command.json').exists()
+        destination = Path(command[command.index('--out') + 1])
+        destination.mkdir(parents=True)
+        (destination / 'blade1_tex.png').write_bytes(b'texture')
+        (destination.parent / 'sampling_diagnostics.json').write_bytes(b'{}')
+    monkeypatch.setattr(texture.subprocess, 'run', run)
+    texture.main()
+    recorded = json.loads((out / 'generation_command.json').read_text())['argv']
+    assert recorded[1] == str(out / 'texture_diagnostic_runner.py')
+    assert recorded[recorded.index('--out') + 1] == str(out / 'texture')
+    assert recorded[2:] != runs[0][2:] and not Path(runs[0][1]).exists()
+    assert packaged == [['engine/blade_recon0.2/texture.py', 'generation_command.json',
+                         'sampling_diagnostics.json', 'texture/blade1_tex.png',
+                         'texture_diagnostic_runner.py']]
+
+
+def test_diagnostic_runner_counts_checked_calibrations_and_follows_arguments(tmp_path, monkeypatch):
+    staged = tmp_path / 'staged'
+    runner = texture.write_diagnostic_runner(tmp_path, tmp_path / 'engine')
+    def main():
+        for k in (0, 1, 2):
+            fake.validate_saved_cameras({'frame': k, 't': k / 10}, [])
+    fake = NS(validate_saved_cameras=lambda *a: None, sample_view=lambda *a: None,
+              frame_views=lambda *a, **kw: [], main=main)
+    monkeypatch.setitem(sys.modules, 'texture', fake)
+    monkeypatch.setattr(sys, 'argv', ['runner', '--recon', str(tmp_path / 'recon.json'),
+                                      '--out', str(staged / 'texture')])
+    staged.mkdir()
+    exec(compile(runner.read_text(), str(runner), 'exec'), {'__file__': str(runner)})
+    diagnostics = json.loads((staged / 'sampling_diagnostics.json').read_text())
+    assert diagnostics['frames_checked_by_texture_input_contract'] == 3
+    assert not (tmp_path / 'sampling_diagnostics.json').exists()

@@ -1,22 +1,23 @@
 {
   "schema": "wfrl.daily-installation.v1",
   "status": "PASS",
-  "version": "0.5.1",
-  "extension_version": "0.5.1",
-  "installation_kind": "PUBLIC_RELEASE_ARCHIVE",
+  "version": "0.5.2",
+  "extension_version": "0.5.2",
+  "installation_kind": "LOCAL_WORKSPACE_BUILD",
+  "source_archive": "/Users/eason/Desktop/wfcrl/wind farm RL/publication/blender-0.5.2/package/wfrl_blender-0.5.2.zip",
+  "archive_sha256": "6a72e5cb7085089db9d9754f2febeab51b419809b3c34c6e40db0b7a882118f2",
+  "installed_files_checked": 245,
+  "file_mismatches": 0,
   "module": "bl_ext.user_default.wfrl_blender",
   "module_file": "/Users/eason/Library/Application Support/Blender/5.2/extensions/user_default/wfrl_blender/__init__.py",
   "blender": "5.2.1 LTS",
   "platform": "macOS",
-  "source_archive": "/Users/eason/Desktop/wfcrl/wind farm RL/publication/blender-0.5.1/package/wfrl_blender-0.5.1.zip",
-  "archive_sha256": "f4bdf1bec98c3bb6502ba1f88ea21109bb92a5658950c7376e8fbd72923df478",
-  "installed_files_checked": 245,
   "loaded_module_files_checked": 155,
-  "file_mismatches": 0,
   "enablement_persisted": true,
   "startup_file_preserved": true,
   "user_preferences_preserved": true,
   "configuration_files_preserved": 6,
+  "preference_fields_preserved": 11,
   "public_release": true,
   "same_as_public_archive": true,
   "matches_source_archive": true,
@@ -25,26 +26,12 @@
   "native_window_status": "NOT_RUN",
   "physical_input_status": "NOT_RUN",
   "evidence": {
-    "installation": "publication/blender-0.5.1/installation.json"
+    "installation": "publication/blender-0.5.2/installation.json"
   },
   "backups": {
-    "previous_extension_and_config": "/Users/eason/Library/Application Support/WFRL/Backups/pre-install-0.5.1.giy5idxl"
+    "previous_extension_and_config": "/Users/eason/Library/Application Support/WFRL/Backups/pre-install-0.5.2.5jne22gx"
   },
-  "limits": "Installed files match the locally retained 0.5.1 release ZIP. A fresh Blender background process verified saved enablement and module origins. Six configuration files and twelve WFRL preference values were preserved. Functional, window/GPU, performance and scientific checks were not run.",
-  "artifact_availability": {
-    "final_archive": true,
-    "result_records": true,
-    "scene": false,
-    "recovery_backups": true,
-    "temporary_test_scenes": false,
-    "temporary_profiles": false,
-    "temporary_helper_scripts": false,
-    "probe_source": false
-  },
-  "observer_window_left_open": false,
-  "existing_processes_preserved": [],
-  "restart_required_for_existing_processes": false,
+  "limits": "安装核对覆盖 ZIP 文件、新进程自动加载、MAPPO 与 X100 面板注册、Blender 配置及扩展设置。功能回归、窗口／GPU、性能和科学精度待验证。",
   "local_source_archive_available": true,
-  "source_archive_download_url": "https://github.com/snode11/wind-farm-blender/releases/download/v0.5.1/wfrl_blender-0.5.1.zip",
-  "preference_fields_preserved": 12
+  "source_archive_download_url": "https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2/wfrl_blender-0.5.2.zip"
 }

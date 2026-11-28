@@ -39,6 +39,8 @@ def run(output, openfast, compiler='gfortran', timeout=600.):
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=False)
     tree = json.load(urlopen(f'https://api.github.com/repos/OpenFAST/r-test/git/trees/{REVISION}?recursive=1', timeout=60))
+    if tree.get('truncated'):
+        raise RuntimeError(f'GitHub tree listing for {REVISION} is truncated; resource list is incomplete')
     available = {item['path'][len(PREFIX):] for item in tree['tree']
                  if item['type'] == 'blob' and item['path'].startswith(PREFIX)}
     hashes = {}

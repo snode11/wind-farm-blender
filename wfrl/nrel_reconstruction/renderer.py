@@ -85,20 +85,30 @@ def soft_silhouette(vertices, faces, K, T_camera_cv_from_world,
         projected = projected[active]
     ys, xs = torch.meshgrid(torch.arange(height, device=vertices.device, dtype=vertices.dtype),
                             torch.arange(width, device=vertices.device, dtype=vertices.dtype), indexing="ij")
-    points = torch.stack((xs, ys), dim=-1)
     log_transmittance = vertices.new_zeros((height, width)) + vertices.sum() * 0
     union_distance = vertices.new_full((height, width), -float("inf"))
     def rasterize_chunk(chunk):
         edge = torch.roll(chunk, shifts=-1, dims=1) - chunk
         twice_area = edge[:, 0, 0] * (-edge[:, 2, 1]) - edge[:, 0, 1] * (-edge[:, 2, 0])
         orientation = torch.where(twice_area >= 0, 1.0, -1.0)
-        signed_edges = []
+        line_distance = segment_squared = None
         for index in range(3):
-            relative = points[None] - chunk[:, index, None, None]
-            cross = edge[:, index, 0, None, None] * relative[..., 1] - edge[:, index, 1, None, None] * relative[..., 0]
-            length = torch.sqrt(edge[:, index].square().sum(dim=-1).clamp_min(1e-16))
-            signed_edges.append(cross * orientation[:, None, None] / length[:, None, None])
-        distance = torch.stack(signed_edges, dim=0).min(dim=0).values
+            # Pixel offsets are separable: x varies along columns, y along rows.
+            relative_x = xs[None, :1, :] - chunk[:, index, 0, None, None]
+            relative_y = ys[None, :, :1] - chunk[:, index, 1, None, None]
+            edge_x, edge_y = edge[:, index, 0, None, None], edge[:, index, 1, None, None]
+            length_squared = edge[:, index].square().sum(dim=-1).clamp_min(1e-16)[:, None, None]
+            scale = orientation[:, None, None] / torch.sqrt(length_squared)
+            signed = (edge_x * scale) * relative_y - (edge_y * scale) * relative_x
+            along = ((edge_x / length_squared) * relative_x + (edge_y / length_squared) * relative_y).clamp(0, 1)
+            offset_squared = (relative_x - along * edge_x).square() + (relative_y - along * edge_y).square()
+            line_distance = signed if line_distance is None else torch.minimum(line_distance, signed)
+            segment_squared = offset_squared if segment_squared is None else torch.minimum(segment_squared, offset_squared)
+        # Inside: smallest signed distance to the three edge lines. Outside:
+        # negative Euclidean distance to the nearest edge segment, so thin or
+        # edge-on triangles do not extend occupancy along their edge lines.
+        exterior_distance = -torch.sqrt(segment_squared.clamp_min(1e-16))
+        distance = torch.where(line_distance >= 0, line_distance, exterior_distance)
         valid_triangle = twice_area.abs() > 1e-10
         coverage_distance = torch.where(valid_triangle[:, None, None], distance,
                                         distance.new_full(distance.shape, -float(max(width, height))))

@@ -336,3 +336,22 @@ def test_new_backend_operator_requires_confirmation_and_invokes_a_dialog(fronten
     action.confirm_forget = True
     assert action.execute(None) == {'FINISHED'}
     assert connected == [8765]
+
+
+def test_local_demo_clears_the_previous_backend_scene_history(frontend, monkeypatch):
+    import wfrl_blender.charts as charts
+
+    class BoundScene(dict):
+        def as_pointer(self):
+            return 7
+
+    scene = BoundScene()
+    monkeypatch.setattr(sys.modules['bpy'], 'data', SimpleNamespace(objects={}, scenes=[scene]))
+    monkeypatch.setattr(runtime, 'set_disxy_validity', lambda *_args: None)
+    monkeypatch.setattr(runtime, '_backend_scene', scene)
+    cleared = []
+    monkeypatch.setattr(charts, 'clear', lambda run_id=None, *, scene=None: cleared.append(scene))
+    runtime.enter_local_demo()
+    # The local history and the scene that recorded the backend run are both cleared.
+    assert cleared == [None, scene]
+    assert runtime._backend_scene is None

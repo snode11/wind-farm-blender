@@ -206,6 +206,9 @@ def fit_blades(world_points, priors, background_distance_m, config=FitConfig()):
 class BladeTracker:
     """Causal smoothing in blade coordinates; rejected frames never reuse old tips.
 
+    Identity change, reverse time, a repeated time with a new frame key or a gap
+    above max_gap_s resets history; a repeated (identity, time, key) is idempotent.
+
     consecutive_frames counts successive supported estimates within max_gap_s.
     It does not measure source-grid coverage between estimates.
     """
@@ -220,10 +223,10 @@ class BladeTracker:
     def update(self, world_points, priors, background_distance_m, *, time_s, identity, frame_key):
         if not math.isfinite(time_s):
             raise ValueError('Blade tracking needs a finite source timestamp')
-        if self.identity != identity or (self.time is not None and (time_s < self.time or time_s - self.time > self.config.max_gap_s)):
-            self.reset()
-        if self.identity == identity and self.frame_key == frame_key:
+        if self.identity == identity and self.time == time_s and self.frame_key == frame_key:
             return self.result
+        if self.identity != identity or (self.time is not None and (time_s <= self.time or time_s - self.time > self.config.max_gap_s)):
+            self.reset()
         result = fit_blades(world_points, priors, background_distance_m, self.config)
         for row, prior in zip(result['blades'], priors):
             previous = self.tracks.get(prior.blade)
@@ -233,7 +236,7 @@ class BladeTracker:
                 continue
             tip = np.array(row['tip_local'])
             count = 1
-            if previous is not None and self.time is not None and time_s > self.time:
+            if previous is not None:
                 alpha = 1 - math.exp(-(time_s - self.time) / self.config.smoothing_s)
                 tip[:2] = previous[0][:2] + alpha * (tip[:2] - previous[0][:2])
                 count = previous[1] + 1

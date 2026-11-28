@@ -114,6 +114,22 @@ def solver_driver(monkeypatch, tmp_path):
     return make
 
 
+def test_failed_offshore_inspection_records_reason_without_stale_physics(solver_driver, monkeypatch):
+    from wfcrl import fastfarm_physics
+    driver, itf, case = solver_driver()
+    stale = {"substructure": {"requested": {"type": "oc3_monopile"}}, "identity": "old"}
+    driver.physics, driver.physics_record = {}, stale
+    itf._simul_file = str(case / "Farm.fstf")
+    monkeypatch.setattr(fastfarm_physics, "configure_physics", Mock(side_effect=ValueError("wave rotation")))
+    with pytest.raises(ValueError, match="wave rotation") as failed:
+        driver.reset(wind_speed=8.)
+    assert failed.value.record["physics_error"] == "ValueError: wave rotation"
+    assert "physics" not in itf.wind_record
+    itf._save_wind_record.assert_called()
+    assert driver._solver_owned and not driver._started
+    assert driver.close(strict=True) is True and not itf._comm
+
+
 @pytest.mark.parametrize("fault", ["env_reset", "upstream_record", "control_start", "telemetry", "freestream", "read"])
 def test_failed_reset_owns_solver_and_can_drain_without_completed_aec_reset(solver_driver, fault):
     driver, itf, case = solver_driver()

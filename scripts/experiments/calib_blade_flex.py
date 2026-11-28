@@ -1,8 +1,8 @@
 """一次 FAST.Farm 跑，解掉柔性叶片可视化的三个未知数。
 
-跑法（必须经官方 mpiexec，见 memory: wfcrl-fastfarm-bringup）：
-    & "C:\\Program Files\\Microsoft MPI\\Bin\\mpiexec.exe" -n 1 python \
-        -m scripts.experiments.calib_blade_flex
+跑法（从仓库根目录，经本地配置文档指定的 mpiexec 启动）：
+    mpiexec -n 1 python -m scripts.experiments.calib_blade_flex
+    python -m scripts.experiments.calib_blade_flex --reuse   # 复用最近算例，不起仿真
 
 产出（都落 results/runs/blade_flex/）：
   1. calib.json   弯矩 → 叶尖挠度的线性系数（挥舞/摆振各一个），供渲染器直接用
@@ -15,9 +15,9 @@
 差个系数。RootMyc1 与 OoPDefl1 是同一个 .out 文件的同一行，直接回归，斜率就是
 要的东西，不用管它内部怎么归一化。
 
-注意 OutList 通道是往模板
-`inputs/template/FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat`
-里加的，DT_Out 从 3 s 改到 0.25 s（转子 ~9 rpm，3P≈0.45 Hz，0.25 s 够采）。
+前提：模板 `inputs/template/FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat`
+的 OutList 含 RootMyc/RootMxc/OoPDefl/IPDefl 各叶片通道，DT_Out 不大于 0.25 s
+（转子 ~9 rpm，3P≈0.45 Hz）。
 """
 import glob
 import json
@@ -30,7 +30,7 @@ from wfrl import paths
 from wfrl.fastfarm_driver import FastFarmDriver
 
 OUT_DIR = os.path.join(paths.RUNS, "blade_flex")
-WIND_SPEED = 8.0        # 钉死来流，否则 reset 会重抽（见 memory: wfcrl-inflow-control）
+WIND_SPEED = 8.0        # 显式给定来流；不传时 reset 会重新抽样风速
 MAX_STEPS = 60          # 60 × 3 s = 180 s 仿真，够采 ~27 个转子周期
 
 
@@ -41,7 +41,8 @@ def read_fast_out(path):
     """读 OpenFAST 的 .out 文本，返回 {通道名: (N,) array}。
 
     格式：6~8 行文件头 → 通道名行 → 单位行 → 数据行（制表符分隔）。
-    通道名行的判据是「以 Time 起头且后面还有别的列」。
+    通道名行的判据是「以 Time 起头且后面还有别的列」。数值接受 Fortran
+    的 D 指数；列数不符或无法解析的行计数后跳过，并在返回前报告。
     """
     with open(path, "r", encoding="latin-1") as f:
         lines = f.read().splitlines()
@@ -54,15 +55,20 @@ def read_fast_out(path):
     if hdr is None:
         raise ValueError(f"{path}: 找不到通道名行")
     names = lines[hdr].split()
-    rows = []
+    rows, skipped = [], 0
     for ln in lines[hdr + 2:]:                 # +2 跳过单位行
         tok = ln.split()
+        if not tok:
+            continue
         if len(tok) != len(names):
+            skipped += 1
             continue
         try:
-            rows.append([float(t) for t in tok])
+            rows.append([float(t.replace("D", "E").replace("d", "e")) for t in tok])
         except ValueError:
-            continue
+            skipped += 1
+    if skipped:
+        print(f"[calib] {path}: 跳过 {skipped} 行无法解析的数据", flush=True)
     if not rows:
         raise ValueError(f"{path}: 没有数据行")
     arr = np.asarray(rows, dtype=float)
@@ -87,17 +93,17 @@ def find_out_files(case_dir):
 def fit_affine(x, y):
     """仿射最小二乘 δ = k·M + b，返回 (k, b, R², k_origin, R²_origin)。
 
-    为什么要截距（一开始我按"零弯矩必须零挠度"写成过原点，实测被否掉）：
+    为什么要截距：
       - 8 m/s 下叶片被推力静态压弯，叶尖挠度均值约 -1 m 量级，这是**真实的**
         静态变形，不是拟合瑕疵；重力还额外贡献一个随方位角走的分量。
       - RootMyc/RootMxc 是锥形坐标系下的**根部**弯矩，含重力与离心项，
         和 OoPDefl 之间本就不是同一根弹簧的纯比例关系。
-      - 实测：过原点 flap R²=0.89 / edge R²=0.58，带截距 0.95 / 0.995。
+      - 两种拟合都输出，便于对比过原点模型的 R² 是否明显更低。
     运行区间离 M=0 很远（p95 弯矩 ~5900 kN·m），所以"截距导致零载时残余变形"
     在实际用到的区间里不会出现，模型只在观测范围内取值。
 
-    R² 用**相对均值**的定义。原来写的是 1 - SSres/Σy²（相对 0），当 y 的均值
-    远离 0 时会把 R² 抬到 0.999 的假高分 —— 就是它掩盖了过原点其实拟合很差。
+    R² 用**相对均值**的定义 1 - SSres/SStot；相对 0 的 1 - SSres/Σy² 在 y 均值
+    远离 0 时会虚高，不能用来判断过原点模型。
     """
     ok = np.isfinite(x) & np.isfinite(y)
     x, y = x[ok], y[ok]
@@ -235,7 +241,7 @@ def report(case_dir, mpi_flap, mpi_edge, powers, u_inf, t0):
     print("\n=== reward 两项实测量级 ===")
     print(f"mean(P/u³) = {p_term:.4f}   mean(|load|) = {l_term:.4f}   "
           f"等权所需 load_coef ≈ {p_term/l_term if l_term else float('nan'):.3f}")
-    print("（现在 driver 传的是 load_coef=1.0；差一个量级 pitch 就没有可换的东西）")
+    print("（等权所需 load_coef 与实际使用值差一个量级时，pitch 换载荷无收益可言）")
 
     res = {
         "wind_speed": WIND_SPEED, "u_inf": u_inf,

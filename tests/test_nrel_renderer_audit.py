@@ -75,7 +75,7 @@ def audit_renderer():
             'findings':[
                 'Probabilistic triangle union depends on subdivision, face multiplicity and internal edges even when the hard union silhouette is identical.',
                 'max(min signed edge distances) is zero on shared internal edges; relu(-distance) is zero for covered foreground, so this is not an inside-edge attraction penalty.',
-                'Triangle half-plane distance outside corners is not Euclidean distance to the union boundary.',
+                'Outside every triangle the coverage distance is the negative Euclidean distance to the nearest triangle edge segment, so the union distance is Euclidean distance to the hard triangle union.',
                 'These tests establish nonphysical optimization pressure from rasterization; they do not by themselves attribute a real centreline wiggle to this backend.'],
             'minimal_correction':'Use projected exterior/visible silhouette edges with bidirectional robust RGB contour distance; detach topology and visibility choices. Keep the old renderer available as a recorded baseline. Replacing union by max(sigmoid) alone does not remove internal-edge seams.'}
 
@@ -87,6 +87,35 @@ def test_same_hard_silhouette_is_not_same_soft_loss():
     assert max(row['soft_loss'] for row in grids)-min(row['soft_loss'] for row in grids)>.001
     assert all(row['covered_foreground_distance_attraction']<1e-9 for row in grids)
     assert np.linalg.norm(report['interior_vertex_motion_external_boundary_fixed'][1]['interior_vertex_loss_gradient'])>1e-6
+
+
+
+def test_thin_triangle_has_no_occupancy_along_edge_line_extension():
+    eye=torch.eye(4,dtype=torch.float64);k=torch.eye(3,dtype=torch.float64)
+    vertices=torch.tensor([[10.,40.,1.],[30.,40.,1.],[20.,40.02,1.]],dtype=torch.float64)
+    with torch.no_grad():
+        occupancy,distance=soft_silhouette(vertices,torch.tensor([[0,1,2]]),k,eye,eye,(64,64),return_distance=True)
+    assert abs(float(occupancy[40,20])-.5)<1e-6
+    assert float(occupancy[40,0])<1e-5 and float(occupancy[40,63])<1e-5
+    assert abs(float(distance[40,0])+10.)<1e-9 and abs(float(distance[40,63])+33.)<1e-9
+    assert abs(float(distance[0,20])+40.)<1e-9
+
+
+def test_edge_on_blade_occupancy_stays_near_projected_geometry():
+    from wfrl.nrel_reconstruction.model import BladeModel
+    model=BladeModel(dtype=torch.float64)
+    with torch.no_grad():
+        vertices=model()
+    rotation=torch.tensor([[0.,-1.,0.],[0.,0.,-1.],[1.,0.,0.]],dtype=torch.float64)
+    camera=torch.eye(4,dtype=torch.float64);camera[:3,:3]=rotation
+    camera[:3,3]=-rotation@torch.tensor([-120.,0.,30.],dtype=torch.float64)
+    k=torch.tensor([[200.,0.,159.5],[0.,200.,89.5],[0.,0.,1.]],dtype=torch.float64)
+    with torch.no_grad():
+        occupancy,distance=soft_silhouette(vertices,model.faces,k,camera,torch.eye(4,dtype=torch.float64),
+                                           (320,180),return_distance=True)
+    far=distance<-6
+    assert int(far.sum())>10000
+    assert float(occupancy[far].max())<.01
 
 
 if __name__=='__main__':

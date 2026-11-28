@@ -28,6 +28,10 @@ FORMAL_VALUE_OPTIONS = {
 }
 FORMAL_FLAG_OPTIONS = {'no_purge', 'obs_duty', 'recurrent'}
 _UNSPECIFIED_REASON = object()
+# Recorded when the drain deadline passes with a worker still alive; restart stays blocked
+# only until cleanup is later confirmed, when the reason is rewritten accordingly.
+_STOP_TIMEOUT_REASON = 'Stop timeout: backend cleanup unconfirmed; restart blocked'
+_LATE_CLEANUP_REASON = 'Stop timeout: backend cleanup finished after the stop deadline'
 
 
 def _aged_payload(payload, elapsed):
@@ -283,6 +287,8 @@ class BackendSession:
         confirmed = (inactive and not alive and not draining and not self._finalizing and cleanup_ok
                      and self._progress_reader is None and self._progress_dir is None
                      and self._formal_scene_dir is None)
+        if confirmed and self._lifecycle_reason and _STOP_TIMEOUT_REASON in self._lifecycle_reason:
+            self._lifecycle_reason = self._lifecycle_reason.replace(_STOP_TIMEOUT_REASON, _LATE_CLEANUP_REASON)
         self.cleanup_confirmed, self.worker_alive = confirmed, alive
         return before != (confirmed, alive, self.status, self._lifecycle_reason)
 
@@ -667,7 +673,7 @@ class BackendSession:
                         if error:
                             self._fail(error)
                         if alive:
-                            self._fail('Stop timeout: backend cleanup unconfirmed; restart blocked')
+                            self._fail(_STOP_TIMEOUT_REASON)
                         else:
                             resource_error = self._trainer_cleanup_error()
                             if resource_error:

@@ -233512,6 +233512,121 @@
         }
       ],
       "scope": "Original NREL trial/encoding PNG inputs plus camera video frame/geometry metadata and local MediaMTX configuration; original bytes retained."
+    },
+    {
+      "file": "blade-stiffness-s73-native-outputs-v1.tar.zst",
+      "topic": "blade-stiffness-s73",
+      "bytes": 38846983,
+      "sha256": "98cda22dde59f5aaa8f34fc07867651898eea66d6635fb8210cc47078a041a71",
+      "restore_root": null,
+      "files": [
+        {
+          "path": "runs/base/Case.T1.out",
+          "bytes": 7552090,
+          "sha256": "ef70c874da21875e3b310c7679d9116cf5ba97c87638c0db2c325622deba095f",
+          "original_sha256": "ef70c874da21875e3b310c7679d9116cf5ba97c87638c0db2c325622deba095f",
+          "text_portable": false
+        },
+        {
+          "path": "runs/minus1/Case.T1.out",
+          "bytes": 7552090,
+          "sha256": "4d3dac9a6f15baa962831ef7dd73cd975f211fc79a8d0475b9c3ac2547f5103d",
+          "original_sha256": "4d3dac9a6f15baa962831ef7dd73cd975f211fc79a8d0475b9c3ac2547f5103d",
+          "text_portable": false
+        },
+        {
+          "path": "runs/minus2/Case.T1.out",
+          "bytes": 7552090,
+          "sha256": "bfef03e66e731f9abd9f779b73c42c2255604b70df52ad066a0bec1189672017",
+          "original_sha256": "bfef03e66e731f9abd9f779b73c42c2255604b70df52ad066a0bec1189672017",
+          "text_portable": false
+        },
+        {
+          "path": "runs/plus1/Case.T1.out",
+          "bytes": 7552090,
+          "sha256": "5eeee27c4d474a037a8291f3481cd687c92c9e475fb0d8af883fd31a7e2015db",
+          "original_sha256": "5eeee27c4d474a037a8291f3481cd687c92c9e475fb0d8af883fd31a7e2015db",
+          "text_portable": false
+        },
+        {
+          "path": "runs/plus2/Case.T1.out",
+          "bytes": 7552090,
+          "sha256": "dc8ddc3a02b90171c3a67bcecab07fdcdc2774a5e8f2958a23915b59ebafc9b1",
+          "original_sha256": "dc8ddc3a02b90171c3a67bcecab07fdcdc2774a5e8f2958a23915b59ebafc9b1",
+          "text_portable": false
+        },
+        {
+          "path": "runs/refined_minus1/Case.T1.out",
+          "bytes": 7552090,
+          "sha256": "d4d0044d7d75339560e715eb71de1e808ee50aabb8bafa92950ae3d4a7f683c1",
+          "original_sha256": "d4d0044d7d75339560e715eb71de1e808ee50aabb8bafa92950ae3d4a7f683c1",
+          "text_portable": false
+        },
+        {
+          "path": "runs/refined_minus2/Case.T1.out",
+          "bytes": 7552090,
+          "sha256": "1957931cf8b885a5515e3f3a7d4a6954f8a9af6b71fc8cca8e16c50988116025",
+          "original_sha256": "1957931cf8b885a5515e3f3a7d4a6954f8a9af6b71fc8cca8e16c50988116025",
+          "text_portable": false
+        },
+        {
+          "path": "runs/refined_plus1/Case.T1.out",
+          "bytes": 7552090,
+          "sha256": "8891f8cd8d0f68ad09d2972b71da665af92611770a534fa253f6a5f79140c046",
+          "original_sha256": "8891f8cd8d0f68ad09d2972b71da665af92611770a534fa253f6a5f79140c046",
+          "text_portable": false
+        },
+        {
+          "path": "runs/refined_plus2/Case.T1.out",
+          "bytes": 7552090,
+          "sha256": "466dad1d6dd4033c505bdb72be7228496ec64ab473ec26fb8f8c3b2b714f4f4b",
+          "original_sha256": "466dad1d6dd4033c505bdb72be7228496ec64ab473ec26fb8f8c3b2b714f4f4b",
+          "text_portable": false
+        },
+        {
+          "path": "runs/repeat/Case.T1.out",
+          "bytes": 7552090,
+          "sha256": "a625fb3f8ce3042c40b4316ad6c6b9aec3a648861fe5b443b1a9f599036ee204",
+          "original_sha256": "a625fb3f8ce3042c40b4316ad6c6b9aec3a648861fe5b443b1a9f599036ee204",
+          "text_portable": false
+        },
+        {
+          "path": "split/inner_minus/Case.T1.out",
+          "bytes": 7552090,
+          "sha256": "c3599f62e4ebe6dec6dfb32440634100a493cdd1cec6742acc4e67b90c16e939",
+          "original_sha256": "c3599f62e4ebe6dec6dfb32440634100a493cdd1cec6742acc4e67b90c16e939",
+          "text_portable": false
+        },
+        {
+          "path": "split/inner_plus/Case.T1.out",
+          "bytes": 7552090,
+          "sha256": "0c57e0accbbdb125450ad81d0203c4e92b2c42547afbf123274d3a321e734bc8",
+          "original_sha256": "0c57e0accbbdb125450ad81d0203c4e92b2c42547afbf123274d3a321e734bc8",
+          "text_portable": false
+        },
+        {
+          "path": "split/outer_minus/Case.T1.out",
+          "bytes": 7552090,
+          "sha256": "15096312a1225ff54fea7698754ff220416bf5f6d66b386073ecbdfd1094f4c7",
+          "original_sha256": "15096312a1225ff54fea7698754ff220416bf5f6d66b386073ecbdfd1094f4c7",
+          "text_portable": false
+        },
+        {
+          "path": "split/outer_plus/Case.T1.out",
+          "bytes": 7552090,
+          "sha256": "8a0f039d45b03e977af98277fead09c001d15a6b3e8ddc9f0e836e06e4e20f40",
+          "original_sha256": "8a0f039d45b03e977af98277fead09c001d15a6b3e8ddc9f0e836e06e4e20f40",
+          "text_portable": false
+        },
+        {
+          "path": "split/reference/Case.T1.out",
+          "bytes": 7552090,
+          "sha256": "1c6192a6a2cef5eb5dd5674da2145a70300c3cd25bfe619bdd0711849763de21",
+          "original_sha256": "1c6192a6a2cef5eb5dd5674da2145a70300c3cd25bfe619bdd0711849763de21",
+          "text_portable": false
+        }
+      ],
+      "scope": "Fifteen native single-turbine FAST.Farm/BeamDyn output tables for wind seed 73. Extract into an empty working directory. The analysis scripts and recorded metrics are in docs/development/blade-world-model/evidence/s73 on main."
     }
   ],
   "supplemental_releases": [

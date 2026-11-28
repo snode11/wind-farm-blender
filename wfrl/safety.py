@@ -351,23 +351,27 @@ class SafetyLimiter:
         当前值距包线过远时只能逐步接近，不能保证一步进入包线。
         事件和内部状态使用 Driver 可提交的 float32 增量；实际转矩仍取决于后端。
         非有限原始指令对应的增量保持为零，不参与包线修正或生成修正事件。
+        缺少有限转矩或转速回读的机组没有可判定的包线，只提交 float32 增量，
+        不做修正也不生成事件。
         """
-        tq = np.asarray((measure or {}).get("torque",
-                                            np.full(self.n, np.nan)), float)
-        rpm = np.asarray((measure or {}).get("rotor_speed",
-                                             np.full(self.n, np.nan)), float)
-        base = np.where(np.isfinite(tq), tq, RATED_TORQUE)      # 当前绝对转矩
+        nan = np.full(self.n, np.nan)
+        tq = np.asarray((measure or {}).get("torque", nan), float).ravel()
+        rpm = np.asarray((measure or {}).get("rotor_speed", nan), float).ravel()
+        measured = np.isfinite(tq) & np.isfinite(rpm)
+        base = np.where(measured, tq, 0.0)                     # 当前绝对转矩
         t_vs = baseline_gen_torque(rpm)                        # 最优 TSR 的转矩
         t_lo = (1.0 - TORQUE_ENV_LO) * t_vs
         t_hi = (1.0 + TORQUE_ENV_HI) * t_vs
-        target = np.clip(base + v, t_lo, t_hi)                 # 限进包线的绝对值
+        target = np.where(measured, np.clip(base + v, t_lo, t_hi), base + v)
         lo, hi = STATE_BOUND["torque"]
         bound = STEP_BOUND["torque"]
         lower = np.maximum(-bound, lo - self.state["torque"])
         upper = np.minimum(bound, hi - self.state["torque"])
-        adj = np.clip(target - base, lower, upper).astype(np.float32).astype(float)
-        adj = np.where(finite, adj, 0.0)
-        changed = finite & ((np.abs(target - (base + v)) > 1e-6) | (np.abs(adj - v) > 1e-6))
+        requested = v.astype(np.float32).astype(float)
+        adj = np.where(measured, np.clip(target - base, lower, upper), v)
+        adj = np.where(finite, adj.astype(np.float32).astype(float), 0.0)
+        changed = finite & measured & ((np.abs(target - (base + v)) > 1e-6)
+                                       | (np.abs(adj - requested) > 1e-6))
         for i in np.where(changed)[0]:
             over = (base[i] + v[i]) > t_hi[i]
             incomplete = not t_lo[i] - 1e-6 <= base[i] + adj[i] <= t_hi[i] + 1e-6

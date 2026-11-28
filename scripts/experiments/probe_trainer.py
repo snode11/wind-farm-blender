@@ -1,11 +1,9 @@
 """后台训练线程的验收（需 mpiexec —— 真跑 FAST.Farm）。
 
 跑：
-    & "C:\\Program Files\\Microsoft MPI\\Bin\\mpiexec.exe" -n 1 `
-      "C:\\Users\\s1155\\.conda\\envs\\wfcrl\\python.exe" `
-      scripts/experiments/probe_trainer.py
+    mpiexec -n 1 python scripts/experiments/probe_trainer.py
 
-这是 D2 的一半：训练必须在后台线程跑，主线程能一直响应。所以判据不是"loss 降了"
+训练必须在后台线程跑，主线程能一直响应。所以判据不是"loss 降了"
 （几十步的 PPO 什么都说明不了），而是**线程行为**与**回路接线**：
 
   1. start() 立刻返回，主线程在训练期间保持可响应（模拟 UI 的渲染定时器）
@@ -17,7 +15,6 @@
   7. checkpoint 能被 Trainer._replay_policy 的口径加载
 """
 import os
-import subprocess
 import sys
 import time
 import traceback
@@ -29,22 +26,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(
 
 import torch                                                   # noqa: E402
 
+from scripts.experiments.fastfarm_processes import describe, running_fastfarm  # noqa: E402
 from wfrl.scene.schema import Scene, SensorSpec, Turbine        # noqa: E402
 from wfrl.studio.trainer import Snapshot, Trainer               # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CKPT = os.path.join(ROOT, "results", "checkpoints", "_probe_trainer.pt")
 FAILS = []
-
-
-def fastfarm_processes():
-    """Return FAST.Farm processes on both Windows and Unix hosts."""
-    cmd = (["tasklist"] if os.name == "nt"
-           else ["pgrep", "-f", "[F]AST.Farm"])
-    try:
-        return subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8').stdout
-    except FileNotFoundError:
-        return ""
 
 
 def check(name, cond, detail=""):
@@ -179,8 +167,8 @@ def main():
     check("训练线程无异常", tr.error is None, (tr.error or "")[-300:])
     if case_dir:
         check("算例目录已清", not os.path.exists(case_dir), case_dir)
-    out = fastfarm_processes()
-    check("无 FAST.Farm 孤儿进程", "FAST.Farm" not in out)
+    orphans = running_fastfarm()
+    check("无 FAST.Farm 孤儿进程", not orphans, describe(orphans))
 
     print("\n== 6. PPO 更新确实执行过 ==", flush=True)
     check("有训练记录", bool(tr.history), f"{len(tr.history)} 轮")

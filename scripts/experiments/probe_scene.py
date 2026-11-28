@@ -1,7 +1,7 @@
 """场景层 + 通道注册表的验收测试（纯离线，不起 FAST.Farm）。
 
 跑：
-    "C:\\Users\\s1155\\.conda\\envs\\wfcrl\\python.exe" scripts/experiments/probe_scene.py
+    python scripts/experiments/probe_scene.py
 
 验收点：
   1. 两份场景文件都能加载并通过校验
@@ -9,7 +9,7 @@
   3. 场景能生成 WFCRL 的 FarmCase，坐标与 YAML 一致
   4. 传感器注册表能按场景实例化，保真度分类齐全
   5. 传感器能在假 ctx 上出数，形状对得上
-  6. 抽稀按 rate_hz 生效
+  6. 抽稀按 rate_hz 生效（无 rate_hz 的传感器每步都出）
   7. 单个传感器抛异常不会打断整场（错误进通道而非冒泡）
 """
 import os
@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
 
 from wfrl.scene import SceneError, load_scene, dump_scene           # noqa: E402
-from wfrl.scene.schema import from_dict                             # noqa: E402
+from wfrl.scene.schema import SensorSpec, from_dict                 # noqa: E402
 from wfrl.channels import Fidelity, registry                        # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -122,6 +122,7 @@ def main():
         "power": np.array([2.1, 1.6, 1.5]),
         "yaw": np.zeros(n), "pitch": np.zeros(n),
         "pitch_meas": np.zeros(n), "torque": np.full(n, 4.0e4),
+        "rotor_speed": np.array([9.1, 8.4, 8.2]),
         "m_flap": np.random.RandomState(0).normal(6e3, 3e2, (n, 3)),
         "m_edge": np.random.RandomState(1).normal(4e3, 2e2, (n, 3)),
         "u_inf": 8.0, "t": 12.0, "_source": None,
@@ -138,11 +139,13 @@ def main():
                       str(v)[:60] if isinstance(v, dict) and "error" in v else "")
     check("power 形状", np.shape(topics["power"]) == (3,), str(np.shape(topics["power"])))
     check("m_flap 形状", np.shape(topics["m_flap"]) == (3, 3))
-    check("rotorspeed 有限", np.all(np.isfinite(topics["rotorspeed"])),
+    # rotorspeed 直读 OpenFAST RotSpeed（rpm），缺测时为 NaN，不由功率或转矩反算。
+    check("rotorspeed 透传直读转速", np.allclose(topics["rotorspeed"], ctx["rotor_speed"]),
           f"{np.round(topics['rotorspeed'], 2)}")
-    # 8 m/s、额定 12.1 rpm ⇒ 反解值必须落在额定以下的合理区间，否则是漏了齿轮箱速比
-    check("rotorspeed 在额定量级", bool(np.all(topics["rotorspeed"] < 13.0)),
-          f"max={topics['rotorspeed'].max():.2f} rpm")
+    no_speed = registry.get("rotorspeed")(sc3, SensorSpec(type="rotorspeed"), [0, 1, 2])
+    missing = no_speed.step({k: v for k, v in ctx.items() if k != "rotor_speed"})
+    check("rotorspeed 缺测保持 NaN", np.all(np.isnan(missing["rotorspeed"])),
+          f"{missing['rotorspeed']}")
     lid = topics["lidar"]
     npts = lidar.N_BEAM * len(lidar.RANGES)
     check("lidar 点云形状", np.shape(lid["points"]) == (1, npts, 3),
@@ -161,15 +164,13 @@ def main():
     print("\n== 6. 抽稀 ==")
     # dt=3 s ⇒ 采样周期(步) = ceil(1/(rate*3))，下限 1。
     #   acoustic 0.2 Hz → ceil(1.67) = 2 步一次
-    #   camera   0.5 Hz → ceil(0.67) = 1 步（比控制步慢的名义速率仍每步出，
-    #            因为控制步 3 s 已经比 2 s 的采样间隔长）
-    from wfrl.scene.schema import SensorSpec
+    #   camera   无 rate_hz → 每个控制步都出
     ac = registry.get("acoustic")(sc3, SensorSpec(type="acoustic"), [0, 1, 2])
     hits = [ac.step(ctx) is not None for _ in range(6)]
     check("acoustic 每 2 步出一次", hits == [True, False] * 3, str(hits))
     cam = registry.get("camera")(sc3, SensorSpec(type="camera"), [0])
     hits = [cam.step(ctx) is not None for _ in range(4)]
-    check("camera 周期 1 步（dt 已比采样间隔长）", all(hits), str(hits))
+    check("camera 无采样率，每步都出", all(hits), str(hits))
     # 真正会被抽稀的：比 dt 慢得多的速率
     slow = registry.get("acoustic")(sc3, SensorSpec(type="acoustic"), [0])
     slow.rate_hz = 0.05                      # 20 s 周期 ⇒ ceil(20/3) = 7 步

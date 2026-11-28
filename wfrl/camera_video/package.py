@@ -5,9 +5,9 @@ import json
 import math
 import os
 from pathlib import Path
-import tempfile
 
 from .media import read_frames, sha256, validate_video
+from .publication import open_staging
 
 
 def read_json(path):
@@ -19,9 +19,8 @@ def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
     try:
-        with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, prefix='.camera-json-',
-                                         delete=False, encoding='utf-8') as handle:
-            temporary = Path(handle.name)
+        temporary, handle = open_staging(path.parent, '.camera-json-', preserve_mode_of=path, text=True)
+        with handle:
             json.dump(value, handle, ensure_ascii=False, indent=2, allow_nan=False)
             handle.write('\n')
             handle.flush()

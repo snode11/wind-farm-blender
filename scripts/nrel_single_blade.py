@@ -8,7 +8,42 @@ import hashlib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from wfrl.nrel_reconstruction.artifact_paths import relocated_path
+from wfrl.nrel_reconstruction.artifact_paths import atomic_open, relocated_path
+
+
+RUN_SCHEMA = 'nrel-video-single-blade-run.v1'
+
+
+def freeze_reference(input_dir, reference):
+    """Store the observation reference in dataset.json and keep the run manifest hash current.
+
+    The pack run manifest beside ``algorithm-input`` records the dataset.json
+    SHA256. It must describe the file before the write; afterwards it records the
+    rewritten file. A reference rejected by ``load_bundle`` leaves both unchanged.
+    """
+    from wfrl.nrel_reconstruction.dataset import load_bundle, write_json
+    root = relocated_path(input_dir)
+    path = root/'dataset.json'
+    original = path.read_bytes()
+    run_path = root.parent/'manifest.json'
+    run = json.loads(run_path.read_text(encoding='utf-8')) if run_path.is_file() else None
+    if run is not None and run.get('schema') != RUN_SCHEMA:
+        run = None
+    if run is not None and run.get('dataset_sha256') != hashlib.sha256(original).hexdigest():
+        raise ValueError('Run manifest does not record the current dataset.json')
+    data = json.loads(original.decode('utf-8'))
+    data['reference_state'] = reference
+    write_json(path, data)
+    try:
+        load_bundle(root)
+    except Exception:
+        with atomic_open(path, 'wb') as handle:
+            handle.write(original)
+        raise
+    if run is not None:
+        run['dataset_sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
+        write_json(run_path, run)
+    return path
 
 
 def fit_bundle(input_dir, observation_dir, output_dir, config_file):
@@ -132,9 +167,8 @@ def main():
         result=decode_inspection(a.input,a.output,a.frames)
     elif a.command=='observe':
         from wfrl.nrel_reconstruction.observations import create_observations
-        from wfrl.nrel_reconstruction.dataset import write_json
         _,result=create_observations(a.input,a.output,a.fit_frames,a.heldout_frames,a.reference_frame,with_contours=a.with_contours)
-        p=Path(a.input)/'dataset.json';data=json.loads(p.read_text(encoding='utf-8'));data['reference_state']=result;write_json(p,data)
+        freeze_reference(a.input,result)
     elif a.command=='fit':
         result=fit_bundle(a.input,a.observations,a.output,a.config)
     else:

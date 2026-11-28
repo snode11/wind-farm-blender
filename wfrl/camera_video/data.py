@@ -15,7 +15,7 @@ import numpy as np
 
 from wfrl.lidar.moving_tower import horizontal_clearance
 
-CLEARANCE_DEFINITION = "tip-reference.same-global-height-moving-tower.signed-horizontal.v1"
+CLEARANCE_DEFINITION = "tip-reference.same-global-height-moving-tower.signed-horizontal.closed-section.v2"
 REFERENCE_DEFINITION = "physics.tip_reference.v1: perimeter-coordinate centroid of outermost of 19 solver AeroDyn sections"
 INTERPOLATION = {
     "blade": "linear deformation in moving pitched blade-root frame; linear unwrapped pose",
@@ -39,6 +39,21 @@ def interpolate_transform(a, b, alpha):
         raise ValueError("Rotation interpolation crossed an improper rotation")
     out[..., :3] = rotation
     return out
+
+
+def closed_section_range(tower, end_rings):
+    """Tip heights whose horizontal tower section is a closed wall polygon.
+
+    ``tower`` holds moved reference vertices and ``end_rings`` the vertex
+    indices of the lowest and highest reference rings. A moving end ring is
+    tilted, so inside its own height span the horizontal section is open.
+    Returns ``(lowest, highest)``.
+    """
+    bottom, top = (tower[ring, 2] for ring in end_rings)
+    # Every wall slab spans the heights between its rings, so the closed range
+    # starts above the bottom ring's highest vertex and ends below the top
+    # ring's lowest vertex.
+    return float(bottom.max()), float(top.min())
 
 
 def _rotation(axis, degrees):
@@ -113,6 +128,8 @@ class SourceGeometry:
         self.tower_station = np.argmin(abs(self.tower_reference[:, 2, None] - self.heights), axis=1)
         if not np.allclose(self.heights[self.tower_station], self.tower_reference[:, 2], atol=1e-6, rtol=0):
             raise ValueError("Reference tower vertices do not match source station heights")
+        self.tower_end_rings = tuple(np.flatnonzero(self.tower_station == station)
+                                     for station in (0, len(self.heights) - 1))
         # Applying an affine transform to the perimeter centroid is exactly the
         # centroid of the transformed perimeter (without display tip taper).
         self.tip_reference = self.blade_reference[:, -1].mean(axis=1)
@@ -217,8 +234,9 @@ class SourceGeometry:
                 blades.append(lo.reshape(-1, 3) + self.layout)
         clearance, valid, reasons = [], [], []
         nearest = np.full((3, 3), np.nan)
+        lowest, highest = closed_section_range(tower, self.tower_end_rings)
         for b, tip in enumerate(tips):
-            if tip[2] < tower[:, 2].min() or tip[2] > tower[:, 2].max():
+            if not lowest <= tip[2] <= highest:
                 distance, reason = None, "no_tower_section_at_tip_height"
             else:
                 try:

@@ -6,8 +6,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from wfrl.camera_video.data import (SourceGeometry, blade_root_frame,
-                                    build_frame_table, export_frame_data, frame_schedule)
+from wfrl.camera_video.data import (SourceGeometry, blade_root_frame, build_frame_table,
+                                    closed_section_range, export_frame_data, frame_schedule)
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'blender_frontend/wfrl_blender/assets/mappo'
@@ -35,6 +35,28 @@ def test_complete_clock_has_centers_bounded_exposures_and_no_endpoint(fps, count
 def test_bad_sampling_configuration_rejected(kwargs):
     with pytest.raises(ValueError):
         frame_schedule(117, 177, **kwargs)
+
+
+def test_closed_section_excludes_tilted_end_ring_span():
+    tower = np.zeros((6, 3))
+    tower[3:, 2] = [87.59, 87.60, 87.61]
+    assert closed_section_range(tower, (np.arange(3), np.arange(3, 6))) == pytest.approx((0, 87.59))
+
+
+def test_tip_inside_tilted_top_ring_span_has_no_clearance(source):
+    # Blade 1 is horizontal here and its tip lies inside the moving top ring's
+    # height span, where the horizontal tower section is an open polyline.
+    sample = source.sample(source.times[1495])
+    tower = sample['tower_points_world_m']
+    top = tower[source.tower_end_rings[1], 2]
+    assert top.min() < sample['tip_reference_world_m'][0, 2] <= top.max()
+    assert sample['clearance_m'][0] is None
+    assert sample['clearance_reason'][0] == 'no_tower_section_at_tip_height'
+    for index in range(0, len(source.times), 7):
+        sample = source.sample(source.times[index])
+        lowest, highest = closed_section_range(sample['tower_points_world_m'], source.tower_end_rings)
+        z = sample['tip_reference_world_m'][:, 2]
+        assert not np.any(sample['clearance_valid'] & ((z < lowest) | (z > highest)))
 
 
 def test_source_events_match_reference_definition(source):

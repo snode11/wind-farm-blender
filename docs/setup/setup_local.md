@@ -25,7 +25,7 @@ python -m pip install -r requirements.txt
 python -m pip check
 ```
 
-工作区的[恢复脚本](../../scripts/restore_wfcrl.py)校验公开 0.5.1 基础包与[随源码分发的补充包](../../dependencies/wfcrl-workspace-sources.tar.gz)，将两者还原为 `wfcrl-env/`。补充包提供实时风向、海上方向变换和 `compact24` 等研究入口所需的源码与模板。目标目录已存在时，同一条命令逐文件核对并列出缺失或内容不同的路径，保留本地修改、编译产物和其他额外文件。可用 `--destination /path/to/new-dir` 恢复独立副本。复现已发布的 0.5.1 时，从 `v0.5.1` 标签取得项目源码，在其根目录直接解压同版依赖包。公开附件见[交付说明](../PUBLICATION.md)。
+`main` 和 `v0.5.2` 的[恢复脚本](../../scripts/restore_wfcrl.py)校验公开 0.5.1 基础包与[随源码分发的补充包](../../dependencies/wfcrl-workspace-sources.tar.gz)，将两者还原为 `wfcrl-env/`。补充包提供实时风向、海上方向变换和 `compact24` 等研究入口所需的源码与模板。目标目录已存在时，同一条命令逐文件核对并列出缺失或内容不同的路径，保留本地修改、编译产物和其他额外文件。可用 `--destination /path/to/new-dir` 恢复独立副本。复现已发布的 0.5.1 时，从 `v0.5.1` 标签取得项目源码，在其根目录直接解压同版依赖包。公开附件见[交付说明](../PUBLICATION.md)。
 
 pip 同时安装 WFCRL 与根项目的可编辑包。Conda 安装 OpenFAST **3.5.3**（含原生 `FAST.Farm`）、OpenMPI、编译工具、FFmpeg 与 `pythonw`。[OpenFAST 官方安装说明](https://openfast.readthedocs.io/en/dev/source/install/)。`cmake<4` 用于编译资源包中的控制器工程，控制器编译和后端检查见下节。Blender 单独安装。
 

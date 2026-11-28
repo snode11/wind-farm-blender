@@ -7,6 +7,11 @@ from pathlib import Path
 
 import numpy as np
 
+import sys as _sys
+_ROOT = str(Path(__file__).resolve().parents[2])
+if _ROOT not in _sys.path:  # direct path runs need the repository root for scripts.*
+    _sys.path.insert(0, _ROOT)
+
 from scripts.experiments.compare_fastfarm_offshore import native_table
 from wfrl.inflow import file_sha256
 

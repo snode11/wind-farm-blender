@@ -8,7 +8,8 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import tempfile
+
+from .publication import open_staging
 
 
 def owned_process_options():
@@ -76,8 +77,8 @@ def _write_json_atomic(path, value):
     path = Path(path)
     writing = None
     try:
-        with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, prefix='.encoding-', delete=False, encoding='utf-8') as handle:
-            writing = Path(handle.name)
+        writing, handle = open_staging(path.parent, '.encoding-', preserve_mode_of=path, text=True)
+        with handle:
             json.dump(value, handle, indent=2)
             handle.flush()
             os.fsync(handle.fileno())

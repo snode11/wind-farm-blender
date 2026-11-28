@@ -1,0 +1,18 @@
+{
+  "true_h": -0.015,
+  "estimated_h": -0.014578550892781067,
+  "seed": 137,
+  "channels": [
+    "B1N049_TDxr",
+    "B1N025_MyL"
+  ],
+  "forecast_nrmse": [
+    0.021181907201746446,
+    0.023950832233441653
+  ],
+  "native_recheck_rms_fraction_by_channel": [
+    0.028359276267488447,
+    0.02624430243408501
+  ],
+  "native_recheck_scaled_rms_fraction": 0.028238648407941817
+}

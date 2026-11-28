@@ -88,3 +88,4 @@ example*.png
 
 /publication/blender-0.5.1/package/*.zip
 /publication/blender-0.5.1/delivery/
+/publication/blender-0.5.2/package/*.zip

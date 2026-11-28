@@ -118,6 +118,11 @@ def test_episode_summary_rejects_invalid_statistics(values):
         compare_eval.summarize('fixture', np.asarray(values))
 
 
+def test_seed_spread_uses_sample_standard_deviation():
+    assert pinned._seed_std(np.array([1., 3.])) == pytest.approx(np.sqrt(2.))
+    assert np.isnan(pinned._seed_std(np.array([1.])))
+
+
 @pytest.mark.parametrize('count', [0, -1, 1])
 def test_comparison_requires_multiple_episodes_before_loading_models(monkeypatch, count):
     called = []
@@ -227,7 +232,7 @@ def test_del_rejects_unrepresentable_equivalent_cycles(duration, frequency):
 
 
 def test_valid_summaries_and_phase_offsets_keep_existing_values():
-    assert compare_eval.summarize('fixture', np.array([1., 3.])) == (2., 1., 2)
+    assert compare_eval.summarize('fixture', np.array([1., 3.])) == pytest.approx((2., np.sqrt(2.), 2))
     assert static._tail_mean([1., 2., 3., 4., 5., 6.]) == 4.
     azimuth = np.arange(0, 2520.5, .5)
     cycles, grid, curves = response.phase_sample(azimuth, np.tile([1., 2., 3.], (len(azimuth), 1)))

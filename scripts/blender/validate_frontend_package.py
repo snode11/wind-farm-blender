@@ -178,8 +178,12 @@ def validate(args):
         result_path.write_text(json.dumps(result, indent=2), encoding='utf-8')
     save()
     try:
-        from build_extension import build
-        built = build(output/'package', dual_package=getattr(args, 'dual_package', None))
+        try:
+            from build_extension import build
+        except ModuleNotFoundError:
+            from scripts.blender.build_extension import build
+        built = build(output/'package', dual_package=getattr(args, 'dual_package', None),
+                      dual_tls_package=getattr(args, 'dual_tls_package', None))
         inventory = verify_archive(built.archive, built.inventory)
         checksum = built.checksum.read_text(encoding='utf-8').strip().split()
         assert checksum == [built.sha256, built.archive.name], 'checksum sidecar mismatch'
@@ -270,6 +274,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--dual-package', type=Path)
+    parser.add_argument('--dual-tls-package', type=Path)
     parser.add_argument('--blender', type=Path, default=Path('/Applications/Blender.app/Contents/MacOS/Blender'))
     parser.add_argument('--build-only', action='store_true')
     parser.add_argument('--timeout', type=float, default=240., help='Per subprocess timeout in seconds')

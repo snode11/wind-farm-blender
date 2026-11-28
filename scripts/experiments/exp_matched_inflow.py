@@ -13,8 +13,7 @@ FAST.Farm 侧会被写进 InflowWind 的 HWindSpeed，见 interface.py:437-456�
 零偏航是刻意的：不引入策略，任何差异都只能来自尾流模型本身。
 
 运行（FAST.Farm 需要 MPI 进程管理器）：
-    "/c/Program Files/Microsoft MPI/Bin/mpiexec.exe" -n 1 \
-        python3 exp_matched_inflow.py
+    mpiexec -n 1 python scripts/experiments/exp_matched_inflow.py
 """
 import os
 import json

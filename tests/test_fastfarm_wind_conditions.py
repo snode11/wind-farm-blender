@@ -733,3 +733,50 @@ def test_driver_input_read_failure_still_saves_rejection(case, fault):
         driver.reset()
     assert saved(rejected.value.record)["application"]["loaded_inputs"]["status"] == "not_applied"
     assert not case.spawns
+
+
+@pytest.mark.parametrize("keep_frames", [False, True])
+def test_live_wind_episodes_release_previous_frames_and_restore_base_case(case, monkeypatch, keep_frames):
+    class ArrayInput(InputFile):
+        """Expose turbine rows as the 2-D table FASTInputFile returns."""
+
+        def __init__(self, path):
+            super().__init__(path)
+            if "WindTurbines" in self:
+                self["WindTurbines"] = np.array(self["WindTurbines"], dtype=object)
+
+        def write(self, path):
+            Path(path).write_text(json.dumps(self, default=lambda value: value.tolist()), encoding="utf-8")
+
+    monkeypatch.setattr(interface, "FASTInputFile", ArrayInput)
+    monkeypatch.setattr(simul_utils, "FASTInputFile", ArrayInput)
+    # A real intercommunicator is false once disconnected.
+    monkeypatch.setattr(type(case.peer), "__bool__", lambda self: not self.disconnected, raising=False)
+    info = SimpleNamespace(Set=lambda *args: None, Free=lambda: None)
+    monkeypatch.setattr(interface.MPI, "Info", SimpleNamespace(Create=lambda: info), raising=False)
+    grid = {f"{key}{axis}_{level}": value for axis in "XYZ"
+            for key, level, value in (("N", "High", 3), ("N", "Low", 4), ("d", "Low", 10.))}
+    grid.update({f"{axis}0_Low": (-10. if axis != "Z" else 0.) for axis in "XYZ"})
+    rows = [[x, 0., 0., f'"T{i}.fst"', x - 10., -10., 0., 10., 10., 10.]
+            for i, x in enumerate((0., 500., 1000.), 1)]
+    case.edit(case.path, WindTurbines=rows, **grid)
+    for i in range(1, 4):
+        case.edit(case.path.parent / f"T{i}.fst", CompHydro=0, CompSub=0)
+    base = case.path.read_bytes()
+    itf = case.itf
+    itf.enable_live_wind(keep_frames=keep_frames)
+    directories = []
+    for _ in range(2):
+        itf.init()
+        case.peer.disconnected = False  # The in-memory peer stands for a newly spawned solver.
+        directories.append(itf._live_wind.directory)
+        assert InputFile(case.path)["Mod_AmbWind"] == 1
+        for _ in range(itf.max_iter):
+            case.peer.samples.append(([8., 8., 8.], [0., 0., 0.]))
+            itf.update_command(yaw=np.zeros(3))
+        assert case.peer.disconnected and itf.wind_record["status"] == "completed"
+        assert case.path.read_bytes() == base
+    assert directories[1].is_dir() and directories[0] != directories[1]
+    assert directories[0].is_dir() is keep_frames
+    reopened = interface.FastFarmInterface(3, str(case.path), max_iter=3, fast_farm_executable=sys.executable)
+    reopened.enable_live_wind()

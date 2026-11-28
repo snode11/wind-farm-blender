@@ -1,8 +1,7 @@
 """探一次 FAST.Farm 的 DisXY 切面：文件落在哪、什么格式、多大、多快。
 
 跑法：
-    & "C:\\Program Files\\Microsoft MPI\\Bin\\mpiexec.exe" -n 1 python \
-        -m scripts.experiments.probe_wake_vtk
+    mpiexec -n 1 python -m scripts.experiments.probe_wake_vtk
 
 要回答的问题（写解析器之前必须先知道，别猜）：
   1. 文件目录与命名（vtk_ff/ 还是案例根？.t 序号从 0 还是 1）

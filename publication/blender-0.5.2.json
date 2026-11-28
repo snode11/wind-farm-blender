@@ -1,0 +1,38 @@
+{
+  "schema": "wfrl.extension-release.v1",
+  "version": "0.5.2",
+  "extension_version": "0.5.2",
+  "release_url": "https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.2",
+  "archive": {
+    "name": "wfrl_blender-0.5.2.zip",
+    "path": "publication/blender-0.5.2/package/wfrl_blender-0.5.2.zip",
+    "bytes": 93045252,
+    "file_count": 245,
+    "sha256": "6a72e5cb7085089db9d9754f2febeab51b419809b3c34c6e40db0b7a882118f2",
+    "download_url": "https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2/wfrl_blender-0.5.2.zip",
+    "inventory_url": "https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2/wfrl_blender-0.5.2.inventory.json",
+    "checksum_url": "https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2/wfrl_blender-0.5.2.zip.sha256"
+  },
+  "source": {
+    "repository": "https://github.com/snode11/wind-farm-blender",
+    "branch": "main",
+    "synchronized_branch": "main",
+    "tag": "v0.5.2",
+    "archive_name": "wind-farm-blender-0.5.2.zip",
+    "download_url": "https://github.com/snode11/wind-farm-blender/archive/refs/tags/v0.5.2.zip",
+    "identity_record_url": "https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2/wfrl-delivery-0.5.2.json",
+    "archive_generator": "GitHub automatic source archive of v0.5.2"
+  },
+  "validation": {
+    "verification": "publication/blender-0.5.2/verification.json",
+    "daily_installation": "publication/blender-0.5.2/installation.json",
+    "scope": "发布核对覆盖扩展版本、安装包、文件清单和校验文件。Blender 5.2.1 LTS 的日常安装、设置及面板注册另见本机安装记录。",
+    "package_build": "PASS",
+    "tests": "NOT_RUN",
+    "isolated_installation": "NOT_RUN",
+    "window_gpu": "NOT_RUN",
+    "performance": "NOT_RUN",
+    "scientific_accuracy": "NOT_RUN"
+  },
+  "remote_asset_download_verification": false
+}

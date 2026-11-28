@@ -1,0 +1,101 @@
+{
+  "definition": "Half the native output difference under +/-1% stiffness at selected material stations. Contrast = inner minus outer. Sum = inner plus outer. Norm over time for each scalar observation.",
+  "superposition_window": {
+    "seconds": [
+      0.0,
+      10.0
+    ],
+    "samples": 401
+  },
+  "nuisance_projection_window": {
+    "seconds": [
+      0.025,
+      9.975
+    ],
+    "samples": 399
+  },
+  "repeat_comparison": {
+    "samples": 481,
+    "columns_including_time": 871,
+    "max_abs_numeric_difference": 0.0
+  },
+  "pitch_max_abs_deg_over_0_to_10_s": 0.0,
+  "max_pairwise_gen_torque_difference_kNm": {
+    "inner": 0.0026512200000006203,
+    "outer": 0.002096179999998782
+  },
+  "channels": {
+    "B1N049_TDxr": {
+      "unit": "(m)",
+      "whole_zone_signal_rms_401": 0.008618817114146304,
+      "inner_rms_401": 0.004151066472032911,
+      "outer_rms_401": 0.004467581223240896,
+      "superposition_mismatch_fraction_401": 0.0017245935271712213,
+      "cosine_between_zone_responses_401": 0.9994796730663836,
+      "contrast_rms_399": 0.0003463833743159857,
+      "contrast_after_common_mode_399": 0.00013910952236745238,
+      "contrast_after_nuisance_399": 9.26422601637896e-05,
+      "nuisance": "common zone direction, unconstrained constant offset and one time lag."
+    },
+    "B1N025_TDxr": {
+      "unit": "(m)",
+      "whole_zone_signal_rms_401": 0.0008138486296930782,
+      "inner_rms_401": 0.0006028548198164752,
+      "outer_rms_401": 0.00021474312091548638,
+      "superposition_mismatch_fraction_401": 0.0026565648412391622,
+      "cosine_between_zone_responses_401": 0.9755123583115881,
+      "contrast_rms_399": 0.0003968720936576618,
+      "contrast_after_common_mode_399": 7.01386141290488e-05,
+      "contrast_after_nuisance_399": 4.945262315861442e-05,
+      "nuisance": "common zone direction, unconstrained constant offset and one time lag."
+    },
+    "B1N025_MyL": {
+      "unit": "(N-m)",
+      "whole_zone_signal_rms_401": 1028.7868263982627,
+      "inner_rms_401": 525.9718878532838,
+      "outer_rms_401": 502.0631150702898,
+      "superposition_mismatch_fraction_401": 0.011455725731277025,
+      "cosine_between_zone_responses_401": 0.9932514131439157,
+      "contrast_rms_399": 64.44952579825528,
+      "contrast_after_common_mode_399": 59.80105300099694,
+      "contrast_after_nuisance_399": 40.247210757288684,
+      "nuisance": "common zone direction, unconstrained constant offset and one time lag."
+    },
+    "B1RootMyr": {
+      "unit": "(N-m)",
+      "whole_zone_signal_rms_401": 2489.0775954252936,
+      "inner_rms_401": 1315.0007093673194,
+      "outer_rms_401": 1180.7241836112348,
+      "superposition_mismatch_fraction_401": 0.023408311676757883,
+      "cosine_between_zone_responses_401": 0.9826294863430989,
+      "contrast_rms_399": 268.89145298723037,
+      "contrast_after_common_mode_399": 232.4293128418129,
+      "contrast_after_nuisance_399": 149.37852709588836,
+      "nuisance": "common zone direction, unconstrained constant offset and one time lag."
+    },
+    "tip_minus_middle": {
+      "unit": "(m)",
+      "whole_zone_signal_rms_401": 0.007805796051789853,
+      "inner_rms_401": 0.003548707176784039,
+      "outer_rms_401": 0.004257967953476603,
+      "superposition_mismatch_fraction_401": 0.001855966549110064,
+      "cosine_between_zone_responses_401": 0.9989570653168152,
+      "contrast_rms_399": 0.0007325223713938467,
+      "contrast_after_common_mode_399": 0.00017715214979508134,
+      "contrast_after_nuisance_399": 0.0001082077983191693,
+      "nuisance": "common zone direction, one time lag. Common spatial offset cancels."
+    }
+  },
+  "joint_root_x_positions_399": {
+    "channels": [
+      "B1N049_TDxr",
+      "B1N025_TDxr"
+    ],
+    "equal_units": "(m)",
+    "aggregation": "equal weight per coordinate and time",
+    "contrast_after_common_stiffness_only_rms_m": 0.0003159061864240185,
+    "with_one_shared_position_offset_and_one_shared_time_lag_rms_m": 9.343633400281223e-05,
+    "with_two_offsets_and_one_shared_time_lag_rms_m": 8.47621654510296e-05,
+    "with_two_offsets_and_two_time_lags_rms_m": 8.002505430529109e-05
+  }
+}

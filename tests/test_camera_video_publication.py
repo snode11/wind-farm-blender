@@ -134,6 +134,26 @@ class PublicationTests(unittest.TestCase):
             self.target.unlink()
         self.assertFalse(list(self.root.glob('.wfrl-*')))
 
+    @unittest.skipIf(os.name == 'nt', 'POSIX permission bits')
+    def test_published_and_rewritten_files_keep_ordinary_permissions(self):
+        from wfrl.camera_video import media, package
+        previous = os.umask(0o022)
+        self.addCleanup(os.umask, previous)
+        publication.publish(self.source, self.target)
+        self.assertEqual(self.target.stat().st_mode & 0o777, 0o644)
+        for write in (package.write_json, media._write_json_atomic):
+            with self.subTest(writer=write.__module__):
+                fresh = self.root / f'{write.__module__}.fresh.json'
+                write(fresh, {'value': 1})
+                self.assertEqual(fresh.stat().st_mode & 0o777, 0o644)
+                shared = self.root / f'{write.__module__}.shared.json'
+                shared.write_text('{}')
+                shared.chmod(0o664)
+                write(shared, {'value': 2})
+                self.assertEqual(shared.stat().st_mode & 0o777, 0o664)
+                self.assertEqual(shared.read_text(encoding='utf-8').count('2'), 1)
+        self.assertFalse([p for p in self.root.iterdir() if p.name.startswith('.')])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -36,6 +36,17 @@ def test_lidar_statistics_are_explicitly_synthetic():
         assert data['bts_spatial_interpolation'] is False
 
 
+def test_lidar_synthetic_fluctuation_matches_requested_ti():
+    scene = Scene(turbines=[Turbine('T1', 0, 0)])
+    sensor = NacelleLidar(scene, SensorSpec('lidar'), [0])
+    stats = SimpleNamespace(u_hub=8., ti=10.)
+    u = np.stack([sensor.sample({'_source': SimpleNamespace(bts=stats), 't': t})['lidar']['u']
+                  for t in np.arange(0., 7200., 2.)])
+    shear = u.mean(axis=0)
+    realized_ti = (u.std(axis=0) / shear).mean()
+    assert 0.07 < realized_ti < 0.11
+
+
 def test_vibration_sensor_accepts_missing_blade_loads_without_warning():
     sensor = object.__new__(VibrationSensor)
     sensor.scene = SimpleNamespace(n=3)
@@ -141,6 +152,18 @@ def test_lidar_beams_follow_each_nacelle_yaw_with_metre_ranges():
 def test_camera_rejects_nonfinite_and_invalid_geometry_parameters(params):
     with pytest.raises(ValueError, match="camera"):
         NacelleCamera(sensor_scene(), SensorSpec("camera", params=params), [0])
+
+
+@pytest.mark.parametrize("partial,components", [
+    ([1.5], dict(dx_down=1.5)),
+    ([1.5, 0.4], dict(dx_down=1.5, dy_lat=0.4))])
+def test_camera_custom_offset_forms_share_missing_component_defaults(partial, components):
+    poses = []
+    for params in (dict(mount="custom", offset=partial), dict(mount="custom", **components)):
+        camera = NacelleCamera(sensor_scene(), SensorSpec("camera", params=params), [0])
+        poses.append(camera.camera_pose({"yaw": [0., 0., 0.]}, 0)[0])
+    np.testing.assert_allclose(poses[0], poses[1])
+    assert camera._custom_offset()[2] == pytest.approx(-0.03 * NacelleCamera.TIP_R)
 
 
 def test_camera_rejects_malformed_yaw_without_a_finite_looking_pose():

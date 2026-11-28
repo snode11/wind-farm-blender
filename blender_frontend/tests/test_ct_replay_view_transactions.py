@@ -208,6 +208,38 @@ def test_split_layout_failure_restores_completed_child_view(views):
     assert_view_unchanged(v)
 
 
+@pytest.mark.parametrize('mode', ['DOWN', 'NACELLE'])
+def test_split_layout_failure_restores_child_gimbal_camera(views, mode):
+    v = views
+    name = 'WFRL.Camera.T1.' + ('NacelleGimbal' if mode == 'NACELLE' else 'Gimbal')
+    existing = v.scene.objects.get(name)
+    original = (None if existing is None else
+                (existing.location, existing.rotation_euler, vars(existing.data).copy()))
+    remove = v.panel.bpy.data.objects.remove = Mock()
+
+    def child(**_kwargs):
+        camera = v.scene.objects.get(name)
+        if camera is None:
+            camera = v.scene.objects[name] = Object(name)
+            camera.data.users = 1
+        camera.location, camera.rotation_euler = (5., 5., 5.), (1., 1., 1.)
+        camera.data.lens = 12.
+        v.scene.camera = camera
+        return {'FINISHED'}
+
+    operator = v.panel.WFRL_OT_FarmSplitView()
+    operator.mode, operator.report = mode, Mock()
+    v.panel.bpy.ops.wfrl.farm_flex_view.side_effect = child
+    v.cameras.set_view_layout.side_effect = RuntimeError('split unavailable')
+    assert operator.execute(v.context) == {'CANCELLED'}
+    if existing is None:
+        remove.assert_called_once_with(v.scene.objects[name], do_unlink=True)
+    else:
+        remove.assert_not_called()
+        assert (existing.location, existing.rotation_euler, vars(existing.data)) == original
+    assert v.scene.camera is v.initial['camera']
+
+
 def test_farm_view_waits_for_gimbal_cleanup(views):
     v = views
     v.gimbal._ACTIVE = NS(finish=Mock())

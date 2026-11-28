@@ -136,12 +136,14 @@ class NacelleLidar(Sensor):
         else:
             ti = 0.0
         # 测量点的合成纵向风速：轮毂层均值 + 高度切变 + 确定性脉动。
-        # 切变用 IEC 的幂律 alpha=0.14。脉动幅度按 TI，用点坐标做确定性哈希，
-        # 保证同一位置每步给出连续变化而不是白噪声闪烁。
+        # 切变用 IEC 的幂律 alpha=0.14。脉动用点坐标做确定性哈希，保证同一
+        # 位置每步给出连续变化而不是白噪声闪烁。三个正弦之积的时间 RMS 为
+        # (1/√2)³，乘 2√2 后脉动 RMS 约为 1，合成点的时间 TI 与所用 TI 同量级。
         z = pts[..., 2]
         shear = np.power(np.clip(z / self.scene.hub_height, 1e-3, None), 0.14)
         phase = float(ctx.get("t", 0.0)) * 0.15
-        seedfield = (np.sin(pts[..., 0] * 0.013 + phase)
+        seedfield = (2.0 * np.sqrt(2.0)
+                     * np.sin(pts[..., 0] * 0.013 + phase)
                      * np.cos(pts[..., 1] * 0.021 - phase * 0.7)
                      * np.sin(pts[..., 2] * 0.017 + phase * 0.3))
         u = u0 * shear * (1.0 + ti * seedfield)
@@ -321,21 +323,23 @@ class NacelleCamera(Sensor):
         """自定义挂机点位：相对真实轮毂中心的三维偏移 (dx_down, dy_lat, dz_vert)，
         真实尺度、单位 m、机舱系。
 
-        接受两种写法（都可选，缺省 0）：
-          offset: [dx_down, dy_lat, dz_vert]    # 列表，一次给三个
+        接受两种写法，缺省分量相同（dx_down=0、dy_lat=0、dz_vert=−0.03·TipRad，
+        与预设挂点的竖直下移一致）：
+          offset: [dx_down, dy_lat, dz_vert]    # 列表，可只给前 1~2 个
           或分量键 dx_down / dy_lat / dz_vert   # 单独给，便于数值微调/拖拽回写
+        两种写法同时出现时以 offset 为准。
 
         dx_down 沿下风向（+ 朝塔筒）、dy_lat 沿机舱横向（+ 朝右手侧）、dz_vert 竖直
         （+ 向上）。dy_lat 目前只影响相机位置的横向摆放（camera_pose 已把它计入）。
         """
+        defaults = (0.0, 0.0, -0.03 * self.TIP_R)
         off = self.params.get("offset")
         if off is not None:
             vals = [float(v) for v in off]
-            vals += [0.0] * (3 - len(vals))
+            vals += list(defaults[len(vals):])
             return vals[0], vals[1], vals[2]
-        return (float(self.params.get("dx_down", 0.0)),
-                float(self.params.get("dy_lat", 0.0)),
-                float(self.params.get("dz_vert", -0.03 * self.TIP_R)))
+        return tuple(float(self.params.get(key, default))
+                     for key, default in zip(("dx_down", "dy_lat", "dz_vert"), defaults))
 
     def camera_pose(self, ctx, i, scale=1.0):
         """第 indices[i] 台该相机的 (position, focal_point, up, fov)。

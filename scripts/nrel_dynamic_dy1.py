@@ -99,14 +99,46 @@ def checked_observations(input_root, observation_root, native_root, selected):
     return observations, data, calibration, moves, signatures
 
 
+def checked_grid(values):
+    """Return a finite, strictly increasing per-axis candidate grid."""
+    import numpy as np
+    if (not isinstance(values, list) or len(values) < 2
+            or any(type(v) not in (int, float) or not np.isfinite(v) for v in values)
+            or any(a >= b for a, b in zip(values, values[1:]))):
+        raise ValueError('q grid must be a finite strictly increasing list with at least two values')
+    return list(values)
+
+
+def checked_image_size(size, calibration):
+    """Fit size whose scale to every calibrated native image is one isotropic factor.
+
+    Returns the native-pixel factor per fit pixel for each camera/frame key.
+    """
+    if (not isinstance(size, list) or len(size) != 2
+            or any(type(v) is not int or v <= 1 for v in size)):
+        raise ValueError('Image size must be two integers greater than one')
+    scales = {}
+    for key, cal in calibration.items():
+        if cal['width'] * size[1] != cal['height'] * size[0] or size[0] > cal['width']:
+            raise ValueError('Image size must keep the native aspect ratio within native dimensions')
+        scales[key] = cal['width'] / size[0]
+    return tuple(size), scales
+
+
 def ambiguity_summary(rows, tolerance_px):
-    """Finite-grid range, retaining missingness; never a confidence interval."""
+    """Finite-grid range, retaining missingness; never a confidence interval.
+
+    A best state is on the search boundary when one of its components equals the
+    smallest or largest per-axis value among all candidate rows.
+    """
     import numpy as np
     if not np.isfinite(tolerance_px) or tolerance_px < 0:
         raise ValueError('Invalid equivalence tolerance')
     valid = [r for r in rows if r['valid_image_terms'] and np.isfinite(r['native_mean_distance_px'])]
     if not valid:
         return {'status': 'UNAVAILABLE', 'reason': 'no valid candidate image terms', 'd_range_m': None}
+    components = [v for r in rows for v in r['q_m']]
+    low, high = min(components), max(components)
     best = min(valid, key=lambda r: r['native_mean_distance_px'])
     equivalent = [r for r in valid if r['native_mean_distance_px'] <= best['native_mean_distance_px'] + tolerance_px]
     ds = [r['candidate_d_m'] for r in equivalent]
@@ -114,7 +146,7 @@ def ambiguity_summary(rows, tolerance_px):
             'best_native_mean_distance_px': best['native_mean_distance_px'],
             'equivalent_state_count': len(equivalent), 'equivalent_q_m': [r['q_m'] for r in equivalent],
             'd_range_m': [min(ds), max(ds)], 'd_span_m': max(ds) - min(ds),
-            'search_boundary_best': any(abs(v) == .5 for v in best['q_m']),
+            'search_boundary_best': any(v in (low, high) for v in best['q_m']),
             'not_a_confidence_interval': True}
 
 
@@ -159,9 +191,9 @@ def run(args):
     planes = {r['frame_id']: r for r in plane_rows}
     if len(planes) != data['sampling']['frame_count_per_camera'] or len(plane_rows) != len(planes):
         raise ValueError('Incomplete or duplicate ideal plane sequence')
-    size = tuple(protocol['budget']['image_size'])
+    size, native_scale = checked_image_size(protocol['budget']['image_size'], calibration)
     prepared = _prepare(observations, size, 'cpu', require_contours=True)
-    grid = list(itertools.product(protocol['candidate_model']['q_grid_per_axis_m'], repeat=2))
+    grid = list(itertools.product(checked_grid(protocol['candidate_model']['q_grid_per_axis_m']), repeat=2))
     signatures = {str(p): digest(p) for p in [binding_path, protocol_path, Path(args.model).resolve(), Path(args.plane).resolve(), Path(__file__).resolve()]}
     signatures.update(binding['files'])
     signatures.update(input_signatures)
@@ -193,7 +225,7 @@ def run(args):
                         size, obs['labels'], obs['contour_points'], candidate_valid_mask=obs['contour_valid'],
                         uncertainty_px=obs['contour_uncertainty_px'])
                     valid = bool(terms['contour_terms_available'].item())
-                    metric = .5 * (float(terms['candidate_to_observed_mean_px']) + float(terms['observed_to_candidate_mean_px'])) * 1920 / size[0]
+                    metric = .5 * (float(terms['candidate_to_observed_mean_px']) + float(terms['observed_to_candidate_mean_px'])) * native_scale[(obs['camera_id'], frame)]
                     image_rows.append({'camera_id': obs['camera_id'], 'valid': valid,
                                        'loss': float(loss) if valid else None,
                                        'native_mean_distance_px': metric if valid else None})

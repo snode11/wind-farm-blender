@@ -5,9 +5,42 @@ import ctypes
 import errno
 import os
 from pathlib import Path
+import secrets
 import shutil
+import stat
 import sys
 import tempfile
+
+
+def open_staging(directory, prefix, *, preserve_mode_of=None, text=False):
+    """Create a new private-name staging file and return ``(path, handle)``.
+
+    The file gets the permissions an ordinary ``open()`` would give under the
+    process umask. When ``preserve_mode_of`` names an existing file, its mode
+    is copied instead, so replacing a file keeps its permissions.
+    """
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NOFOLLOW', 0)
+    for _ in range(100):
+        path = Path(directory) / f'{prefix}{secrets.token_hex(8)}'
+        try:
+            fd = os.open(path, flags, 0o666)
+        except FileExistsError:
+            continue
+        break
+    else:
+        raise FileExistsError(errno.EEXIST, 'No unused staging name', str(directory))
+    try:
+        if preserve_mode_of is not None and hasattr(os, 'fchmod'):
+            try:
+                os.fchmod(fd, stat.S_IMODE(os.stat(preserve_mode_of).st_mode))
+            except FileNotFoundError:
+                pass
+        handle = os.fdopen(fd, 'w' if text else 'wb', **({'encoding': 'utf-8'} if text else {}))
+    except BaseException:
+        os.close(fd)
+        path.unlink(missing_ok=True)
+        raise
+    return path, handle
 
 
 def commit_exclusive(source, destination):
@@ -69,8 +102,8 @@ def publish(source, destination, *, before_commit=None, on_stage=None):
         raise FileExistsError(destination)
     staging, identity = None, None
     try:
-        with tempfile.NamedTemporaryFile(prefix='.wfrl-video-', dir=destination.parent, delete=False) as handle:
-            staging = Path(handle.name)
+        staging, handle = open_staging(destination.parent, '.wfrl-video-')
+        with handle:
             identity = os.fstat(handle.fileno())
             if on_stage is not None:
                 on_stage(staging, identity)

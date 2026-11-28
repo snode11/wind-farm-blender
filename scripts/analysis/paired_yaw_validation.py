@@ -10,6 +10,11 @@ import re
 import numpy as np
 from openfast_toolbox.tools.fatigue import rainflow_astm
 
+import sys as _sys
+_ROOT = str(Path(__file__).resolve().parents[2])
+if _ROOT not in _sys.path:  # direct path runs need the repository root for scripts.*
+    _sys.path.insert(0, _ROOT)
+
 from wfrl.inflow import file_sha256
 from scripts.analysis.blade_del import (damage_equivalent_load, rainflow_four_point, read_beamdyn,
                                        validate_clock, window_slice)

@@ -1,0 +1,134 @@
+{
+  "frozen_model_sha256": "218bbb475df7944ac4a067178c51d46e1ad5c28b8eebc63127800574d60f45c4",
+  "training_groups": [
+    "s73",
+    "s42",
+    "u12",
+    "pitch",
+    "ti16",
+    "s105"
+  ],
+  "heldout_seed": 91,
+  "forecast_seconds_including_io": 0.0553624170133844,
+  "channels": {
+    "B1N049_TDxr": {
+      "range_normalized_forecast": 0.022959040922004504,
+      "healthy_range_normalized": 0.023053166359644522,
+      "test_range_normalized": 0.045597285867687104,
+      "rmse": 0.13959049937146129,
+      "gradient_relative_l2": 0.062468330228605026,
+      "gradient_cosine": 0.9985815293026461
+    },
+    "B1N025_TDxr": {
+      "range_normalized_forecast": 0.021170195357235064,
+      "healthy_range_normalized": 0.021234835785887085,
+      "test_range_normalized": 0.041638504418259864,
+      "rmse": 0.01714671939949796,
+      "gradient_relative_l2": 0.07482266767808399,
+      "gradient_cosine": 0.9977474466129288
+    },
+    "B1N049_TDyr": {
+      "range_normalized_forecast": 0.03042019918578846,
+      "healthy_range_normalized": 0.030410931166739128,
+      "test_range_normalized": 0.042043141930434985,
+      "rmse": 0.03927664320425746,
+      "gradient_relative_l2": 0.07226996226525871,
+      "gradient_cosine": 0.9974641869438068
+    },
+    "B1N025_MyL": {
+      "range_normalized_forecast": 0.024834879908546693,
+      "healthy_range_normalized": 0.02480829255580595,
+      "test_range_normalized": 0.04900888114022145,
+      "rmse": 74169.33353415896,
+      "gradient_relative_l2": 0.24498578092128787,
+      "gradient_cosine": 0.9805059578654853
+    },
+    "B2N049_TDxr": {
+      "range_normalized_forecast": 0.028242367906446002,
+      "healthy_range_normalized": 0.028241729131021503,
+      "test_range_normalized": 0.059984798603248186,
+      "rmse": 0.1790256427031169,
+      "gradient_relative_l2": 0.9159211521660657,
+      "gradient_cosine": 0.6268134666169058
+    },
+    "B2N025_TDxr": {
+      "range_normalized_forecast": 0.027411310147010322,
+      "healthy_range_normalized": 0.027411499130432733,
+      "test_range_normalized": 0.0600874297396811,
+      "rmse": 0.023204318641620748,
+      "gradient_relative_l2": 0.7782645207820905,
+      "gradient_cosine": 0.7120055777289018
+    },
+    "B2N049_TDyr": {
+      "range_normalized_forecast": 0.03682980543515851,
+      "healthy_range_normalized": 0.036827424795623204,
+      "test_range_normalized": 0.05547061509674387,
+      "rmse": 0.05052186392938151,
+      "gradient_relative_l2": 0.14735734949111104,
+      "gradient_cosine": 0.9891939957144409
+    },
+    "B2N025_MyL": {
+      "range_normalized_forecast": 0.031064053264770745,
+      "healthy_range_normalized": 0.031063457131208522,
+      "test_range_normalized": 0.06680825274588026,
+      "rmse": 97239.6049875641,
+      "gradient_relative_l2": 0.5869797659595287,
+      "gradient_cosine": 0.8182805172942699
+    },
+    "B3N049_TDxr": {
+      "range_normalized_forecast": 0.028091897464548793,
+      "healthy_range_normalized": 0.028096235553782743,
+      "test_range_normalized": 0.05367181245989511,
+      "rmse": 0.17717092561512413,
+      "gradient_relative_l2": 2.072500427894736,
+      "gradient_cosine": 0.27067366453018665
+    },
+    "B3N025_TDxr": {
+      "range_normalized_forecast": 0.025302885129208717,
+      "healthy_range_normalized": 0.02530802587612691,
+      "test_range_normalized": 0.04948789262476915,
+      "rmse": 0.021676328073402286,
+      "gradient_relative_l2": 1.1418708512251308,
+      "gradient_cosine": 0.5629482400327914
+    },
+    "B3N049_TDyr": {
+      "range_normalized_forecast": 0.027706524951245835,
+      "healthy_range_normalized": 0.027732368997018673,
+      "test_range_normalized": 0.037050877334369445,
+      "rmse": 0.04090584704487361,
+      "gradient_relative_l2": 0.1642921072044489,
+      "gradient_cosine": 0.986597908265766
+    },
+    "B3N025_MyL": {
+      "range_normalized_forecast": 0.030612325162629902,
+      "healthy_range_normalized": 0.030617558770457586,
+      "test_range_normalized": 0.05989738404849756,
+      "rmse": 95814.26031050632,
+      "gradient_relative_l2": 1.2247189616985845,
+      "gradient_cosine": 0.5099525184847228
+    },
+    "GenPwr": {
+      "range_normalized_forecast": 0.011777846353692915,
+      "healthy_range_normalized": 0.01177761388155625,
+      "test_range_normalized": 0.3031045901915144,
+      "rmse": 41.860179711891845,
+      "gradient_relative_l2": 0.18619502821067918,
+      "gradient_cosine": 0.983687223798568
+    }
+  },
+  "infer": {
+    "h": 0.02,
+    "loss0": 0.0005968624208971053,
+    "loss": 0.0005646809349189281,
+    "seconds": 0.07527679100167006,
+    "at_bound": true
+  },
+  "infer-delta": {
+    "h": 0.014331280263647064,
+    "loss0": 2.166364151433359e-06,
+    "loss": 1.3690492631607974e-08,
+    "seconds": 0.09882095898501575,
+    "at_bound": false
+  },
+  "native_step": 0.014860902537082015
+}

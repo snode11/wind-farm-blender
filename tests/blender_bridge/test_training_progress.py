@@ -176,3 +176,22 @@ def test_interactive_statistics_keep_actual_reward_semantics():
     assert record['stats']['value_loss']['value'] == .3
     snapshot.phase = 'sampling'
     assert progress.interactive_progress(snapshot, 'run', 3)['stats'] == {}
+
+
+def test_reader_orders_by_counters_and_tolerates_wall_clock_steps(tmp_path, monkeypatch):
+    path = tmp_path / 'run.jsonl'
+    clock = iter([1000., 999.5, 1001.])  # a system clock step backwards between records
+    monkeypatch.setattr(time, 'time', lambda: next(clock, 1001.))
+    writer = TrainingProgressWriter(path, 'run')
+    writer.progress('warmup', 1)
+    writer.step, writer.agent_step = 3, 9
+    writer.progress('sampling')
+    writer.close()
+    events, errors = [], []
+    reader = TrainingProgressReader(path, 'run', events.append, errors.append)
+    reader.read_available(final=True)
+    assert not errors and [e['step'] for e in events] == [0, 3]
+
+    path.write_text(path.read_text(encoding='utf-8') + json.dumps(dict(events[0], step=1)) + '\n', encoding='utf-8')
+    reader.read_available(final=True)
+    assert errors == ['Training observability: progress record order regressed']

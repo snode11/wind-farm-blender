@@ -12,9 +12,7 @@ probe_multictrl.py 已经把纯逻辑（维度派生、缩放、路由、约束�
   5 快照里三通道位姿齐全，够 Studio 驱动叶片变桨/自转/尾流偏转
 
 需 mpiexec：
-    & "C:\\Program Files\\Microsoft MPI\\Bin\\mpiexec.exe" -n 1 `
-      "C:\\Users\\s1155\\.conda\\envs\\wfcrl\\python.exe" `
-      scripts/experiments/probe_multictrl_ff.py
+    mpiexec -n 1 python scripts/experiments/probe_multictrl_ff.py
 """
 import os
 import sys

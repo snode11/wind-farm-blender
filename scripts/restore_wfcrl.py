@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 BASE_SHA256 = '26490ae4af9abaa65d594eb51a99a6101f9a909b9c984540a23936adbf07b156'
 WORKSPACE_SOURCES = ROOT / 'dependencies' / 'wfcrl-workspace-sources.tar.gz'
-WORKSPACE_SHA256 = '49fbc0844b167e6715f16c4a3a6c23ffdd733bbbc3570939ad5fc32423a66370'
+WORKSPACE_SHA256 = 'd81645b849c31e5b78cd8495a67425934d45cf03b098f9292c70bf4b3163cf4c'
 
 
 def unpack(archive, expected_sha256, staging):
@@ -29,6 +29,8 @@ def digest(path):
 
 
 def restore(archive, destination):
+    # Staging shares the destination's filesystem, so the final rename stays atomic.
+    destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix='.wfcrl-restore-', dir=destination.parent) as temp:
         staging = Path(temp)
         unpack(archive, BASE_SHA256, staging)
