@@ -114,6 +114,8 @@ def _gpu_renderer():
 
 def _configure(scene, fmt, temp_dir, size):
     render = scene.render
+    if _JOB.get('scene') == scene:
+        _JOB.setdefault('saved_filter_size', render.filter_size)
     render.resolution_x, render.resolution_y = size
     render.resolution_percentage = 100
     render.use_compositing = render.use_sequencer = render.use_multiview = False
@@ -181,7 +183,9 @@ def _restore(job):
         render = scene.render
         render.filepath, render.resolution_percentage = job['saved_filepath'], job['saved_percentage']
         render.resolution_x, render.resolution_y = job['saved_size']
-        synth.set_noise_grid(scene, *job['saved_size'])
+        if 'saved_filter_size' in job:
+            render.filter_size = job['saved_filter_size']
+        synth.set_noise_grid(scene, *job['saved_size'], percentage=job['saved_percentage'])
     except (ReferenceError, AttributeError):
         pass
     finally:

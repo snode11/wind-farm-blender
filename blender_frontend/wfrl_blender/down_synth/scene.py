@@ -323,12 +323,14 @@ def _look_group():
     group.interface.new_socket('Color', in_out='OUTPUT', socket_type='NodeSocketColor')
     n = _Nodes(group)
     inputs, outputs = n.node('NodeGroupInput'), n.node('NodeGroupOutput')
-    saturation = n.node('ShaderNodeHueSaturation')
-    _socket(saturation.inputs, 'Hue').default_value = .5
-    n.link(n.value('Saturation', 1.0), _socket(saturation.inputs, 'Saturation'))
-    n.link(inputs.outputs['Color'], _socket(saturation.inputs, 'Color'))
+    color = inputs.outputs['Color']
+    luma = n.node('ShaderNodeVectorMath', 'Rec.709 Luma', operation='DOT_PRODUCT')
+    n.link(color, luma.inputs[0])
+    luma.inputs[1].default_value = (.2126, .7152, .0722)
+    saturated = n.mix_color(n.value('Saturation', 1.0), luma.outputs['Value'], color)
+    saturated.node.clamp_factor = False
     contrast = n.node('ShaderNodeBrightContrast')
-    n.link(saturation.outputs[0], _socket(contrast.inputs, 'Color'))
+    n.link(saturated, _socket(contrast.inputs, 'Color'))
     n.link(n.value('Contrast', 0.0), _socket(contrast.inputs, 'Contrast'))
     tint = n.node('ShaderNodeRGB', 'Tint')
     tint.outputs[0].default_value = (1, 1, 1, 1)
@@ -487,28 +489,41 @@ def _drop_alpha(n):
 
 
 def _noise_material(name, width, height):
+    """Linear sensor noise: uniform relative gain ±Amount and independent read noise ±0.01 × Amount."""
     material, n = _material(name, blended=True)
     amount = n.value('Amount', 0.0)
-    _, _, uv = n.uv()
+    window = n.node('ShaderNodeTexCoord').outputs['Window']
     pixels = n.node('ShaderNodeVectorMath', 'PixelGrid', operation='MULTIPLY')
-    n.link(uv, pixels.inputs[0])
-    pixels.inputs[1].default_value = (width, height, 1.0)
+    n.link(window, pixels.inputs[0])
+    pixels.inputs[1].default_value = (width, height, 0.0)
     floor = n.node('ShaderNodeVectorMath', 'PixelFloor', operation='FLOOR')
     n.link(pixels.outputs[0], floor.inputs[0])
     noise = n.node('ShaderNodeTexWhiteNoise', noise_dimensions='4D')
     n.link(floor.outputs[0], noise.inputs['Vector'])
     n.link(n.value('Time', 0.0), noise.inputs['W'])
-    # Scaled through the look so the speckle follows the overall brightness and tint.
-    grey = n.math('MULTIPLY', noise.outputs['Value'], .75)
-    _emit(n, grey, amount)
+    channels = n.node('ShaderNodeSeparateColor', mode='RGB')
+    n.link(noise.outputs['Color'], channels.inputs[0])
+    shot = n.math('SUBTRACT', channels.outputs['Red'], .5)
+    read = n.math('SUBTRACT', channels.outputs['Green'], .5)
+    amplitude = n.math('MULTIPLY', 2.0, amount)
+    transmission = n.node('ShaderNodeBsdfTransparent')
+    n.link(n.math('ADD', 1.0, n.math('MULTIPLY', amplitude, shot)), transmission.inputs['Color'])
+    # EEVEE's Background closure carries a signed radiance offset through the blended surface.
+    offset = n.node('ShaderNodeBackground', 'Read Noise')
+    n.link(read, offset.inputs['Color'])
+    n.link(n.math('MULTIPLY', .01, amplitude), offset.inputs['Strength'])
+    combined = n.node('ShaderNodeAddShader')
+    n.link(transmission.outputs[0], combined.inputs[0])
+    n.link(offset.outputs[0], combined.inputs[1])
+    n.link(combined.outputs[0], n.node('ShaderNodeOutputMaterial').inputs['Surface'])
     return material, pixels
 
 
-def set_noise_grid(scene, width, height):
+def set_noise_grid(scene, width, height, percentage=100):
     """Sensor noise cells follow the output pixel grid."""
     node = obj(scene, 'Noise').active_material.node_tree.nodes.get('PixelGrid')
     if node is not None:
-        node.inputs[1].default_value = (float(width), float(height), 1.0)
+        node.inputs[1].default_value = (max(1, width * percentage // 100), max(1, height * percentage // 100), 0.0)
 
 
 def _vignette_alpha(n):
@@ -516,7 +531,8 @@ def _vignette_alpha(n):
     dx = n.math('MULTIPLY', n.math('SUBTRACT', x, .5), 1.77)
     dy = n.math('SUBTRACT', y, .5)
     radius = n.math('SQRT', n.math('ADD', n.math('MULTIPLY', dx, dx), n.math('MULTIPLY', dy, dy)))
-    return n.math('POWER', n.math('DIVIDE', n.math('SUBTRACT', radius, .35), .75, clamp=False), 2.0)
+    falloff = n.math('MAXIMUM', n.math('SUBTRACT', radius, .35), 0.0)
+    return n.math('POWER', n.math('DIVIDE', falloff, .75), 2.0)
 
 
 # ----------------------------------------------------------------------------- geometry
@@ -1209,7 +1225,11 @@ def apply_look(scene, keep_segment=False):
     # The recording prepares the render from its first snapshot before the animation starts.
     if not keep_segment or scene.as_pointer() not in _RENDER_FRAMES:
         render = scene.render
-        render.filter_size = settings.blur_px
+        set_noise_grid(scene, render.resolution_x, render.resolution_y, render.resolution_percentage)
+        # The viewport uses the scene's camera resolution. Exports set it to the output size at 100%.
+        filter_width = settings.blur_px * render.resolution_x / 2688
+        bounds = render.bl_rna.properties['filter_size']
+        render.filter_size = min(bounds.hard_max, max(bounds.hard_min, filter_width))
         render.use_motion_blur = settings.motion_blur
         render.motion_blur_shutter = settings.shutter
     if not keep_segment:
