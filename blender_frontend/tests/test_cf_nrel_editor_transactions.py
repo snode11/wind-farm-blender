@@ -7,8 +7,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from blender_frontend.tests.test_nrel_editor_playback import editor_runtime
+from blender_frontend.tests.test_dc_nrel_time_transaction import timed_editor
 from blender_frontend.tests.test_defect_store_cleanup import nrel_contract
+from blender_frontend.tests.test_nrel_editor_playback import editor_runtime
 
 
 @pytest.fixture
@@ -119,12 +120,12 @@ def test_geometry_disposal_attempts_all_turbines_and_retains_failed_candidate(ed
     assert not geometry.pending
 
 
-def test_set_time_preserves_outer_frame_update_guard(editor_runtime, monkeypatch):
-    r, s = editor_runtime, editor_runtime.session
+def test_set_time_preserves_outer_frame_update_guard(timed_editor, monkeypatch):
+    r, s = timed_editor, timed_editor.session
     monkeypatch.setattr(r.namespace, '_UPDATING', True)
-    s.flex = NS(times=[117., 177.], visible_turbines={0}, readers=['T1'], update=Mock())
-    s.scene.frame_set = Mock()
-    type(s).set_time(s, 120.)
+    s.flex.update = Mock()
+    s.set_time(121.)
+    s.flex.update.assert_called_once_with(s.scene, sim_time_s=121., record_telemetry=False)
     assert r.namespace._UPDATING is True
 
 
