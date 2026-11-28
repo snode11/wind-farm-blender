@@ -38,12 +38,15 @@ def geometry_data(model=DEFAULT_MODEL):
     return json.loads((Path(__file__).parent / asset).read_text(encoding='utf-8'))
 
 
+TOWER_TOP_HEIGHT_M = geometry_data()['scalars']['TowerHt']
+
+
 def hub_position():
     """Hub relative to tower ground origin, before nacelle yaw, in metres."""
     scalars = geometry_data()["scalars"]
     tilt = math.radians(-scalars["ShftTilt"])
     return (scalars["OverHang"] * math.cos(tilt), 0.0,
-            scalars["TowerHt"] + scalars["Twr2Shft"] - scalars["OverHang"] * math.sin(tilt))
+            TOWER_TOP_HEIGHT_M + scalars["Twr2Shft"] - scalars["OverHang"] * math.sin(tilt))
 
 
 def _resample_ring(points, count):

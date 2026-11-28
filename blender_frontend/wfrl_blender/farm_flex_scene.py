@@ -189,7 +189,8 @@ class _SceneBinding:
 
     def _bind(self,scene,path,*,_package=None):
         import bpy
-        from .turbine_geometry import geometry_data,blade_mesh,MODELS,DEFAULT_MODEL
+        from .farm_flex_geometry import _station_binding
+        from .turbine_geometry import DEFAULT_MODEL, MODELS, TOWER_TOP_HEIGHT_M, blade_mesh, geometry_data
         from .materials import get_material,ensure_blade_tip_markings
         from . import clearance_replay
         self._world_matrices = None
@@ -225,7 +226,7 @@ class _SceneBinding:
         self.visible_turbines=set(range(len(self.readers)))
         for tid in self.readers:
             scene.objects[f'WFRL.Turbine.{tid}.YawRoot'].rotation_euler=(0,0,0)
-            scene.objects[f'WFRL.Turbine.{tid}.YawRoot'].location=(0,0,geometry_data()['scalars']['TowerHt'])
+            scene.objects[f'WFRL.Turbine.{tid}.YawRoot'].location = (0, 0, TOWER_TOP_HEIGHT_M)
             scene.objects[f'WFRL.Turbine.{tid}.Rotor'].rotation_euler.x=0
             for b in (1,2,3):scene.objects[f'WFRL.Turbine.{tid}.Blade{b}'].rotation_euler.z=0
         phase_started = performance.begin()
@@ -235,7 +236,6 @@ class _SceneBinding:
         if self.model not in MODELS:
             self.model = DEFAULT_MODEL
         model_geometry = geometry_data(self.model)
-        spans=np.array([s[0]+model_geometry['scalars']['HubRad'] for s in model_geometry['blade_stations']])
         # Retain the same 19-station loft, with fewer presentation samples.
         # Physical transforms, amplitude and the stable tip apex are unchanged.
         vertices,faces=blade_mesh(subdiv=4,ring_points=48,model=self.model)
@@ -272,8 +272,7 @@ class _SceneBinding:
                 matrix=np.array(obj.matrix_world)
                 self.reference_matrices[obj.name] = matrix.copy()
                 world=(rest@matrix[:3,:3].T+matrix[:3,3]-offset).astype(np.float32)
-                index=np.clip(np.searchsorted(spans,rest[:,2],side='right')-1,0,len(spans)-2)
-                weight=np.clip((rest[:,2]-spans[index])/(spans[index+1]-spans[index]),0,1)[:,None]
+                index, weight = _station_binding(rest[:, 2], model_geometry)
                 self.blades.append((obj,rest,world,index,weight.astype(np.float32),turbine,b-1,offset))
                 self.groups[obj.name]=[(s,np.flatnonzero(index==s).copy()) for s in np.unique(index)]
                 _farm._readonly_arrays((self.blades[-1][1:], self.groups[obj.name]))
@@ -298,17 +297,17 @@ class _SceneBinding:
                 # Primitive collars store height in object.location; decorative
                 # rings store it in their vertices. Apply the same support
                 # transform without adding the baked height a second time.
-                for suffix,z,origin_z in (('.YawBearing',87.6,87.6),
-                                          ('.TowerCollar87',87.52,87.52),
-                                          ('.TowerCollar0',.28,.28),
-                                          ('.YawSeal',87.6,0.),
-                                          ('.TowerWeld28',28.,0.),
-                                          ('.TowerWeld56',56.,0.)):
+                for suffix, z, origin_z in (('.YawBearing', TOWER_TOP_HEIGHT_M, TOWER_TOP_HEIGHT_M),
+                                            ('.TowerCollar87', 87.52, 87.52),
+                                            ('.TowerCollar0', .28, .28),
+                                            ('.YawSeal', TOWER_TOP_HEIGHT_M, 0.),
+                                            ('.TowerWeld28', 28., 0.),
+                                            ('.TowerWeld56', 56., 0.)):
                     fitting=scene.objects.get(prefix+suffix)
                     if fitting:
                         if suffix == '.YawSeal':
                             from .mechanical_details import recess_yaw_seal
-                            recess_yaw_seal(fitting, geometry_data()['scalars']['TowerHt'])
+                            recess_yaw_seal(fitting, TOWER_TOP_HEIGHT_M)
                         fitting.rotation_euler=(0,0,0)
                         rest_location=np.array([0.,0.,origin_z])
                         fitting.location=rest_location
@@ -333,14 +332,14 @@ class _SceneBinding:
             config = overlay['config']
             directions = [(-math.sin(math.radians(a)), 0., -math.cos(math.radians(a)))
                           for a in config['angles_deg']]
-            origins = [[o[0], o[1], o[2]-geometry_data()['scalars']['TowerHt']]
+            origins = [[o[0], o[1], o[2] - TOWER_TOP_HEIGHT_M]
                        for o in config['origins_m']]
             for tid in self.readers:
                 ensure_radar(scene, tid, origins[0], directions, beam_origins=origins)
         else:
             calibration = self.manifest['calibration']
             origin = list(calibration['origin_m'])
-            origin[2] -= geometry_data()['scalars']['TowerHt']
+            origin[2] -= TOWER_TOP_HEIGHT_M
             for tid in self.readers:
                 ensure_radar(scene, tid, origin, calibration['beam_directions'])
         scene.render.fps=60

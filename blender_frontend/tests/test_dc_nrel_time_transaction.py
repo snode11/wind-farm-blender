@@ -1,4 +1,4 @@
-"""Failed editor seeks retain the displayed frame, geometry and analysis."""
+"""Editor seeks use the scene replay clock and restore the displayed state on failure."""
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from blender_frontend.tests.test_nrel_editor_playback import editor_runtime
+from wfrl_blender import clearance_replay
 
 
 class Coordinates:
@@ -42,9 +43,12 @@ def timed_editor(editor_runtime, monkeypatch):
     r, s = editor_runtime, editor_runtime.session
     del s.set_time
     scene = s.scene
+    scene.frame_start = 1
     scene.frame_current, scene.frame_subframe = 181, .25
     scene.update(defect_time_s=120., defect_analysis_status='EVALUATED',
-                 wfrl_clearance_time_s=120., wfrl_flex_frame_valid=True)
+                 wfrl_clearance_time_s=120., wfrl_flex_frame_valid=True,
+                 wfrl_scene_kind='clearance_replay', wfrl_clearance_timebase_fps=60.)
+    monkeypatch.setitem(clearance_replay._READERS, scene.as_pointer(), NS(start_s=117., end_s=177.))
     s.records = [{'result': 'evaluated at 120 seconds'}]
     meshes = [NS(vertices=Coordinates([[i, 2., 3.]]), update=Mock()) for i in range(4)]
     objects = [NS(name=name, type='MESH', data=mesh,
@@ -132,12 +136,11 @@ def test_set_time_rollback_failure_keeps_primary_error_and_restores_remaining_st
 
 
 def test_set_time_restores_replay_binding_after_native_update_failure(timed_editor, monkeypatch):
-    from wfrl_blender import clearance_replay, farm_flex, playback
+    from wfrl_blender import farm_flex, playback
 
     r, s = timed_editor, timed_editor.session
     primary = ValueError('native mesh write failed')
-    old_reader = object()
-    monkeypatch.setitem(clearance_replay._READERS, s.scene.as_pointer(), old_reader)
+    old_reader = clearance_replay.reader_for(s.scene)
     monkeypatch.setattr(playback, 'cancel', Mock())
     monkeypatch.setattr(clearance_replay, 'clear', lambda scene, reason: scene.update(
         wfrl_flex_active=False, wfrl_clearance_status=reason))
@@ -246,6 +249,59 @@ def test_set_time_success_commits_requested_time_and_all_turbine_update(timed_ed
     assert s.scene['defect_time_s'] == 121.125
     assert s.scene['defect_analysis_status'] == 'NOT_EVALUATED' and s.records is None
     assert s.flex.visible_turbines is visible and not r.namespace._UPDATING
+
+
+@pytest.mark.parametrize('saved_fps, expected_frame, expected_subframe', [
+    (25., 68, .5), (None, 66, .16),
+])
+def test_editor_seek_round_trips_on_the_bound_reader_clock(timed_editor, saved_fps,
+                                                           expected_frame, expected_subframe):
+    s, scene = timed_editor.session, timed_editor.scene
+    reader = clearance_replay.reader_for(scene)
+    reader.start_s, reader.end_s = 10., 20.
+    s.flex.times = [0., 20.]
+    scene.frame_start = 10
+    scene.render = NS(fps=48, fps_base=2.)
+    if saved_fps is None:
+        del scene['wfrl_clearance_timebase_fps']
+    else:
+        scene['wfrl_clearance_timebase_fps'] = saved_fps
+    s.flex.update = Mock()
+
+    t = 12.34
+    frame, subframe = clearance_replay.timeline_position(scene, reader, t)
+    assert frame == expected_frame
+    assert subframe == pytest.approx(expected_subframe, rel=0, abs=1e-12)
+    s.set_time(t)
+    scene.frame_set.assert_called_once_with(frame, subframe=subframe)
+    assert clearance_replay.simulation_time(scene, reader) == pytest.approx(t, rel=0, abs=1e-12)
+    assert scene['defect_time_s'] == t
+    s.flex.update.assert_called_once_with(scene, sim_time_s=t, record_telemetry=False)
+
+
+@pytest.mark.parametrize('saved_timebase', [True, False])
+def test_both_clock_directions_reject_invalid_timebases(timed_editor, saved_timebase):
+    scene = timed_editor.scene
+    reader = clearance_replay.reader_for(scene)
+    if saved_timebase:
+        scene['wfrl_clearance_timebase_fps'] = None
+        scene.render = NS(fps=24, fps_base=1.)
+    else:
+        del scene['wfrl_clearance_timebase_fps']
+        scene.render = NS(fps=24, fps_base=0.)
+    with pytest.raises(ValueError, match='^Invalid replay timebase$'):
+        clearance_replay.simulation_time(scene, reader)
+    with pytest.raises(ValueError, match='^Invalid replay timebase$'):
+        timed_editor.session.set_time(121.)
+    scene.frame_set.assert_not_called()
+
+
+def test_editor_seek_requires_a_bound_reader(timed_editor, monkeypatch):
+    scene = timed_editor.scene
+    monkeypatch.delitem(clearance_replay._READERS, scene.as_pointer())
+    with pytest.raises(ValueError, match='未绑定回放读取器'):
+        timed_editor.session.set_time(121.)
+    scene.frame_set.assert_not_called()
 
 
 def test_set_time_accepts_native_axis_angle_array_without_copy_protocol(timed_editor):

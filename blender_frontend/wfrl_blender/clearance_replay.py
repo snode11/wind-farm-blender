@@ -69,8 +69,7 @@ def clear(scene, reason='回放数据未就绪'):
         raise errors[0]
 
 
-def simulation_time(scene, reader):
-    """Map a finite timeline position using the saved simulation timebase."""
+def _timebase_fps(scene):
     if 'wfrl_clearance_timebase_fps' in scene:
         timebase = scene['wfrl_clearance_timebase_fps']
     else:
@@ -81,11 +80,29 @@ def simulation_time(scene, reader):
         timebase = fps / base
     if type(timebase) not in (int, float) or not math.isfinite(timebase) or timebase <= 0:
         raise ValueError('Invalid replay timebase')
+    return timebase
+
+
+def simulation_time(scene, reader):
+    """Map a finite timeline position using the saved simulation timebase."""
+    timebase = _timebase_fps(scene)
     elapsed = (scene.frame_current + scene.frame_subframe - scene.frame_start) / timebase
     time_s = reader.start_s + elapsed
     if not math.isfinite(time_s):
         raise ValueError('Invalid replay time')
     return min(reader.end_s, max(reader.start_s, time_s))
+
+
+def timeline_position(scene, reader, time_s):
+    """Return the frame and subframe for a time within the bound clip."""
+    timebase = _timebase_fps(scene)
+    if not reader.start_s <= time_s <= reader.end_s:
+        raise ValueError('Time outside replay range')
+    position = scene.frame_start + (float(time_s) - reader.start_s) * timebase
+    if not math.isfinite(position):
+        raise ValueError('Invalid replay time')
+    frame = math.floor(position)
+    return frame, position - frame
 
 
 def sample(scene):

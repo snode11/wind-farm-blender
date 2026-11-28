@@ -5,6 +5,16 @@ import numpy as np
 
 from . import farm_flex as _farm
 from . import performance
+from .turbine_geometry import TOWER_TOP_HEIGHT_M, geometry_data
+
+
+def _station_binding(rest_z, geometry):
+    """Locate each rest point between two blade stations and clip its weight."""
+    hub_radius = geometry['scalars']['HubRad']
+    spans = np.array([station[0] + hub_radius for station in geometry['blade_stations']])
+    index = np.clip(np.searchsorted(spans, rest_z, side='right') - 1, 0, len(spans) - 2)
+    weight = (rest_z - spans[index]) / (spans[index + 1] - spans[index])
+    return index, np.clip(weight, 0, 1)[:, None]
 
 
 def _interpolate_poses(a, b, alpha):
@@ -139,7 +149,7 @@ class _Geometry:
                 try:
                     obj=self.scene.objects.get(f'WFRL.Turbine.{tid}.YawRoot')
                     if obj:
-                        obj.location=(0,0,87.6)
+                        obj.location = (0, 0, TOWER_TOP_HEIGHT_M)
                         obj.rotation_euler=(0,0,0)
                 except ReferenceError:
                     pass
@@ -147,19 +157,15 @@ class _Geometry:
     @performance.timed("flex.rebind_blade")
     def rebind_blade(self, obj, coordinates):
         """Bind an edited rest mesh without using its currently posed vertices."""
-        from .turbine_geometry import geometry_data
         rest = np.asarray(coordinates, dtype=np.float32).reshape(-1, 3).copy()
         if len(rest) != len(obj.data.vertices) or not np.isfinite(rest).all():
             raise ValueError('Edited blade reference does not match its mesh')
         position = next(i for i, row in enumerate(self.blades) if row[0] == obj)
         _, _, _, _, _, k, b, offset = self.blades[position]
         matrix = self.reference_matrices[obj.name]
-        spans = np.array([s[0]+geometry_data()['scalars']['HubRad']
-                          for s in geometry_data()['blade_stations']])
         world = (rest@matrix[:3,:3].T+matrix[:3,3]-offset).astype(np.float32)
-        index = np.clip(np.searchsorted(spans,rest[:,2],side='right')-1,0,len(spans)-2)
-        weight = np.clip((rest[:,2]-spans[index])/(spans[index+1]-spans[index]),0,1)[:,None].astype(np.float32)
-        self.blades[position] = (obj,rest,world,index,weight,k,b,offset)
+        index, weight = _station_binding(rest[:, 2], geometry_data())
+        self.blades[position] = (obj, rest, world, index, weight.astype(np.float32), k, b, offset)
         self.groups[obj.name] = [(s,np.flatnonzero(index==s).copy()) for s in np.unique(index)]
         _farm._readonly_arrays((self.blades[position][1:], self.groups[obj.name]))
         self.cache.clear()
@@ -187,7 +193,6 @@ class _Geometry:
 
     def deform_points(self, obj, coordinates, time_s, *, world=False, high_precision=False):
         """Map immutable rest points through the same saved blade motion as replay."""
-        from .turbine_geometry import geometry_data
         # Mesh/helper coordinates follow Blender's float32 rest representation.
         # Analytic support slivers need double precision at z~50 m so their
         # sub-millimetre triangles do not collapse during geometry analysis.
@@ -199,13 +204,11 @@ class _Geometry:
             raise ValueError('Simulation time outside source geometry range')
         if not len(points):
             return points.copy()
-        _, _, _, _, _, k, b, offset = next(row for row in self.blades if row[0] == obj)
+        row = next(row for row in self.blades if row[0] == obj)
+        k, b, offset = row[5:]
         matrix = self.reference_matrices[obj.name]
         original = points@matrix[:3,:3].T+matrix[:3,3]-offset
-        spans = np.array([s[0]+geometry_data()['scalars']['HubRad']
-                          for s in geometry_data()['blade_stations']])
-        index = np.clip(np.searchsorted(spans,points[:,2],side='right')-1,0,len(spans)-2)
-        weight = np.clip((points[:,2]-spans[index])/(spans[index+1]-spans[index]),0,1)[:,None]
+        index, weight = _station_binding(points[:, 2], geometry_data())
         i = int(np.clip(np.searchsorted(self.times,t,side='right')-1,0,len(self.times)-2))
         alpha = float(np.clip((t-self.times[i])/(self.times[i+1]-self.times[i]),0,1))
         def endpoint(frame):
@@ -215,19 +218,13 @@ class _Geometry:
             z = np.einsum('nij,nj->ni',high[:,:,:3],original)+high[:,:,3]
             return a*(1-weight)+z*weight
         lo, hi = endpoint(i), endpoint(i+1)
+        pose = nacelle = None
         if self.reference is not None and 1e-8 < alpha < 1-1e-8:
-            from .deflection import rigid_frame
             from .tower_motion import interpolate_transform
             pose = _interpolate_poses(self.poses[i], self.poses[i+1], alpha)
-            nacelle = interpolate_transform(self.tower_motion['nacelle'][i],self.tower_motion['nacelle'][i+1],alpha)
-            scalars = self.comparison.data['scalars']
-            h0,_,a0 = rigid_frame(scalars,self.poses[i,k],b+1,self.tower_motion['nacelle'][i,k])
-            h1,_,a1 = rigid_frame(scalars,self.poses[i+1,k],b+1,self.tower_motion['nacelle'][i+1,k])
-            hub,_,axes = rigid_frame(scalars,pose[k],b+1,nacelle[k])
-            local_shape = ((lo-h0)@a0)*(1-alpha)+((hi-h1)@a1)*alpha
-            result = local_shape@axes.T+hub+offset
-        else:
-            result = lo*(1-alpha)+hi*alpha+offset
+            motion = self.tower_motion['nacelle']
+            nacelle = interpolate_transform(motion[i], motion[i + 1], alpha)
+        result = self._interpolate_blade(row, lo, hi, i, alpha, pose, nacelle)
         if world:
             return result
         inverse = np.array(self.world_matrix(obj).inverted())
@@ -485,7 +482,7 @@ class _Geometry:
                     continue
                 obj=scene.objects[f'WFRL.Turbine.{tid}.YawRoot']
                 obj.rotation_euler=Matrix(nacelle[k,:,:3].tolist()).to_euler()
-                obj.location=nacelle[k,:,:3]@np.array([0,0,87.6])+nacelle[k,:,3]
+                obj.location = nacelle[k, :, :3] @ np.array([0, 0, TOWER_TOP_HEIGHT_M]) + nacelle[k, :, 3]
             for obj,rest,index,weight,k in self.towers:
                 if k not in support_turbines:
                     continue
@@ -549,4 +546,4 @@ class _Geometry:
         split_turbine_context.sync(scene)
         scene['wfrl_flex_frame_valid'] = True
         if record_telemetry:
-            self.record_telemetry(scene, pose)
+            self.record_telemetry(scene, pose, time_s=t)
