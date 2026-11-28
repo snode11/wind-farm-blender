@@ -81,11 +81,8 @@ def main():
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    try:
-        matplotlib.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei"]
-        matplotlib.rcParams["axes.unicode_minus"] = False
-    except Exception:                                            # noqa: BLE001
-        pass
+    from wfrl.viz.fonts import use_cjk_font
+    use_cjk_font(matplotlib.rcParams)
 
     metrics = [("reward", "shaped reward (1-step avg)"),
                ("power_mw", "farm total power (MW, avg)"),

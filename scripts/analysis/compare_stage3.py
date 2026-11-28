@@ -21,9 +21,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
 from wfrl import paths                                   # noqa: E402
 from wfrl.training_integrity import SCHEMA, experiment_identity, file_digest  # noqa: E402
+from wfrl.viz.fonts import use_cjk_font                  # noqa: E402
 
-plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
-plt.rcParams["axes.unicode_minus"] = False
+use_cjk_font(plt.rcParams)
 
 
 def load(tag):

@@ -98,19 +98,23 @@ def build_figure(data):
     return fig
 
 
-def main(input_path='results/runs/stagE400ref_rollout.npz',
-         output_path='results/figures/wake_steering_demo.png'):
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def main(input_path=ROOT / 'results/runs/stagE400ref_rollout.npz',
+         output_path=ROOT / 'results/figures/wake_steering_demo.png'):
+    import matplotlib
+    matplotlib.use('Agg')
     import matplotlib.pyplot as plt
 
-    plt.rcParams['font.sans-serif'] = ['SimHei']
-    plt.rcParams['axes.unicode_minus'] = False
+    from wfrl.viz.fonts import use_cjk_font
+    use_cjk_font(plt.rcParams)
     with np.load(input_path) as data:
         fig = build_figure(data)
     fig.tight_layout()
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_path, dpi=150, bbox_inches='tight')
     print(f'Figure saved: {output_path}')
-    plt.show()
     plt.close(fig)
 
 

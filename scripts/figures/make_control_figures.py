@@ -19,16 +19,17 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from wfrl import paths
+from wfrl.viz.fonts import use_cjk_font
 
-plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
-plt.rcParams["axes.unicode_minus"] = False
+use_cjk_font(plt.rcParams)
 
 FIGS = paths.FIGS
 A_OBS, B_OBS = 5.686, 2.337          # 日报里被当作"静态 vs 动态"的两个数
 
 
 def fig_null():
-    d = json.load(open(os.path.join(paths.RUNS, "null_distribution.json"), encoding='utf-8'))
+    with open(os.path.join(paths.RUNS, "null_distribution.json"), encoding='utf-8') as stream:
+        d = json.load(stream)
     P = np.array(d["power_total_MW"])
     ratio = d["observed_ratio"]
 
@@ -75,7 +76,8 @@ def fig_null():
 
 
 def fig_matched():
-    d = json.load(open(os.path.join(paths.RUNS, "matched_inflow.json"), encoding='utf-8'))
+    with open(os.path.join(paths.RUNS, "matched_inflow.json"), encoding='utf-8') as stream:
+        d = json.load(stream)
     fl = [r for r in d["rows"] if r["backend"] == "floris"]
     ff = [r for r in d["rows"] if r["backend"] == "fastfarm"]
     if not ff:
@@ -102,7 +104,12 @@ def fig_matched():
     ax[1].set_title("归一化功率（消掉 $u^3$ 的量级效应）", fontsize=10)
     ax[1].legend(); ax[1].grid(alpha=0.25)
 
-    for U, a, b in zip(u_fl, p_fl, p_ff):
+    # 比值按同一钉死风速配对；只出现在一个后端的风速不标比值。
+    ff_by_u = {round(r["u_inf"], 6): r["power_total_MW"] for r in ff}
+    for U, a in zip(u_fl, p_fl):
+        b = ff_by_u.get(round(U, 6))
+        if b is None:
+            continue
         ax[0].annotate(f"{a/max(b,1e-9):.2f}×", (U, (a + b) / 2), fontsize=8.5,
                        color="#555555", ha="center")
 
@@ -111,13 +118,16 @@ def fig_matched():
     #     横轴用 step 而非仿真时间：t_init=25 s、dt=3 s ⇒ start_iter=9，reset 内预跑
     #     10 步，序列起点已对应仿真第 30 s，标 step 可避免绝对时刻的歧义。
     try:
-        s = json.load(open(os.path.join(paths.RUNS, "settle_check.json"), encoding='utf-8'))
+        with open(os.path.join(paths.RUNS, "settle_check.json"), encoding='utf-8') as stream:
+            s = json.load(stream)
     except FileNotFoundError:
         s = None
     if s is not None:
         H = np.array(s["power_series"]); U = s["u_inf"]
         t = np.arange(len(H))                              # 控制步；dt = 3 s
-        fl8 = next(r for r in fl if abs(r["u_inf"] - U) < 1e-6)
+        fl8 = next((r for r in fl if abs(r["u_inf"] - U) < 1e-6), None)
+        if fl8 is None:
+            raise ValueError(f"settle_check.json u_inf={U} has no matching FLORIS row")
         cols = ("#4878a8", "#1e6e46", "#aa2828")
         # T3 画虚线：step 15-45 段 T2/T3 逐位重合（差 0.05%），实线会互相盖住，
         # 而这个重合正是"第一次跌落 = T1 尾流抵达"讲不通的依据，必须看得见。
