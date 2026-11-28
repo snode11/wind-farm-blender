@@ -23,7 +23,7 @@ PRESET_ITEMS = (
     ('DUSK', '傍晚', '暗光、偏暖与噪声'),
     ('NIGHT', '夜间', '极暗光、强噪声与运动模糊'),
     ('NIGHT_IR', '夜间红外', '黑白补光画面与噪声'),
-    ('NIGHT_FILL', '夜间补光灯', '黑白红外画面，矩形补光灯照亮地面，近处叶片与塔筒过曝并投下叶片阴影'),
+    ('NIGHT_FILL', '夜间补光灯', '黑白红外画面，矩形光束照亮范围内的地面、叶片和塔筒，叶片在地面投影'),
     ('CUSTOM', '自定义', '手动调整的成像参数'),
 )
 _PREVIOUS_SCENE = {}
@@ -231,13 +231,25 @@ class WFRL_SynthSettings(bpy.types.PropertyGroup):
                                       default=1.0, min=0.0, max=3.0, soft_max=2.0, precision=2))
     contrast: FloatProperty(**_look(name='对比度', default=0.0, min=-.8, max=.8))
     saturation: FloatProperty(**_look(name='饱和度', default=1.0, min=0.0, max=2.0))
+    ir_mode: BoolProperty(**_look(name='红外叶尖色带', description='按近红外反射亮度显示红色叶尖带', default=False))
+    ir_red_level: FloatProperty(**_look(name='红带相对白带亮度', default=.85, min=0.0, max=1.2,
+                                        description='红外画面中红带相对白带的亮度；默认值为假设，待现场红外画面确认'))
     tint: FloatVectorProperty(**_look(name='色调', subtype='COLOR', size=3, default=(1.0, 1.0, 1.0), min=0.0,
                                       max=2.0, soft_max=1.5))
     fog: FloatProperty(**_look(name='雾', default=0.0, min=0.0, max=1.0, subtype='FACTOR'))
-    fog_color: FloatVectorProperty(**_look(name='雾颜色', subtype='COLOR', size=3, default=(.52, .53, .52),
+    fog_near: FloatProperty(**_look(name='近处雾量比例', default=.5, min=0.0, max=1.0, subtype='FACTOR',
+                                    description='叶片与塔筒所受雾量相对地面的比例；默认值为假设，待现场画面确认'))
+    fog_color: FloatVectorProperty(**_look(name='雾颜色', subtype='COLOR', size=3, default=(.52, .52, .52),
                                            min=0.0, max=1.0))
     rain: FloatProperty(**_look(name='雨', default=0.0, min=0.0, max=1.0, subtype='FACTOR'))
     rain_angle_deg: FloatProperty(**_look(name='雨丝倾角', default=12.0, min=-45.0, max=45.0))
+    precip_mode: EnumProperty(**_look(name='雨雪方向', description='降水的画面投影方式，待现场雨天画面确认', items=(
+        ('SCREEN', '画面向下', '雨丝按倾角下落，雪花向下飘动'),
+        ('NADIR', '汇向天底', '雨丝与雪花向消失点移动，越接近消失点越短')), default='SCREEN'))
+    nadir_u: FloatProperty(**_look(name='消失点 U', default=1.34, soft_min=-2.0, soft_max=3.0, precision=3,
+                                   description='距画面左缘的画面高度数，向右为正，默认取参考画幅塔筒底缘中点'))
+    nadir_v: FloatProperty(**_look(name='消失点 V', default=.21, soft_min=-2.0, soft_max=3.0, precision=3,
+                                   description='距画面上缘的画面高度数，向下为正，可位于画外'))
     snow: FloatProperty(**_look(name='雪', default=0.0, min=0.0, max=1.0, subtype='FACTOR'))
     lens_drops: FloatProperty(**_look(name='镜头水滴', default=0.0, min=0.0, max=1.0, subtype='FACTOR'))
     noise: FloatProperty(**_look(name='噪声', default=.02, min=0.0, max=.6, subtype='FACTOR'))
@@ -265,6 +277,8 @@ class WFRL_SynthSettings(bpy.types.PropertyGroup):
     blade_light: FloatProperty(**_light(name='叶片受光', description='近处叶片的照度，较大时过曝发白',
                                         default=2.0, min=0.0, max=20.0))
     tower_light: FloatProperty(**_light(name='塔筒受光', default=.7, min=0.0, max=20.0))
+    weather_light: FloatProperty(**_light(name='雨雪与水滴受光比例', default=1.0, min=0.0, max=2.0,
+                                          description='雨丝、雪花和镜头水滴所受补光与局部强光相对叶片的比例'))
     shadow_strength: FloatProperty(**_light(name='叶片阴影', description='叶片在补光亮区中投下的阴影浓度',
                                             default=.85, min=0.0, max=1.0, subtype='FACTOR'))
     shadow_offset: FloatVectorProperty(**_light(name='阴影偏移', description='阴影相对叶片的偏移（右、下为正），以画面高度为单位',
@@ -684,13 +698,24 @@ class WFRL_PT_DownSynthLook(_Sub):
         for name in ('gain', 'contrast', 'saturation'):
             column.prop(settings, name, slider=True)
         layout.prop(settings, 'tint')
+        layout.prop(settings, 'ir_mode')
+        if settings.ir_mode:
+            layout.prop(settings, 'ir_red_level', slider=True)
         column = layout.column(align=True)
         column.prop(settings, 'fog', slider=True)
+        column.prop(settings, 'fog_near', slider=True)
         layout.prop(settings, 'fog_color')
         column = layout.column(align=True)
         for name in ('rain', 'snow', 'lens_drops', 'noise', 'vignette'):
             column.prop(settings, name, slider=True)
-        layout.prop(settings, 'rain_angle_deg')
+        layout.prop(settings, 'precip_mode')
+        if settings.precip_mode == 'SCREEN':
+            layout.prop(settings, 'rain_angle_deg')
+        else:
+            row = layout.row(align=True)
+            row.prop(settings, 'nadir_u')
+            row.prop(settings, 'nadir_v')
+            layout.label(text='消失点待现场雨天画面确认', icon='INFO')
         layout.prop(settings, 'blur_px')
         row = layout.row()
         row.prop(settings, 'motion_blur')
@@ -777,6 +802,7 @@ class WFRL_PT_DownSynthLights(_Sub):
         sub.prop(settings, 'tower_light')
         column.prop(settings, 'shadow_strength', slider=True)
         column.prop(settings, 'shadow_offset')
+        layout.prop(settings, 'weather_light', slider=True)
         layout.separator()
         layout.label(text='局部强光', icon='LIGHT_SUN')
         row = layout.row()

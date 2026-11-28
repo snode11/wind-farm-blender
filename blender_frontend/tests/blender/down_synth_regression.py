@@ -125,7 +125,7 @@ if STILLS:
     aspect = synth.aspect_of(scene)
     inside = mean_at(pixels, settings.fill_x * aspect, settings.fill_y - .2)
     outside = mean_at(pixels, .1, .9)
-    blade = mean_at(pixels, state['tip_u'], state['tip_v'] + .25, .005)
+    blade = mean_at(pixels, state['tip_u'] + .02, state['tip_v'] + .10, .005)
     assert inside > 2.5 * outside and blade > inside, (inside, outside, blade)
     results['night_fill'] = dict(inside=inside, outside=outside, blade=blade)
 

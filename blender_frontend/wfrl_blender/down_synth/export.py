@@ -68,7 +68,8 @@ def frame_records(plan, width, height, aspect):
 
 
 def _settings_dict(settings):
-    names = ('preset', 'gain', 'contrast', 'saturation', 'tint', 'fog', 'fog_color', 'rain', 'rain_angle_deg',
+    names = ('preset', 'gain', 'contrast', 'saturation', 'tint', 'ir_mode', 'ir_red_level', 'fog', 'fog_color',
+             'fog_near', 'rain', 'rain_angle_deg', 'precip_mode', 'nadir_u', 'nadir_v', 'weather_light',
              'snow', 'lens_drops', 'noise', 'blur_px', 'vignette', 'motion_blur', 'shutter', 'weather_seed',
              'blade_gain', 'background_mode', 'background_index', 'background_passes', 'background_seed',
              'stamp', 'stamp_start', 'camera_label',

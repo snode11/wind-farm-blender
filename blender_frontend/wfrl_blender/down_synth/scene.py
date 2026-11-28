@@ -27,7 +27,7 @@ SCENE_KEY = 'wfrl_down_synth'
 PLAN_KEY = 'wfrl_down_synth_plan'
 ASPECT_KEY = 'wfrl_down_synth_aspect'
 VERSION_KEY = 'wfrl_down_synth_version'
-SCENE_VERSION = 4
+SCENE_VERSION = 5
 SCENE_NAME = 'WFRL Down 仿真画面'
 PREFIX = 'WFRL_Synth_'
 TOWER_LEFT_U = .902
@@ -220,7 +220,7 @@ class _Nodes:
         return separate.outputs[0], separate.outputs[1], node.outputs['UV']
 
 
-LOOK_VERSION = 3
+LOOK_VERSION = 4
 
 
 def _rotated(n, u, v, cu, cv, cos, sin):
@@ -248,16 +248,16 @@ def _versioned_group(name):
 
 
 def _lights_group():
-    """Per-pixel scene light from the world position: outputs Fill, Spots and Glare.
+    """Per-pixel scene light from the world position.
 
-    Fill is the soft-edged rotated rectangle the fill lamp lights on the ground;
-    Spots sums the elliptical local strong lights; Glare is their lens halo.
+    FillMask is the soft rectangle shared by all receivers. Fill includes the
+    ground illuminance, Spots sums the local lights and Glare is their lens halo.
     Every parameter is a named Value node written by :func:`apply_lights`.
     """
     group, created = _versioned_group(PREFIX + 'Lights')
     if not created:
         return group
-    for socket in ('Fill', 'Spots', 'Glare'):
+    for socket in ('Fill', 'Spots', 'Glare', 'FillMask'):
         group.interface.new_socket(socket, in_out='OUTPUT', socket_type='NodeSocketFloat')
     n = _Nodes(group)
     outputs = n.node('NodeGroupOutput')
@@ -276,6 +276,7 @@ def _lights_group():
         edge = n.math('SUBTRACT', n.math('ABSOLUTE', coordinate), half)
         mask = n.math('SUBTRACT', 1.0, n.smoothstep(edge, neg_soft, soft))
         inside = mask if inside is None else n.math('MULTIPLY', inside, mask)
+    n.link(inside, outputs.inputs['FillMask'])
     n.link(n.math('MULTIPLY', inside, n.value('Fill_Amount', 0.0)), outputs.inputs['Fill'])
 
     spots = glare = None
@@ -309,16 +310,14 @@ def _lights(n):
 def _look_group():
     """Shared imaging look: saturation, contrast, tint and exposure including the scene lights.
 
-    Exposure = Gain × (1 − Blade) + BladeGain × Blade + Ground × (Fill + Spots)
-               + (Blade + Tower) × Spots + Blade × BladeFill + Tower × TowerFill;
-    the inputs Ground, Blade and Tower state how a material receives the lights, so
-    the blade brightness is set by BladeGain alone and does not follow the global gain.
+    The blade has its own ambient gain. Rain, snow and lens drops use the
+    global ambient gain and a share of the blade's local fill and spot light.
     """
     group, created = _versioned_group(PREFIX + 'Look')
     if not created:
         return group
     group.interface.new_socket('Color', in_out='INPUT', socket_type='NodeSocketColor')
-    for socket in ('Ground', 'Blade', 'Tower'):
+    for socket in ('Ground', 'Blade', 'Tower', 'Weather'):
         group.interface.new_socket(socket, in_out='INPUT', socket_type='NodeSocketFloat')
     group.interface.new_socket('Color', in_out='OUTPUT', socket_type='NodeSocketColor')
     n = _Nodes(group)
@@ -341,9 +340,11 @@ def _look_group():
     base = n.math('ADD', n.math('MULTIPLY', n.value('Gain', 1.0), n.math('SUBTRACT', 1.0, blade)),
                   n.math('MULTIPLY', n.value('BladeGain', 1.0), blade))
     exposure = n.math('ADD', base, n.math('MULTIPLY', ground, n.math('ADD', lights.outputs['Fill'], spots)))
-    exposure = n.math('ADD', exposure, n.math('MULTIPLY', n.math('ADD', blade, tower), spots))
-    exposure = n.math('ADD', exposure, n.math('MULTIPLY', blade, n.value('BladeFill', 0.0)))
-    exposure = n.math('ADD', exposure, n.math('MULTIPLY', tower, n.value('TowerFill', 0.0)))
+    weather = n.math('MULTIPLY', inputs.outputs['Weather'], n.value('WeatherLight', 1.0))
+    blade_light = n.math('ADD', n.math('MULTIPLY', lights.outputs['FillMask'], n.value('BladeFill', 0.0)), spots)
+    tower_light = n.math('ADD', n.math('MULTIPLY', lights.outputs['FillMask'], n.value('TowerFill', 0.0)), spots)
+    exposure = n.math('ADD', exposure, n.math('MULTIPLY', n.math('ADD', blade, weather), blade_light))
+    exposure = n.math('ADD', exposure, n.math('MULTIPLY', tower, tower_light))
     gain = n.node('ShaderNodeCombineColor', 'GainColor')
     for socket in gain.inputs:
         n.link(exposure, socket)
@@ -418,8 +419,14 @@ def _blade_material():
                         n.math('LESS_THAN', band, shapes.TIP_BANDS[2])))
     white = n.math('MULTIPLY', n.math('GREATER_THAN', band, shapes.TIP_BANDS[0]),
                    n.math('LESS_THAN', band, shapes.TIP_BANDS[1]))
-    colored = n.mix_color(n.math('MULTIPLY', red, band_mix), base, _linear((196, 28, 36)))
-    colored = n.mix_color(n.math('MULTIPLY', white, band_mix), colored, _linear((232, 234, 236)))
+    white_paint = n.node('ShaderNodeRGB', 'WhitePaint').outputs[0]
+    white_paint.default_value = _linear((232, 234, 236))
+    luminance = n.node('ShaderNodeRGBToBW')
+    n.link(white_paint, luminance.inputs[0])
+    ir_red = n.math('MULTIPLY', luminance.outputs[0], n.value('IRRedLevel', .85))
+    red_paint = n.mix_color(n.value('IRMode', 0.0), _linear((196, 28, 36)), ir_red)
+    colored = n.mix_color(n.math('MULTIPLY', red, band_mix), base, red_paint)
+    colored = n.mix_color(n.math('MULTIPLY', white, band_mix), colored, white_paint)
     del s
     _emit(n, colored, lit=dict(Blade=1.0))
     return material
@@ -428,8 +435,9 @@ def _blade_material():
 def _shadow_material():
     """Blade shadow cast by the fill light: removes the fill share of the ground brightness."""
     material, n = _material(PREFIX + 'Shadow', blended=True)
-    fill = _lights(n).outputs['Fill']
-    share = n.math('DIVIDE', fill, n.math('ADD', n.math('ADD', fill, n.value('Gain', 1.0)), 1e-4))
+    lights = _lights(n).outputs
+    other = n.math('ADD', n.value('Gain', 1.0), lights['Spots'])
+    share = n.math('DIVIDE', lights['Fill'], n.math('ADD', lights['Fill'], other))
     lat = n.attribute('lat')
     edge = n.smoothstep(n.math('MINIMUM', lat, n.math('SUBTRACT', 1.0, lat)), 0.0, .08)
     alpha = n.math('MULTIPLY', n.math('MULTIPLY', share, edge), n.value('Strength', 0.0), clamp=True)
@@ -445,11 +453,11 @@ def _glare_material():
     return material
 
 
-def _overlay_material(name, color, alpha_builder):
+def _overlay_material(name, color, alpha_builder, *, lit=None):
     material, n = _material(name, blended=True)
     amount = n.value('Amount', 0.0)
     alpha = n.math('MULTIPLY', alpha_builder(n), amount, clamp=True)
-    _emit(n, color if isinstance(color, tuple) else color(n), alpha, look=name != PREFIX + 'Vignette')
+    _emit(n, color if isinstance(color, tuple) else color(n), alpha, look=name != PREFIX + 'Vignette', lit=lit)
     return material
 
 
@@ -459,7 +467,16 @@ def _fog_alpha(n):
     _socket(noise.inputs, 'Scale').default_value = 2.5
     n.link(uv, noise.inputs['Vector'])
     n.link(n.value('Time', 0.0), _socket(noise.inputs, 'W'))
-    return n.math('ADD', .8, n.math('MULTIPLY', n.math('SUBTRACT', noise.outputs['Factor'], .5), .6))
+    pattern = n.math('ADD', .8, n.math('MULTIPLY', n.math('SUBTRACT', noise.outputs['Factor'], .5), .6))
+    total = n.math('MULTIPLY', pattern, n.value('Amount', 0.0), clamp=True)
+    near = n.math('MULTIPLY', total, n.value('FogNear', .5))
+    # Over ground the two faces compose to near + (1 - near) * far = total.
+    far = n.math('DIVIDE', n.math('SUBTRACT', total, near), n.math('SUBTRACT', 1.0, near))
+    mix = n.node('ShaderNodeMix', data_type='FLOAT')
+    n.link(n.attribute('near_fog_face'), _socket(mix.inputs, 'Factor', 'VALUE'))
+    n.link(far, _socket(mix.inputs, 'A', 'VALUE'))
+    n.link(near, _socket(mix.inputs, 'B', 'VALUE'))
+    return _socket(mix.outputs, 'Result', 'VALUE')
 
 
 def _fog_color(n):
@@ -879,19 +896,34 @@ def build_scene(width=2688, height=1520):
     scene.collection.objects.link(shadow)
     shadow.material_slots[0].link = 'OBJECT'
     shadow.material_slots[0].material = _shadow_material()
-    glare = _plane(scene, PREFIX + 'Glare', _Z['glare'], _glare_material(), aspect, .01)
-    fog = _plane(scene, PREFIX + 'Fog', _Z['fog'], _overlay_material(PREFIX + 'Fog', _fog_color, _fog_alpha),
-                 aspect, .01)
+    glare = _plane(scene, PREFIX + 'Glare', 0.0, _glare_material(), aspect, .01)
+    fog_material, n = _material(PREFIX + 'Fog', blended=True)
+    fog_material.use_transparency_overlap = True
+    _emit(n, _fog_color(n), _fog_alpha(n))
+    # The tower, rim and blade occlude the far fog face. Both faces sample identical UVs.
+    far_z = (_Z['shadow'] + _Z['tower']) / 2
+    corners = ((-.01, 1.01), (aspect + .01, 1.01), (aspect + .01, -.01), (-.01, -.01))
+    vertices = [_world(u, v, z, aspect) for z in (far_z - _Z['fog'], 0.0) for u, v in corners]
+    fog = _mesh_object(scene, PREFIX + 'Fog', vertices, [(0, 1, 2, 3), (4, 5, 6, 7)], fog_material,
+                       [(0, 0), (1, 0), (1, 1), (0, 1)] * 2)
+    fog.data.attributes.new('near_fog_face', 'FLOAT', 'FACE').data[1].value = 1.0
     rain = _quads(scene, PREFIX + 'Rain', RAIN_SLOTS,
-                  _overlay_material(PREFIX + 'Rain', _linear((214, 220, 226)), _streak_alpha), _Z['rain'])
+                  _overlay_material(PREFIX + 'Rain', _linear((214, 220, 226)), _streak_alpha, lit=dict(Weather=1)),
+                  0.0)
     snow = _quads(scene, PREFIX + 'Snow', SNOW_SLOTS,
-                  _overlay_material(PREFIX + 'Snow', _linear((240, 242, 245)), _disc_alpha), _Z['snow'])
+                  _overlay_material(PREFIX + 'Snow', _linear((240, 242, 245)), _disc_alpha, lit=dict(Weather=1)),
+                  0.0)
     drops = _quads(scene, PREFIX + 'Drops', DROP_SLOTS,
-                   _overlay_material(PREFIX + 'Drops', _linear((200, 206, 212)), _drop_alpha), _Z['drops'])
+                   _overlay_material(PREFIX + 'Drops', _linear((200, 206, 212)), _drop_alpha, lit=dict(Weather=1)),
+                   0.0)
     noise_material, _ = _noise_material(PREFIX + 'Noise', width, height)
-    noise = _plane(scene, PREFIX + 'Noise', _Z['noise'], noise_material, aspect, .01)
-    vignette = _plane(scene, PREFIX + 'Vignette', _Z['vignette'],
+    noise = _plane(scene, PREFIX + 'Noise', 0.0, noise_material, aspect, .01)
+    vignette = _plane(scene, PREFIX + 'Vignette', 0.0,
                       _overlay_material(PREFIX + 'Vignette', (0.0, 0.0, 0.0, 1.0), _vignette_alpha), aspect, .01)
+    # EEVEE sorts blended objects by their origins. Keep the camera effects in optical order.
+    for key, layer in (('fog', fog), ('rain', rain), ('snow', snow), ('drops', drops), ('glare', glare),
+                       ('noise', noise), ('vignette', vignette)):
+        layer.location.z = _Z[key]
     text_material, n = _material(PREFIX + 'Text')
     _emit(n, _linear((236, 236, 236)), look=False)
     stamp = _text(scene, PREFIX + 'Stamp', text_material, .03, 'LEFT')
@@ -1044,41 +1076,76 @@ def _quad_update(obj_, slots, centers, half_w, half_h, angle, z, aspect):
 def _weather_update(scene, time_s, aspect):
     settings = scene.wfrl_synth
     seed = settings.weather_seed
+
+    def nadir_motion(params, speed):
+        """Move each seeded point inward along its ray, wrapping at the padded frame edges."""
+        point = np.array((settings.nadir_u, settings.nadir_v))
+        frame = np.array((aspect, 1.0))
+        ray = params[:, :2] * frame - point
+        distance = np.linalg.norm(ray, axis=1)
+        direction = ray / np.maximum(distance[:, None], 1e-12)
+        direction[distance == 0] = (0, 1)
+
+        def hits(edges, parallel):
+            return np.divide(edges - point, direction, out=np.full_like(direction, parallel), where=direction != 0)
+
+        far = hits(np.where(direction > 0, frame + .1, -.1), np.inf).min(axis=1)
+        near = hits(np.where(direction > 0, -.1, frame + .1), -np.inf).max(axis=1)
+        near = np.sqrt(np.maximum(near, 0.0))
+        span = np.maximum(np.sqrt(far) - near, 1e-12)
+        # Quadratic distance slows projected motion near the vanishing point.
+        reference = max(1.0, np.linalg.norm(point - frame / 2))
+        phase = (np.sqrt(distance) - near - time_s * speed / (2 * math.sqrt(reference))) % span
+        radius = (near + phase) ** 2
+        return (point + radius[:, None] * direction, np.arctan2(direction[:, 0], -direction[:, 1]),
+                radius / reference)
+
     rain = obj(scene, 'Rain')
     count = int(round(RAIN_SLOTS * settings.rain))
     if count:
         params = np.random.default_rng(seed).random((RAIN_SLOTS, 4))[:count]
         length = .05 + .09 * params[:, 2]
         speed = 2.6 + 1.6 * params[:, 3]                       # frame heights per second
-        span = 1.0 + length
-        travel = (params[:, 1] * span + speed * time_s) % span - length / 2
-        slant = math.radians(settings.rain_angle_deg)
-        centers = np.column_stack([params[:, 0] * (aspect + .4) - .2 + travel * math.tan(slant), travel])
-        _quad_update(rain, RAIN_SLOTS, centers, .0011 + .0008 * params[:, 3], length / 2, -slant, _Z['rain'],
-                     aspect)
+        half_w = .0011 + .0008 * params[:, 3]
+        if settings.precip_mode == 'NADIR':
+            centers, angle, scale = nadir_motion(params, speed)
+            half_w, length = half_w * scale, length * scale
+        else:
+            span = 1.0 + length
+            travel = (params[:, 1] * span + speed * time_s) % span - length / 2
+            slant = math.radians(settings.rain_angle_deg)
+            centers = np.column_stack([params[:, 0] * (aspect + .4) - .2 + travel * math.tan(slant), travel])
+            angle = -slant
+        _quad_update(rain, RAIN_SLOTS, centers, half_w, length / 2, angle, 0.0, aspect)
     else:
-        _quad_update(rain, RAIN_SLOTS, np.zeros((0, 2)), 0, 0, 0, _Z['rain'], aspect)
+        _quad_update(rain, RAIN_SLOTS, np.zeros((0, 2)), 0, 0, 0, 0.0, aspect)
     snow = obj(scene, 'Snow')
     count = int(round(SNOW_SLOTS * settings.snow))
     if count:
         params = np.random.default_rng(seed + 1).random((SNOW_SLOTS, 5))[:count]
         speed = .12 + .2 * params[:, 2]
-        travel = (params[:, 1] * 1.05 + speed * time_s) % 1.05 - .025
-        drift = .02 * np.sin(2 * np.pi * (params[:, 3] + .3 * time_s * (1 + params[:, 4])))
         size = .003 + .006 * params[:, 4] ** 2
-        centers = np.column_stack([params[:, 0] * aspect + drift, travel])
-        _quad_update(snow, SNOW_SLOTS, centers, size, size, 0.0, _Z['snow'], aspect)
+        if settings.precip_mode == 'NADIR':
+            centers, angle, scale = nadir_motion(params, speed)
+            size = size * scale
+            half_h = size * 1.5
+        else:
+            travel = (params[:, 1] * 1.05 + speed * time_s) % 1.05 - .025
+            drift = .02 * np.sin(2 * np.pi * (params[:, 3] + .3 * time_s * (1 + params[:, 4])))
+            centers = np.column_stack([params[:, 0] * aspect + drift, travel])
+            half_h, angle = size, 0.0
+        _quad_update(snow, SNOW_SLOTS, centers, size, half_h, angle, 0.0, aspect)
     else:
-        _quad_update(snow, SNOW_SLOTS, np.zeros((0, 2)), 0, 0, 0, _Z['snow'], aspect)
+        _quad_update(snow, SNOW_SLOTS, np.zeros((0, 2)), 0, 0, 0, 0.0, aspect)
     drops = obj(scene, 'Drops')
     count = int(round(DROP_SLOTS * settings.lens_drops))
     if count:
         params = np.random.default_rng(seed + 2).random((DROP_SLOTS, 3))[:count]
         size = .01 + .03 * params[:, 2] ** 2
         centers = np.column_stack([params[:, 0] * aspect, params[:, 1]])
-        _quad_update(drops, DROP_SLOTS, centers, size, size * .9, 0.0, _Z['drops'], aspect)
+        _quad_update(drops, DROP_SLOTS, centers, size, size * .9, 0.0, 0.0, aspect)
     else:
-        _quad_update(drops, DROP_SLOTS, np.zeros((0, 2)), 0, 0, 0, _Z['drops'], aspect)
+        _quad_update(drops, DROP_SLOTS, np.zeros((0, 2)), 0, 0, 0, 0.0, aspect)
     for key in ('Fog', 'Noise'):
         _set_value(obj(scene, key).active_material, 'Time', time_s * (.05 if key == 'Fog' else 37.0))
 
@@ -1149,27 +1216,38 @@ def apply_frame(scene, frame):
 
 PRESETS = {
     'CLEAR': dict(shutter=0.5, gain=1.0, blade_gain=1.0, contrast=0.0, saturation=1.0, tint=(1, 1, 1), fog=0.0, rain=0.0, snow=0.0,
+                  fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
                   lens_drops=0.0, noise=.02, blur_px=1.5, vignette=.1, motion_blur=False, fill_light=False),
     'OVERCAST': dict(shutter=0.5, gain=.78, blade_gain=.78, contrast=-.12, saturation=.75, tint=(.95, .98, 1.03), fog=.08, rain=0.0,
+                     fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
                      snow=0.0, lens_drops=0.0, noise=.03, blur_px=1.8, vignette=.15, motion_blur=False, fill_light=False),
     'RAIN': dict(shutter=0.25, gain=.68, blade_gain=.68, contrast=-.15, saturation=.65, tint=(.93, .97, 1.04), fog=.18, rain=.45, snow=0.0,
+                 fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
                  lens_drops=.35, noise=.04, blur_px=2.4, vignette=.2, motion_blur=True, fill_light=False),
     'HEAVY_RAIN': dict(shutter=0.35, gain=.55, blade_gain=.55, contrast=-.25, saturation=.5, tint=(.92, .96, 1.05), fog=.32, rain=1.0,
+                       fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
                        snow=0.0, lens_drops=.8, noise=.06, blur_px=3.2, vignette=.25, motion_blur=True, fill_light=False),
     'FOG': dict(shutter=0.5, gain=.9, blade_gain=.9, contrast=-.3, saturation=.45, tint=(1, 1, 1), fog=.55, rain=0.0, snow=0.0,
+                fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
                 lens_drops=0.0, noise=.03, blur_px=3.0, vignette=.1, motion_blur=False, fill_light=False),
     'DUST': dict(shutter=0.5, gain=.85, blade_gain=.85, contrast=-.25, saturation=.7, tint=(1.08, .98, .82), fog=.4, rain=0.0, snow=0.0,
+                 fog_color=(.62, .47, .29), rain_angle_deg=12.0, ir_mode=False,
                  lens_drops=0.0, noise=.04, blur_px=2.6, vignette=.15, motion_blur=False, fill_light=False),
     'SNOW': dict(shutter=0.5, gain=.92, blade_gain=.92, contrast=-.18, saturation=.6, tint=(.96, .99, 1.04), fog=.22, rain=0.0, snow=.6,
+                 fog_color=(.78, .82, .88), rain_angle_deg=12.0, ir_mode=False,
                  lens_drops=.1, noise=.03, blur_px=2.2, vignette=.15, motion_blur=False, fill_light=False),
     'DUSK': dict(shutter=0.35, gain=.42, blade_gain=.42, contrast=-.1, saturation=.55, tint=(1.05, .9, .8), fog=.05, rain=0.0, snow=0.0,
+                 fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
                  lens_drops=0.0, noise=.08, blur_px=2.0, vignette=.3, motion_blur=True, fill_light=False),
     'NIGHT': dict(shutter=0.5, gain=.16, blade_gain=.16, contrast=-.05, saturation=.3, tint=(.85, .92, 1.1), fog=.0, rain=0.0, snow=0.0,
+                  fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=False,
                   lens_drops=0.0, noise=.16, blur_px=2.6, vignette=.4, motion_blur=True, fill_light=False),
     'NIGHT_FILL': dict(shutter=0.4, gain=.06, blade_gain=.06, contrast=.05, saturation=0.0, tint=(1, 1, 1), fog=.0, rain=0.0,
+                       fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=True,
                        snow=0.0, lens_drops=0.0, noise=.1, blur_px=2.4, vignette=.35, motion_blur=True,
                        fill_light=True),
     'NIGHT_IR': dict(shutter=0.4, gain=.55, blade_gain=.55, contrast=.1, saturation=0.0, tint=(1, 1, 1), fog=.06, rain=0.0, snow=0.0,
+                     fog_color=(.52, .52, .52), rain_angle_deg=12.0, ir_mode=True,
                      lens_drops=0.0, noise=.12, blur_px=2.4, vignette=.45, motion_blur=True, fill_light=False),
 }
 
@@ -1182,6 +1260,9 @@ def apply_preset(settings, preset):
     try:
         for key, value in values.items():
             setattr(settings, key, value)
+        if preset in ('CLEAR', 'OVERCAST', 'RAIN', 'HEAVY_RAIN', 'FOG', 'DUST', 'SNOW'):
+            for spot in settings.spots:
+                spot.enabled = False
     finally:
         settings['_applying_preset'] = False
 
@@ -1198,8 +1279,12 @@ def apply_look(scene, keep_segment=False):
     group.nodes['Contrast'].outputs[0].default_value = settings.contrast
     group.nodes['Gain'].outputs[0].default_value = settings.gain
     group.nodes['Tint'].outputs[0].default_value = tuple(settings.tint) + (1.0,)
+    blade = obj(scene, 'Blade').active_material
+    _set_value(blade, 'IRMode', float(settings.ir_mode))
+    _set_value(blade, 'IRRedLevel', settings.ir_red_level)
     fog = obj(scene, 'Fog').active_material
     _set_value(fog, 'Amount', settings.fog)
+    _set_value(fog, 'FogNear', settings.fog_near)
     fog.node_tree.nodes['FogColor'].outputs[0].default_value = tuple(settings.fog_color) + (1.0,)
     _set_value(obj(scene, 'Rain').active_material, 'Amount', .55)
     _set_value(obj(scene, 'Snow').active_material, 'Amount', .9)
@@ -1239,7 +1324,7 @@ def apply_look(scene, keep_segment=False):
 def light_state(settings):
     spots = [spot for spot in settings.spots[:SPOT_SLOTS] if spot.enabled]
     return dict(fill=settings.fill_light, spots=spots,
-                shadow=settings.fill_light and settings.shadow_strength > 0,
+                shadow=settings.fill_light and settings.fill_intensity > 0 and settings.shadow_strength > 0,
                 glare=any(spot.halo > 0 and spot.intensity > 0 for spot in spots))
 
 
@@ -1265,6 +1350,7 @@ def apply_lights(scene):
     put(nodes, 'Fill_Amount', settings.fill_intensity if state['fill'] else 0.0)
     put(look, 'BladeFill', settings.blade_light if state['fill'] else 0.0)
     put(look, 'TowerFill', settings.tower_light if state['fill'] else 0.0)
+    put(look, 'WeatherLight', settings.weather_light)
     for index in range(SPOT_SLOTS):
         key = f'Spot{index}_'
         spot = state['spots'][index] if index < len(state['spots']) else None
