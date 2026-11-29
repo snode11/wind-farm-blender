@@ -7,7 +7,9 @@ import bpy
 import numpy as np
 
 sys.path.append(str(Path(__file__).resolve().parent))
-from down_synth_light_regression import OUT, addon, configure, export, recorder, render, synth, write_json
+from down_synth_light_regression import (
+    OUT, addon, center_pass, configure, drop_ellipses, export, recorder, render, synth, write_json,
+)
 
 
 def patch_mean(rgb, xy):
@@ -173,7 +175,128 @@ def drop_profile(wet, dry):
                 mean_in_out=means, magnification_xy=magnification.tolist(), core_rgb=inside_rgb.tolist())
 
 
+def drop_cores(scene, shape):
+    """Rasterize the inner 35% of each projected mesh ellipse at camera pixel centres."""
+    height, width = shape[:2]
+    result = {}
+    for i, ((cx, cy), radii) in enumerate(drop_ellipses(scene, shape)):
+        rx, ry = radii * .35
+        if rx < 1 or not (rx <= cx < width - rx and ry <= cy < height - ry):
+            continue
+        x, y = np.arange(int(cx - rx), int(cx + rx) + 1), np.arange(int(cy - ry), int(cy + ry) + 1)
+        inside = ((x[None, :] + .5 - cx) / rx) ** 2 + ((y[:, None] + .5 - cy) / ry) ** 2 < 1
+        j, k = np.nonzero(inside)
+        result[i] = (y[j], x[k])
+    return result
+
+
+def core_stats(image, cores):
+    values = [image[pixels] @ [.2126, .7152, .0722] for pixels in cores.values()]
+    residuals = np.concatenate([v - v.mean() for v in values])
+    return float(np.concatenate(values).mean()), float(residuals.std())
+
+
+def drop_pass_exposure(scene):
+    """Compare the raw camera-aligned AOVs while the blade moves through a long shutter."""
+    tree = scene.compositing_node_group
+    output = next(n for n in tree.nodes if n.type == 'GROUP_OUTPUT').inputs['Image']
+    original = output.links[0].from_socket
+    layers = next(n for n in tree.nodes if n.type == 'R_LAYERS')
+    errors = {}
+    try:
+        for name in (synth.post.DROP_OPTICS, synth.post.DROP_RIM):
+            tree.links.new(layers.outputs[name], output)
+            still = render(scene, name + '_still', lens_drops=.8, motion_blur=False)
+            exposure = render(scene, name + '_exposure', motion_blur=True, shutter=1.5)
+            assert np.max(still[..., 0]) > .025
+            if name == synth.post.DROP_OPTICS:
+                coverage = still[..., 2]
+                interior = coverage > .88
+                signed_xy = 2 * still[..., :2] - coverage[..., None]
+                assert interior.sum() > 2000 and np.all(signed_xy[interior].min(axis=0) < -.4)
+                assert np.all(signed_xy[interior].max(axis=0) > .4)
+            error = float(np.max(abs(still - exposure)))
+            assert error < .01, (name, error)
+            errors[name] = error
+    finally:
+        tree.links.new(original, output)
+    return errors
+
+
+def drop_sync_ids(scene):
+    configure(scene, lens_drops=.8, rain=.05)
+    before = {item.session_uid for item in bpy.data.user_map()}
+    shutter = scene.render.motion_blur_shutter
+    try:
+        scene.render.motion_blur_shutter = .71
+        synth.sync_weather_inputs(scene)
+        assert scene['_wfrl_precip_exposure'] == synth._weather_exposure(scene)
+        assert {item.session_uid for item in bpy.data.user_map()} == before
+    finally:
+        scene.render.motion_blur_shutter = shutter
+    return len(before)
+
+
+def scene_behind_drops(scene):
+    scene.wfrl_synth.preset = 'HEAVY_RAIN'
+    scene.frame_set(1)
+    results = {}
+    for fog in (0., .32):
+        wet = render(scene, f'heavy_wet_{fog}', weather_seed=1, rain=0, noise=0, vignette=0, stamp=False,
+                     lens_drops=.8, fog=fog)
+        cores = drop_cores(scene, wet.shape)
+        dry = render(scene, f'heavy_dry_{fog}', lens_drops=0)
+        baseline, dry_std = core_stats(dry, cores)
+        mean, std = core_stats(wet, cores)
+        assert len(cores) >= 20 and abs(mean / baseline - 1) < .05, (fog, baseline, mean)
+        assert std < .80 * dry_std, (fog, dry_std, std)
+        rgb_means = [np.concatenate([image[p] for p in cores.values()]).mean(axis=0) for image in (dry, wet)]
+        np.testing.assert_allclose(rgb_means[1], rgb_means[0], rtol=.05, atol=0)
+        results[str(fog)] = dict(drops=len(cores), pixels=sum(len(y) for y, _ in cores.values()),
+                                 dry_mean=baseline, wet_mean=mean, dry_local_std=dry_std, wet_local_std=std,
+                                 dry_rgb=rgb_means[0].tolist(), wet_rgb=rgb_means[1].tolist())
+
+    for kind in ('rain', 'snow'):
+        amounts = dict(rain=0, snow=0)
+        amounts[kind] = 1
+        particles_dry = render(scene, kind + '_through_dry_lens', lens_drops=0, **amounts)
+        particles_wet = render(scene, kind + '_through_wet_lens', lens_drops=.8)
+        dry_signal, wet_signal = particles_dry - dry, particles_wet - wet
+        hit = {i: p for i, p in cores.items() if (dry_signal[p] @ [.2126, .7152, .0722]).max() > .015}
+        assert len(hit) >= 2, (kind, len(hit))
+        dry_gain, wet_gain = (core_stats(signal, hit)[0] for signal in (dry_signal, wet_signal))
+        assert dry_gain > .001 and .50 < wet_gain / dry_gain < 1.5, (kind, dry_gain, wet_gain)
+        results[kind] = dict(drops=len(hit), dry_signal=dry_gain, wet_signal=wet_gain)
+    configure(scene, rain=0, snow=0)
+    state = center_pass(scene, 0)
+    # Seed 4 places one drop across the blade edge and one on the textured tower wall.
+    wet = render(scene, 'subjects_wet', lens_drops=.8, weather_seed=4, blade_gain=1.5, motion_blur=False)
+    cores = drop_cores(scene, wet.shape)
+    dry = render(scene, 'subjects_dry', lens_drops=0)
+    ground = render(scene, 'subjects_ground', hide=('Blade', 'Shadow', 'Tower', 'TowerRim'))
+    left, right, rows = synth.geometry.blade_outline(state, synth.aspect_of(scene))
+    for name, index in (('blade', 25), ('tower', 9)):
+        pixels = cores[index]
+        y, x = ((p + .5) / wet.shape[0] for p in pixels)
+        if name == 'blade':
+            inside = (y >= rows.min()) & (x > np.interp(y, rows, left)) & (x < np.interp(y, rows, right))
+            assert .4 < inside.mean() < .8, inside.mean()
+        else:
+            assert np.all((x > synth.TOWER_LEFT_U + synth.TOWER_CORNER_R) &
+                          (y < synth.tower_bottom_v(x, synth.aspect_of(scene))))
+        reference, refracted, hidden = (image[pixels] @ [.2126, .7152, .0722] for image in (dry, wet, ground))
+        b, w, g = (float(v.mean()) for v in (reference, refracted, hidden))
+        assert abs(w / b - 1) < .10 and abs(w - g) > .75 * abs(b - g) > .025, (name, b, w, g)
+        assert refracted.std() < .80 * reference.std(), (name, refracted.std(), reference.std())
+        results[name] = dict(slot=index, pixels=len(x), dry_mean=b, wet_mean=w, ground_mean=g,
+                             dry_std=float(reference.std()), wet_std=float(refracted.std()))
+    results['aov_exposure_max_error'] = drop_pass_exposure(scene)
+    results['ids_during_shutter_sync'] = drop_sync_ids(scene)
+    return results
+
+
 def lens_drops(scene):
+    full_scene = scene_behind_drops(scene)
     preset(scene, 'CLEAR')
     settings = scene.wfrl_synth
     item = synth.background_of(settings)
@@ -206,11 +329,14 @@ def lens_drops(scene):
 
     bpy.app.handlers.frame_change_pre.append(trace)
     try:
-        render(scene, 'drop_long_exposure', hide=hide, motion_blur=True, shutter=1.5)
+        exposed = render(scene, 'drop_long_exposure', hide=hide, motion_blur=True, shutter=1.5)
     finally:
         bpy.app.handlers.frame_change_pre.remove(trace)
     assert len(samples) > 1 and len(set(samples.values())) == 1, samples
-    configure(scene, motion_blur=False, shutter=.5)
+    frozen = render(scene, 'drop_frozen', hide=hide, motion_blur=False, shutter=.5)
+    cores = drop_cores(scene, frozen.shape)
+    exposure_error = float(np.max(abs(exposed - frozen)))
+    assert cores and exposure_error < .004, exposure_error
     scene.frame_set(1)
     backgrounds = {}
     for label, path, fit in (('stretch', first, 'STRETCH'), ('reversed', second, 'COVER')):
@@ -218,19 +344,14 @@ def lens_drops(scene):
             item.image_path, item.fit = path, fit
         synth.generate_ground(scene)
         bpy.context.view_layer.update()
-        source = synth.obj(scene, 'Ground').active_material.node_tree.nodes
-        drops = synth.obj(scene, 'Drops').active_material.node_tree.nodes
-        assert drops['DropSample0'].image == source['Image'].image
-        mapping = source['BackgroundFit'].inputs
-        for index, name in ((1, 'Scale'), (2, 'Location')):
-            assert tuple(drops['DropFit'].inputs[index].default_value) == tuple(mapping[name].default_value)
-        wet_other = render(scene, label + '_wet', hide=hide)
+        wet_other = render(scene, label + '_wet', hide=hide, lens_drops=1 / synth.DROP_SLOTS)
         dry_other = render(scene, label + '_dry', hide=(*hide, 'Drops'))
         profile = drop_profile(wet_other, dry_other)
         assert np.max(np.abs(np.subtract(profile['core_rgb'], start['core_rgb']))) > .06
         backgrounds[label] = profile['core_rgb']
     return dict(start=start, after_2s=later, dx_px=float(dx), dy_px=float(dy),
-                repeat_max_error=repeat_error, exposure_subframes=sorted(samples), background_rgb=backgrounds)
+                repeat_max_error=repeat_error, exposure_subframes=sorted(samples), exposure_max_error=exposure_error,
+                background_rgb=backgrounds, scene=full_scene)
 
 
 def imaging_fields(scene):

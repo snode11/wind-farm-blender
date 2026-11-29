@@ -255,7 +255,8 @@ class WFRL_SynthSettings(bpy.types.PropertyGroup):
                                    description='距画面上缘的画面高度数，向下为正，可位于画外'))
     snow: FloatProperty(**_look(name='雪', default=0.0, min=0.0, max=1.0, subtype='FACTOR'))
     lens_drops: FloatProperty(**_look(name='镜头水滴', default=0.0, min=0.0, max=1.0, subtype='FACTOR',
-                                      description='控制下滑水滴的数量。水滴内近似显示失焦的地面纹理，边缘受天气光照'))
+                                      description='控制下滑水滴的数量。水滴折射并模糊其后方的完整画面，边缘受天气光照。'
+                                                  '折射与失焦的默认值为假设，待现场画面确认'))
     noise: FloatProperty(**_look(name='18% 灰相对噪声', default=.0225167, min=0.0, max=.6, precision=4,
                                  description='线性 18% 灰处含读出项的标准差除以 0.18，0 关闭感测器噪声'))
     read_noise: FloatProperty(**_look(name='读出底噪', default=.0008, min=0.0, max=.04, precision=4, step=.01,

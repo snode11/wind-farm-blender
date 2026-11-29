@@ -2,6 +2,8 @@
 import math
 
 
+DROP_OPTICS = 'Lens optics'
+DROP_RIM = 'Lens rim'
 REFERENCE_WIDTH = 2688
 GREY = .18
 # EEVEE's narrow default reconstruction footprint integrates the 16 geometry AA samples.
@@ -10,13 +12,13 @@ AA_FILTER_PX = 1.5
 GAUSSIAN_RADIUS_PER_PX = .845
 
 
-def new_tree(groups, name):
-    """Each scene owns its camera graph. Blender can retain unused graphs after deleting a scene."""
+def new_tree(groups, name, tree_type='CompositorNodeTree'):
+    """The compositor and projected lens field belong to one scene; release unused camera graphs on rebuild."""
     tag = 'wfrl_down_synth_camera_post'
     for tree in list(groups):
         if tree.get(tag) and tree.users == 0 and tree.library is None and not tree.use_fake_user:
             groups.remove(tree)
-    tree = groups.new(name, 'CompositorNodeTree')
+    tree = groups.new(name, tree_type)
     tree[tag] = True
     return tree
 
@@ -37,6 +39,30 @@ def _vector(n, operation, a, b):
     else:
         n.link(b, socket)
     return node.outputs['Value' if operation == 'DOT_PRODUCT' else 'Vector']
+
+
+def _lens_drops(n, layers, image, frame_unit):
+    optics = n.node('ShaderNodeSeparateXYZ')
+    n.link(layers.outputs[DROP_OPTICS], optics.inputs[0])
+    coverage = optics.outputs['Z']
+    # The signed offsets are premultiplied by coverage. Both image axes are in frame heights.
+    displacement = n.node('ShaderNodeCombineXYZ')
+    for axis, scale in (('X', .005), ('Y', .0055)):
+        signed = n.math('SUBTRACT', n.math('MULTIPLY', 2., optics.outputs[axis]), coverage)
+        n.link(n.math('MULTIPLY', signed, n.math('MULTIPLY', scale, frame_unit)), displacement.inputs[axis])
+    blur = n.node('CompositorNodeBlur', 'Drop defocus')
+    n.link(image, blur.inputs['Image'])
+    n.link(n.math('MULTIPLY', frame_unit, .013), blur.inputs['Size'])
+    refract = n.node('CompositorNodeDisplace', 'Drop refraction')
+    refract.inputs['Extension X'].default_value = refract.inputs['Extension Y'].default_value = 'Extend'
+    n.link(blur.outputs['Image'], refract.inputs['Image'])
+    n.link(displacement.outputs[0], refract.inputs['Displacement'])
+    rim = n.node('ShaderNodeSeparateXYZ')
+    n.link(layers.outputs[DROP_RIM], rim.inputs[0])
+    # The rim replaces the corresponding share of refracted light; red stores its premultiplied radiance.
+    clear = _vector(n, 'SCALE', image, n.math('SUBTRACT', 1., coverage))
+    wet = _vector(n, 'SCALE', refract.outputs[0], n.math('SUBTRACT', coverage, rim.outputs['Y']))
+    return _vector(n, 'ADD', _vector(n, 'ADD', clear, wet), rim.outputs['X'])
 
 
 def _vignette(n, image, coords, size, aspect):
@@ -140,7 +166,7 @@ def build(scene, n, aspect, stamp, label, ink):
     frame_width = size.outputs['X']
     radius = n.math('MULTIPLY', frame_width, n.value('Relative blur radius', 0))
     blur = n.node('CompositorNodeBlur', 'Optical Gaussian')
-    n.link(image, blur.inputs['Image'])
+    n.link(_lens_drops(n, layers, image, n.math('DIVIDE', frame_width, aspect)), blur.inputs['Image'])
     n.link(radius, blur.inputs['Size'])
     vignetted = _vignette(n, blur.outputs['Image'], coords, size.outputs, aspect)
     noisy = _sensor(n, _grade(n, vignetted), coords)

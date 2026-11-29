@@ -89,3 +89,15 @@ def test_lens_drop_slide_rebirth_and_scrubbing(weather):
     np.testing.assert_array_equal(sample(0)['Drops'][0], centers[:10])
     settings.weather_seed += 1
     assert not np.array_equal(sample(0)['Drops'][0], centers[:10])
+
+
+def test_lens_drop_density_preserves_first_sixteen_tracks(weather):
+    settings, _, sample = weather
+    for time in (0., 3.25, 35.9, 36.1, 72., -4.):
+        settings.lens_drops = .4
+        small = sample(time)['Drops']
+        settings.lens_drops = .8
+        large = sample(time)['Drops']
+        assert len(small[0]) == 16 and len(large[0]) == 32
+        for original, expanded in zip(small[:3], large[:3]):
+            np.testing.assert_array_equal(original, expanded[:16])

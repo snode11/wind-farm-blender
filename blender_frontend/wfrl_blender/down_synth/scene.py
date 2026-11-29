@@ -27,7 +27,7 @@ SCENE_KEY = 'wfrl_down_synth'
 PLAN_KEY = 'wfrl_down_synth_plan'
 ASPECT_KEY = 'wfrl_down_synth_aspect'
 VERSION_KEY = 'wfrl_down_synth_version'
-SCENE_VERSION = 6
+SCENE_VERSION = 7
 SCENE_NAME = 'WFRL Down 仿真画面'
 PREFIX = 'WFRL_Synth_'
 TOWER_LEFT_U = .902
@@ -497,83 +497,101 @@ def _disc_alpha(n):
     return n.math('SUBTRACT', 1.0, n.math('POWER', radius, 2.0), clamp=True)
 
 
-def _drop_material(aspect):
-    """Blur the ground under a soft meniscus. Only the rim scatters light incident on the lens."""
+def _drop_material():
+    """Project the fixed lens into the orthographic camera's XY plane on each opaque receiver."""
     material, n = _material(PREFIX + 'Drops', blended=True)
-    local_x, local_y, _ = n.uv()
-    world = n.node('ShaderNodeSeparateXYZ')
-    n.link(n.node('ShaderNodeNewGeometry').outputs['Position'], world.inputs[0])
-    # Local UV runs down the quad. Ground V runs up. Sampling toward the centre magnifies the image.
-    x = n.math('ADD', world.outputs['X'], n.math('MULTIPLY', n.math('SUBTRACT', .5, local_x), .010))
-    y = n.math('ADD', world.outputs['Y'], n.math('MULTIPLY', n.math('SUBTRACT', local_y, .5), .011))
-    uv = n.node('ShaderNodeCombineXYZ')
-    n.link(n.math('ADD', .5, n.math('DIVIDE', x, aspect)), uv.inputs['X'])
-    n.link(n.math('ADD', .5, y), uv.inputs['Y'])
-    fit = n.node('ShaderNodeVectorMath', 'DropFit', operation='MULTIPLY_ADD')
-    n.link(uv.outputs[0], fit.inputs[0])
-    fit.inputs[1].default_value = (1, 1, 1)
+    output = n.node('ShaderNodeOutputMaterial')
+    n.link(n.node('ShaderNodeBsdfTransparent').outputs[0], output.inputs['Surface'])
+    field = post.new_tree(bpy.data.node_groups, PREFIX + 'DropOptics', 'ShaderNodeTree')
+    field.interface.new_socket('Optics', in_out='OUTPUT', socket_type='NodeSocketColor')
+    field.interface.new_socket('Rim', in_out='OUTPUT', socket_type='NodeSocketColor')
+    controls = n.node('ShaderNodeGroup', 'Drop field')
+    controls.node_tree = field
 
-    # Nine equal-area disc samples span .009 frame heights from the centre.
-    # The fit scale applies to the kernel as well as its centre when the image is cropped.
-    scale = n.node('ShaderNodeVectorMath', 'DropKernelScale', operation='MULTIPLY')
-    scale.inputs[0].default_value = (.009 / aspect, .009, 0)
-    scale.inputs[1].default_value = (1, 1, 1)
-    total = None
-    for i in range(9):
-        angle = i * math.pi * (3 - math.sqrt(5))
-        radius = math.sqrt((i + .5) / 9)
-        coord = n.node('ShaderNodeVectorMath', operation='MULTIPLY_ADD')
-        coord.inputs[0].default_value = (radius * math.cos(angle), radius * math.sin(angle), 0)
-        n.link(scale.outputs[0], coord.inputs[1])
-        n.link(fit.outputs[0], coord.inputs[2])
-        sample = n.node('ShaderNodeTexImage', f'DropSample{i}', interpolation='Linear', extension='EXTEND')
-        n.link(coord.outputs[0], sample.inputs['Vector'])
-        total = sample.outputs['Color'] if i == 0 else n.mix_color(1 / (i + 1), total, sample.outputs['Color'])
+    n = _Nodes(field)
+    output = n.node('NodeGroupOutput')
+    position = n.node('ShaderNodeNewGeometry').outputs['Position']
+    nearest = 1.
+    offset = None
+    for i in range(DROP_SLOTS):
+        # Map world XY to the unit ellipse. A collapsed slot maps every pixel outside the disc.
+        local = n.node('ShaderNodeVectorMath', f'Drop {i}', operation='MULTIPLY_ADD')
+        n.link(position, local.inputs[0])
+        local.inputs[1].default_value = (0., 0., 0.)
+        local.inputs[2].default_value = (2., 0., 0.)
+        distance = n.node('ShaderNodeVectorMath', operation='LENGTH')
+        n.link(local.outputs[0], distance.inputs[0])
+        radius = distance.outputs['Value']
+        take = n.math('LESS_THAN', radius, nearest)
+        mix = n.node('ShaderNodeMix', data_type='VECTOR')
+        n.link(take, _socket(mix.inputs, 'Factor', 'VALUE'))
+        if offset is not None:
+            n.link(offset, _socket(mix.inputs, 'A', 'VECTOR'))
+        n.link(local.outputs[0], _socket(mix.inputs, 'B', 'VECTOR'))
+        offset = _socket(mix.outputs, 'Result', 'VECTOR')
+        nearest = n.math('MINIMUM', nearest, radius)
 
-    background = n.node('ShaderNodeGroup')
-    background.node_tree = _look_group()
-    background.inputs['Ground'].default_value = 1
-    n.link(total, background.inputs['Color'])
-    rim = n.node('ShaderNodeGroup')
+    disc = n.math('SUBTRACT', 1., n.math('MULTIPLY', nearest, nearest))
+    coverage = n.math('MULTIPLY', n.value('Drop transmission', .90), n.smoothstep(disc, 0., .42))
+    coords = n.node('ShaderNodeSeparateXYZ')
+    n.link(offset, coords.inputs[0])
+    # Biased signed local coordinates keep both halves of each lens in EEVEE's color AOV.
+    optics = n.node('ShaderNodeCombineColor', 'Drop optics')
+    for channel, axis in zip(optics.inputs, ('X', 'Y')):
+        n.link(n.math('MULTIPLY', coverage, n.math('ADD', .5, n.math('MULTIPLY', coords.outputs[axis], .5))),
+               channel)
+    n.link(coverage, optics.inputs[2])
+    n.link(optics.outputs[0], output.inputs['Optics'])
+
+    rim = n.node('ShaderNodeGroup', 'Drop rim')
     rim.node_tree = _look_group()
     rim.inputs['Weather'].default_value = 1
     rim.inputs['Color'].default_value = (.56, .56, .56, 1)
-    disc = _disc_alpha(n)
-    edge = n.math('MULTIPLY', .20, n.math('SUBTRACT', 1.0, n.smoothstep(disc, .10, .58)))
-    color = n.mix_color(edge, background.outputs['Color'], rim.outputs['Color'])
-    # Leave some of the actual foreground visible through the ground-only approximation.
-    alpha = n.math('MULTIPLY', .90, n.smoothstep(disc, 0.0, .42))
-    _emit(n, color, alpha, look=False)
+    edge = n.math('MULTIPLY', .20, n.math('SUBTRACT', 1., n.smoothstep(disc, .10, .58)))
+    weight = n.math('MULTIPLY', coverage, edge)
+    light = n.node('ShaderNodeSeparateColor')
+    n.link(rim.outputs['Color'], light.inputs[0])
+    scattering = n.node('ShaderNodeCombineColor')
+    n.link(n.math('MULTIPLY', weight, light.outputs[0]), scattering.inputs[0])
+    n.link(weight, scattering.inputs[1])
+    n.link(scattering.outputs[0], output.inputs['Rim'])
     return material
 
 
-def _bind_drop_ground(scene):
-    """Use the image and crop currently displayed by this scene's ground material."""
-    drops, ground = obj(scene, 'Drops'), obj(scene, 'Ground')
-    if drops is None or ground is None or not drops.active_material or not ground.active_material:
+def _set_drop_field(drops, centers, radii, aspect):
+    material = drops.active_material
+    if material is None:
         return
-    nodes = drops.active_material.node_tree.nodes
-    sample = nodes.get('DropSample0')
-    if sample is None:
-        return
-    source = ground.active_material.node_tree.nodes
-    texture = source.get('Image')
-    image = texture.image if texture and scene.wfrl_synth.lens_drops else None
-    previous = sample.image
-    if previous != image:
-        for i in range(9):
-            nodes[f'DropSample{i}'].image = image
-        if previous and not previous.users and _texture_key(previous):
-            prune_background_images()
-    if image is None:
-        return
-    fit = source.get(_GROUND_FIT)
-    scale = fit.inputs['Scale'].default_value if fit else (1, 1, 1)
-    offset = fit.inputs['Location'].default_value if fit else (0, 0, 0)
-    for socket, value in ((nodes['DropFit'].inputs[1], scale), (nodes['DropFit'].inputs[2], offset),
-                          (nodes['DropKernelScale'].inputs[1], scale)):
-        if tuple(socket.default_value) != tuple(value):
-            socket.default_value = value
+    field = material.node_tree.nodes['Drop field'].node_tree
+    count = len(centers)
+    previous = field.get('active_slots', 0)
+    for i, ((u, v), radius) in enumerate(zip(centers, radii)):
+        transform = field.nodes[f'Drop {i}'].inputs
+        sx, sy = 1. / radius, 1. / (1.10 * radius)
+        transform[1].default_value = (sx, sy, 0.)
+        transform[2].default_value = ((aspect / 2 - u) * sx, (v - .5) * sy, 0.)
+    for i in range(count, previous):
+        transform = field.nodes[f'Drop {i}'].inputs
+        transform[1].default_value = (0., 0., 0.)
+        transform[2].default_value = (2., 0., 0.)
+    if count != previous:
+        field['active_slots'] = count
+
+
+def _drop_passes(scene, material, receivers):
+    """Blended fog and precipitation stay in Combined. The nearest opaque surface writes the lens AOVs."""
+    layer = scene.view_layers[0]
+    for name in (post.DROP_OPTICS, post.DROP_RIM):
+        layer.aovs.add().name = name
+    field = material.node_tree.nodes['Drop field'].node_tree
+    for receiver in receivers:
+        n = _Nodes(receiver.active_material.node_tree)
+        node = n.node('ShaderNodeGroup', 'Drop field')
+        node.node_tree = field
+        for socket, name in (('Optics', post.DROP_OPTICS), ('Rim', post.DROP_RIM)):
+            aov = n.node('ShaderNodeOutputAOV', aov_name=name)
+            n.link(node.outputs[socket], aov.inputs['Color'])
+    layer.update_render_passes()
 
 
 def _noise_clock(scene):
@@ -950,7 +968,8 @@ def build_scene(width=2688, height=1520):
     snow = _quads(scene, PREFIX + 'Snow', SNOW_SLOTS,
                   _overlay_material(PREFIX + 'Snow', _linear((240, 242, 245)), _disc_alpha, lit=dict(Weather=1)),
                   0.0)
-    drops = _quads(scene, PREFIX + 'Drops', DROP_SLOTS, _drop_material(aspect), 0.0)
+    drops = _quads(scene, PREFIX + 'Drops', DROP_SLOTS, _drop_material(), 0.0)
+    _drop_passes(scene, drops.active_material, (ground, tower, rim, blade))
     # EEVEE sorts the blended optical scene surfaces by their origins.
     for key, layer in (('fog', fog), ('rain', rain), ('snow', snow), ('drops', drops), ('glare', glare)):
         layer.location.z = _Z[key]
@@ -978,8 +997,20 @@ def validate(scene):
     if missing:
         return False, '场景对象缺失：' + '、'.join(missing)
     drops = obj(scene, 'Drops').active_material
-    if not drops or not drops.node_tree or 'DropFit' not in drops.node_tree.nodes:
+    field = drops.node_tree.nodes.get('Drop field') if drops and drops.node_tree else None
+    group = getattr(field, 'node_tree', None)
+    if (not group or any(name not in group.nodes for name in ('Drop optics', 'Drop rim', 'Drop transmission')) or
+            any(f'Drop {i}' not in group.nodes for i in range(DROP_SLOTS))):
         return False, '镜头水滴材质不兼容，请重新创建场景'
+    for key in ('Ground', 'Tower', 'TowerRim', 'Blade'):
+        material = obj(scene, key).active_material
+        nodes = material.node_tree.nodes if material and material.node_tree else None
+        if not nodes or getattr(nodes.get('Drop field'), 'node_tree', None) != group:
+            return False, '镜头水滴场景通道缺失：' + key
+    tree = scene.compositing_node_group
+    if (not tree or 'Drop refraction' not in tree.nodes or 'Drop defocus' not in tree.nodes or
+            any(name not in scene.view_layers[0].aovs for name in (post.DROP_OPTICS, post.DROP_RIM))):
+        return False, '镜头水滴合成通道不兼容，请重新创建场景'
     return True, ''
 
 
@@ -1124,8 +1155,17 @@ def sync_weather_inputs(scene, depsgraph=None):
     if not is_synth(scene) or not hasattr(scene, 'wfrl_synth'):
         return
     settings = scene.wfrl_synth
-    if settings.lens_drops:
-        _bind_drop_ground(scene)
+    if settings.lens_drops and scene.get(VERSION_KEY) == SCENE_VERSION:
+        drops = obj(scene, 'Drops')
+        material = drops.active_material if drops else None
+        field = material.node_tree.nodes.get('Drop field') if material and material.node_tree else None
+        group = getattr(field, 'node_tree', None)
+        if group and (gate := group.nodes.get('Drop transmission')):
+            rendering = scene.as_pointer() in _RENDER_FRAMES or (depsgraph and depsgraph.mode == 'RENDER')
+            hidden = drops.hide_render if rendering else drops.hide_viewport
+            value = 0. if hidden else .90
+            if not math.isclose(gate.outputs[0].default_value, value, rel_tol=1e-7):
+                gate.outputs[0].default_value = value
     if settings.rain or settings.snow:
         whole = scene.get('_wfrl_weather_frame')
         exposure = _weather_exposure(scene)
@@ -1207,20 +1247,21 @@ def _weather_update(scene, time_s, aspect):
     count = int(round(DROP_SLOTS * settings.lens_drops))
     if count:
         # Stagger births. Each 36-second interval includes one slide and a short time off-screen.
-        elapsed = time_s + 36 * np.random.default_rng(seed + 2).random(count)
+        elapsed = time_s + 36 * np.random.default_rng(seed + 2).random(DROP_SLOTS)[:count]
         cycles, age = np.divmod(elapsed, 36)
         params = np.empty((count, 3))
         for cycle in np.unique(cycles):
             active = cycles == cycle
             rng = np.random.default_rng((seed, 2, int(cycle) % 2**32))
-            params[active] = rng.random((count, 3))[active]
+            params[active] = rng.random((DROP_SLOTS, 3))[:count][active]
         size = .016 + .026 * params[:, 1] ** 2
         half_h = 1.10 * size
         speed = (1 + 2 * half_h) / (29 + 6 * params[:, 2])
         centers = np.column_stack([params[:, 0] * aspect, age * speed - half_h])
-        _quad_update(drops, DROP_SLOTS, centers, size, half_h, 0.0, 0.0, aspect)
     else:
-        _quad_update(drops, DROP_SLOTS, np.zeros((0, 2)), 0, 0, 0, 0.0, aspect)
+        centers, size, half_h = np.empty((0, 2)), np.empty(0), np.empty(0)
+    _quad_update(drops, DROP_SLOTS, centers, size, half_h, 0.0, 0.0, aspect)
+    _set_drop_field(drops, centers, size, aspect)
     for key in ('Fog', 'Noise'):
         _set_value(obj(scene, key).active_material, 'Time', time_s * (.05 if key == 'Fog' else 37.0))
 
@@ -1391,7 +1432,6 @@ def apply_look(scene, keep_segment=False):
     fog.node_tree.nodes['FogColor'].outputs[0].default_value = tuple(settings.fog_color) + (1.0,)
     _set_value(obj(scene, 'Rain').active_material, 'Amount', .55)
     _set_value(obj(scene, 'Snow').active_material, 'Amount', .9)
-    _bind_drop_ground(scene)
     post.configure(scene)
     background = shown_background(scene)
     tower = background.show_tower if background is not None else True

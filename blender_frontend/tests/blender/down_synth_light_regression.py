@@ -176,6 +176,17 @@ def infrared_pixels(scene):
     return result
 
 
+def drop_ellipses(scene, shape):
+    """Projected centres and radii in output pixels, with the same slot order as the drop mesh."""
+    height, width = shape[:2]
+    scale = width / synth.aspect_of(scene)
+    mesh = synth.obj(scene, 'Drops').data
+    xyz = np.empty((len(mesh.vertices), 3), np.float32)
+    mesh.vertices.foreach_get('co', xyz.ravel())
+    xy = xyz.reshape(-1, 4, 3)[:, :, :2] * (scale, -scale) + (width / 2, height / 2)
+    return zip(xy.mean(axis=1), np.ptp(xy, axis=1) / 2)
+
+
 def weather_pixels(scene):
     scene.frame_set(1)
     scene.wfrl_synth.preset = 'NIGHT_FILL'
@@ -200,8 +211,19 @@ def weather_pixels(scene):
         delta = (lit - ambient).mean(axis=2)
         assert abs(delta[outside]).max() < .002, (kind, delta[outside].max())
         result[kind] = {}
+        if kind == 'lens_drops':
+            radius2 = np.full((h, w), np.inf)
+            for (cx, cy), (rx, ry) in drop_ellipses(scene, delta.shape):
+                if rx > 0 and ry > 0:
+                    np.minimum(radius2, ((x + .5 - cx) / rx) ** 2 + ((y + .5 - cy) / ry) ** 2, out=radius2)
+            rim = (radius2 > .55 ** 2) & (radius2 < 1.10 ** 2)
+            core_delta = float(np.max(abs(delta[radius2 < .35 ** 2])))
+            assert core_delta < .002, core_delta
+            result[kind]['core_max_delta'] = core_delta
         for name, region in regions.items():
             bright = region & (delta > .04) & ((lit - background).mean(axis=2) > .03)
+            if kind == 'lens_drops':
+                bright &= rim
             assert bright.sum() >= 30, (kind, name, bright.sum(), delta[region].max())
             result[kind][name] = dict(count=int(bright.sum()), background=float(background[bright].mean()),
                                       lit=float(lit[bright].mean()))
