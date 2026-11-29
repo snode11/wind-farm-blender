@@ -75,6 +75,13 @@ def _worker_command(mpi, address, seed):
     return argv
 
 
+class _CleanupError(RuntimeError):
+    def __init__(self, failures):
+        self.failures = failures
+        details = "\n".join(f"{item}: {error!r}" for item, error in failures)
+        super().__init__(f"Sampler pool cleanup failed:\n{details}")
+
+
 class SamplerPool:
     """One authenticated local connection per worker, with ordered batch replies."""
 
@@ -82,6 +89,11 @@ class SamplerPool:
         self.owners = []
         self.connections = {}
         self.directory = tempfile.TemporaryDirectory(prefix="wfrl-")
+        self._close_sent = set()
+        self._closed_connections = set()
+        self._reaped_owners = set()
+        self._directory_cleaned = False
+        self._aborted = False
         self.closed = False
         try:
             env = launcher_environment()
@@ -121,6 +133,8 @@ class SamplerPool:
                     connection.send((command, payload))
                 except OSError as exc:
                     raise RuntimeError(f"Sampler worker {index} disconnected before {command}") from exc
+                if command == "close":
+                    self._close_sent.add(index)
                 pending[connection] = index
             results = {}
             while pending:
@@ -140,7 +154,8 @@ class SamplerPool:
                         self.owners[index].alive()
                     results[index] = value
                 for index, owner in enumerate(self.owners):
-                    if command == "close" and index in results:
+                    if (command == "close" and index in self._close_sent
+                            and self.connections[index] not in pending):
                         continue
                     code = owner.process.poll()
                     if code is not None and not (
@@ -153,55 +168,101 @@ class SamplerPool:
 
     def _reap(self):
         # MPI ranks can leave their launcher's process group. Signal only owned identities.
+        pending = [index for index in range(len(self.owners)) if index not in self._reaped_owners]
+        failures = []
         for sig in (None, signal.SIGTERM, getattr(signal, "SIGKILL", signal.SIGTERM)):
-            if sig is not None:
-                for owner in self.owners:
-                    if owner.alive():
-                        owner.signal(sig)
             deadline = time.monotonic() + (10 if sig is None else 3)
-            while any(owner.alive() for owner in self.owners):
-                if time.monotonic() >= deadline:
+            while pending:
+                live = []
+                for index in pending:
+                    owner = self.owners[index]
+                    try:
+                        if not owner.alive():
+                            if not self._aborted and owner.process.returncode:
+                                code = owner.process.returncode
+                                failure = RuntimeError(f"Sampler worker {index} exited with code {code}")
+                                failures.append(("Worker exit status", failure))
+                            self._reaped_owners.add(index)
+                            continue
+                        if sig is not None:
+                            owner.signal(sig)
+                        live.append(index)
+                    except BaseException as exc:
+                        failures.append((f"Sampler worker {index} process cleanup failed", exc))
+                pending = live
+                sig = None  # Signal each live owner once per deadline.
+                if not pending or time.monotonic() >= deadline:
                     break
                 time.sleep(.05)
-            else:
-                return
-        raise RuntimeError("Sampler worker process cleanup could not be confirmed")
+            if not pending:
+                break
+        for index in pending:
+            failures.append((f"Sampler worker {index}", RuntimeError("process cleanup could not be confirmed")))
+        if failures:
+            raise _CleanupError(failures) from failures[0][1]
 
     def _finish(self):
-        self.closed = True
-        for connection in self.connections.values():
-            connection.close()
-        try:
-            self._reap()
-        finally:
-            self.directory.cleanup()
+        failures = []
+        for index, connection in self.connections.items():
+            if index in self._closed_connections:
+                continue
+            try:
+                if not connection.closed:
+                    connection.close()
+                self._closed_connections.add(index)
+            except BaseException as exc:
+                failures.append((f"Sampler worker {index} connection close failed", exc))
+        if len(self._reaped_owners) < len(self.owners):
+            try:
+                self._reap()
+            except _CleanupError as exc:
+                failures.extend(exc.failures)
+            except BaseException as exc:
+                failures.append(("Sampler process cleanup failed", exc))
+        if not self._directory_cleaned:
+            try:
+                self.directory.cleanup()
+                self._directory_cleaned = True
+            except BaseException as exc:
+                failures.append(("Sampler directory cleanup failed", exc))
+        self.closed = (len(self._closed_connections) == len(self.connections)
+                       and len(self._reaped_owners) == len(self.owners) and self._directory_cleaned)
+        if failures:
+            raise _CleanupError(failures) from failures[0][1]
 
     def _abort(self, error):
         # A busy peer receives close after its outstanding request, or EOF on reply.
-        for connection in self.connections.values():
+        self._aborted = True
+        for index, connection in self.connections.items():
+            if index in self._close_sent or index in self._closed_connections:
+                continue
             try:
                 connection.send(("close", None))
-            except OSError:
-                pass
+                self._close_sent.add(index)
+            except BaseException as cleanup:
+                error.add_note(f"Sampler worker {index} close request failed: {cleanup}")
         for index, owner in enumerate(self.owners):
-            if owner.process is not None and (index not in self.connections or owner.process.poll() is not None):
-                try:
+            if index in self._reaped_owners:
+                continue
+            try:
+                if owner.process is not None and (index not in self.connections
+                                                  or owner.process.poll() is not None):
                     owner.signal(signal.SIGTERM)
-                except OSError as cleanup:
-                    error.add_note(f"Sampler worker {index} termination failed: {cleanup}")
+            except BaseException as cleanup:
+                error.add_note(f"Sampler worker {index} termination failed: {cleanup}")
         try:
             self._finish()
         except BaseException as cleanup:
-            error.add_note(f"Sampler worker cleanup failed: {cleanup}")
+            error.add_note(f"While aborting the sampler pool: {cleanup}")
 
     def close(self):
         if self.closed:
             return
-        self.exchange("close", ((i, None) for i in self.connections))
+        if not self._aborted:
+            requests = [(index, None) for index in self.connections if index not in self._close_sent]
+            if requests:
+                self.exchange("close", requests)
         self._finish()
-        for index, owner in enumerate(self.owners):
-            if owner.process.returncode:
-                raise RuntimeError(f"Sampler worker {index} exited with code {owner.process.returncode}")
 
 
 def main():

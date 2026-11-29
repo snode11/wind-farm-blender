@@ -4,7 +4,9 @@ import importlib.util
 import json
 import signal
 import sys
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import DEFAULT, Mock
 
 import numpy as np
 import psutil
@@ -268,8 +270,187 @@ def test_worker_launch_uses_one_mpi_rank(monkeypatch):
     assert workers._worker_command(False, "address", 17) == argv[3:]
 
 
-@pytest.mark.parametrize("failure", ["step", "crash", "close"])
-def test_worker_failure_closes_siblings_and_reaps_processes(tmp_path, monkeypatch, failure):
+@pytest.fixture
+def pool_with_fake_workers(monkeypatch, request):
+    owners = [Mock(token=f"worker-{i}") for i in range(2)]
+    connections = [Mock(closed=False), Mock(closed=False)]
+    for owner, connection in zip(owners, connections):
+        owner.process.poll.return_value = None
+        owner.process.returncode = 0
+        owner.alive.return_value = False
+        connection.recv.return_value = (True, None)
+    monkeypatch.setattr(workers, "OwnedProcesses", Mock(side_effect=owners))
+    monkeypatch.setattr(workers, "Client", Mock(side_effect=connections))
+    monkeypatch.setattr(workers, "wait", lambda pending, timeout: list(pending))
+    pool = workers.SamplerPool(2, mpi=False, seed=0)
+    request.addfinalizer(pool.directory.cleanup)
+    return pool
+
+
+@pytest.mark.parametrize("released", [False, True], ids=["still-open", "handle-released"])
+def test_pool_close_retries_only_failed_connection(tmp_path, monkeypatch, released):
+    pool = _start_authenticated_workers(tmp_path, monkeypatch)
+    first, second = pool.connections.values()
+    failure = OSError("parent connection close failed")
+    close_first = first.close
+
+    def fail_close():
+        if released:
+            close_first()
+        raise failure
+
+    monkeypatch.setattr(first, "close", Mock(wraps=close_first, side_effect=fail_close))
+    monkeypatch.setattr(second, "close", Mock(wraps=second.close))
+    for connection in (first, second):
+        monkeypatch.setattr(connection, "send", Mock(wraps=connection.send))
+    reap = Mock(wraps=pool._reap)
+    cleanup = Mock(wraps=pool.directory.cleanup)
+    monkeypatch.setattr(pool, "_reap", reap)
+    monkeypatch.setattr(pool.directory, "cleanup", cleanup)
+
+    with pytest.raises(RuntimeError) as raised:
+        pool.close()
+    assert raised.value.__cause__ is failure
+    assert not pool.closed
+    assert first.closed is released and second.closed
+    first.close.assert_called_once_with()
+    second.close.assert_called_once_with()
+    reap.assert_called_once_with()
+    assert not Path(pool.directory.name).exists()
+
+    first.close.side_effect = None
+    pool.close()
+    assert pool.closed and first.closed
+    pool.close()
+    assert first.close.call_count == (1 if released else 2)
+    second.close.assert_called_once_with()
+    reap.assert_called_once_with()
+    cleanup.assert_called_once_with()
+    for connection in (first, second):
+        connection.send.assert_called_once_with(("close", None))
+
+
+def test_pool_close_retries_failed_reap_without_resending_close(pool_with_fake_workers, monkeypatch):
+    pool = pool_with_fake_workers
+    failure = OSError("reaping failed")
+    reap = Mock(wraps=pool._reap, side_effect=[failure, DEFAULT])
+    monkeypatch.setattr(pool, "_reap", reap)
+    with pytest.raises(RuntimeError) as raised:
+        pool.close()
+    assert raised.value.__cause__ is failure
+    assert not pool.closed
+    assert not Path(pool.directory.name).exists()
+
+    pool.close()
+    assert pool.closed and reap.call_count == 2
+    for connection in pool.connections.values():
+        connection.send.assert_called_once_with(("close", None))
+        connection.close.assert_called_once_with()
+
+
+def test_pool_close_retries_only_directory_cleanup(pool_with_fake_workers, monkeypatch):
+    pool = pool_with_fake_workers
+    cleanup = Mock(wraps=pool.directory.cleanup, side_effect=[OSError("directory busy"), DEFAULT])
+    monkeypatch.setattr(pool.directory, "cleanup", cleanup)
+    with pytest.raises(RuntimeError, match="directory busy"):
+        pool.close()
+    assert not pool.closed and Path(pool.directory.name).is_dir()
+    pool.close()
+    assert pool.closed and not Path(pool.directory.name).exists()
+    assert cleanup.call_count == 2
+    for connection, owner in zip(pool.connections.values(), pool.owners):
+        connection.send.assert_called_once_with(("close", None))
+        connection.close.assert_called_once_with()
+        owner.alive.assert_called_once_with()
+
+
+def test_pool_close_reports_each_failed_worker(pool_with_fake_workers):
+    pool = pool_with_fake_workers
+    failures = [OSError("first inspection failed"), RuntimeError("second inspection failed")]
+    for owner, failure in zip(pool.owners, failures):
+        owner.alive.side_effect = [failure, False]
+
+    with pytest.raises(RuntimeError) as raised:
+        pool.close()
+    assert raised.value.__cause__ is failures[0]
+    for index, failure in enumerate(failures):
+        assert any(f"worker {index}" in line and str(failure) in line
+                   for line in str(raised.value).splitlines())
+    assert not pool.closed and not Path(pool.directory.name).exists()
+    pool.close()
+    assert pool.closed
+    assert all(owner.alive.call_count == 2 for owner in pool.owners)
+
+
+@pytest.mark.parametrize("connection_fails", [False, True])
+def test_pool_reports_worker_exit_codes_once(pool_with_fake_workers, connection_fails):
+    pool = pool_with_fake_workers
+    if connection_fails:
+        pool.connections[0].close.side_effect = [OSError("connection busy"), None]
+    for owner, code in zip(pool.owners, (2, 3)):
+        owner.process.returncode = code
+
+    with pytest.raises(RuntimeError) as raised:
+        pool.close()
+    assert "Sampler worker 0 exited with code 2" in str(raised.value)
+    assert "Sampler worker 1 exited with code 3" in str(raised.value)
+    assert ("connection busy" in str(raised.value)) == connection_fails
+    assert pool.closed == (not connection_fails)
+    pool.close()
+    assert pool.closed
+    assert all(owner.alive.call_count == 1 for owner in pool.owners)
+
+
+def test_abort_preserves_exchange_error_and_retries_unfinished_items(pool_with_fake_workers):
+    pool = pool_with_fake_workers
+    first, second = pool.connections.values()
+    first.recv.return_value = (False, "remote step failed")
+    second.send.side_effect = [None, RuntimeError("abort send failed")]
+    first.close.side_effect = [OSError("parent close failed"), None]
+    pool.owners[0].alive.side_effect = [RuntimeError("process inspection failed"), False]
+    pool.owners[0].process.returncode = 19
+    pool.owners[0].process.poll.return_value = 19
+    pool.owners[0].signal.side_effect = RuntimeError("abort termination failed")
+
+    with pytest.raises(RuntimeError, match="remote step failed") as raised:
+        pool.exchange("step", [(0, None), (1, None)])
+    notes = "\n".join(raised.value.__notes__)
+    for detail in ("abort send failed", "abort termination failed",
+                   "parent close failed", "process inspection failed"):
+        assert detail in notes
+    assert not pool.closed and not Path(pool.directory.name).exists()
+    second.close.assert_called_once_with()
+    pool.owners[1].alive.assert_called_once_with()
+
+    pool.close()
+    assert pool.closed
+    assert first.close.call_count == pool.owners[0].alive.call_count == 2
+    second.close.assert_called_once_with()
+    pool.owners[1].alive.assert_called_once_with()
+    assert first.send.call_count == second.send.call_count == 2
+
+
+def test_failed_close_reply_does_not_repeat_acknowledged_close(pool_with_fake_workers):
+    pool = pool_with_fake_workers
+    pool.connections[1].recv.return_value = (False, "remote close failed")
+    with pytest.raises(RuntimeError, match="remote close failed"):
+        pool.close()
+    assert pool.closed
+    pool.connections[0].recv.assert_called_once_with()
+    pool.connections[0].send.assert_called_once_with(("close", None))
+
+
+def test_pool_closes_remaining_worker_after_partial_close(pool_with_fake_workers):
+    pool = pool_with_fake_workers
+    assert pool.exchange("close", [(0, None)]) == [None]
+    pool.owners[0].process.poll.return_value = 0
+    pool.close()
+    assert pool.closed
+    for connection in pool.connections.values():
+        connection.send.assert_called_once_with(("close", None))
+
+
+def _start_authenticated_workers(tmp_path, monkeypatch, failure="none"):
     script = tmp_path / "worker.py"
     script.write_text("""
 import os, signal, subprocess, sys, time
@@ -300,7 +481,8 @@ with Listener(address, authkey=os.environ['WFRL_FASTFARM_WORKER_TOKEN'].encode()
                 break
             if index == '1' and failure == 'crash' and command == 'step':
                 os._exit(19)
-            conn.send((True, [os.environ['OMP_NUM_THREADS'], os.environ.get('PMIX_RANK')]))
+            result = payload if command == 'echo' else [os.environ['OMP_NUM_THREADS'], os.environ.get('PMIX_RANK')]
+            conn.send((True, result))
             if command == 'close':
                 break
     finally:
@@ -308,11 +490,33 @@ with Listener(address, authkey=os.environ['WFRL_FASTFARM_WORKER_TOKEN'].encode()
 """)
     monkeypatch.setattr(workers, "_worker_command", lambda mpi, address, seed:
                         [sys.executable, str(script), address, str(seed), failure, str(tmp_path)])
+    return workers.SamplerPool(2, mpi=True, seed=0)
+
+
+def test_authenticated_workers_exit_and_remove_directory(tmp_path, monkeypatch):
+    pool = _start_authenticated_workers(tmp_path, monkeypatch)
+    directory = Path(pool.directory.name)
+    try:
+        assert directory.is_dir()
+        assert len({owner.process.pid for owner in pool.owners}) == 2
+        assert all(owner.process.poll() is None for owner in pool.owners)
+        assert pool.exchange("echo", [(1, "second"), (0, "first")]) == ["second", "first"]
+    finally:
+        pool.close()
+    assert pool.closed and not directory.exists()
+    for index, owner in enumerate(pool.owners):
+        assert owner.process.poll() == 0 and not owner.alive()
+        assert pool.connections[index].closed
+        assert (tmp_path / f"closed{index}").is_file()
+
+
+@pytest.mark.parametrize("failure", ["step", "crash", "close"])
+def test_worker_failure_closes_siblings_and_reaps_processes(tmp_path, monkeypatch, failure):
     monkeypatch.delenv("OMP_NUM_THREADS", raising=False)
     if failure == "close":
         monkeypatch.setenv("OMP_NUM_THREADS", "3")
     monkeypatch.setenv("PMIX_RANK", "inherited")
-    pool = workers.SamplerPool(2, mpi=True, seed=0)
+    pool = _start_authenticated_workers(tmp_path, monkeypatch, failure)
     expected_omp = "3" if failure == "close" else "1"
     assert pool.exchange("spawn", enumerate([None, None])) == [[expected_omp, None]] * 2
     expected_error = "disconnected|exited" if failure == "crash" else f"injected {failure} error"
