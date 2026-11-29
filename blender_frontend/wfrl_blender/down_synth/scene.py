@@ -1472,13 +1472,26 @@ def apply_preset(settings, preset):
         settings['_applying_preset'] = False
 
 
+def _bound_group(tree, parameter):
+    for node in tree.nodes if tree else ():
+        if node.type == 'GROUP' and node.node_tree and parameter in node.node_tree.nodes:
+            return node.node_tree
+    return None
+
+
+def _scene_look_group(scene):
+    blade = obj(scene, 'Blade')
+    material = blade.active_material if blade else None
+    return _bound_group(getattr(material, 'node_tree', None), 'BladeGain') or _look_group()
+
+
 def apply_look(scene, keep_segment=False):
     if not validate(scene)[0]:
         return
     if not keep_segment:
         scene.pop(SEGMENT_KEY, None)
     settings = scene.wfrl_synth
-    group = _look_group()
+    group = _scene_look_group(scene)
     group.nodes['BladeGain'].outputs[0].default_value = settings.blade_gain
     group.nodes['Gain'].outputs[0].default_value = settings.gain
     blade = obj(scene, 'Blade').active_material
@@ -1504,7 +1517,7 @@ def apply_look(scene, keep_segment=False):
         on = state[key.lower()]
         if item.hide_render == on or item.hide_viewport == on:
             item.hide_render = item.hide_viewport = not on
-    apply_lights(scene)
+    apply_lights(scene, group)
     scene.pop('_wfrl_weather_frame', None)
     # The recording prepares the render from its first snapshot before the animation starts.
     if not keep_segment or scene.as_pointer() not in _RENDER_FRAMES:
@@ -1523,12 +1536,14 @@ def light_state(settings):
                 glare=any(spot.halo > 0 and spot.intensity > 0 for spot in spots))
 
 
-def apply_lights(scene):
-    """Write the fill light and the local strong lights into the shared light and look groups."""
+def apply_lights(scene, look_group=None):
+    """Write the lighting parameters to the shader groups bound to the scene's blade."""
     settings = scene.wfrl_synth
     aspect = aspect_of(scene)
     state = light_state(settings)
-    nodes, look = _lights_group().nodes, _look_group().nodes
+    look_group = look_group or _scene_look_group(scene)
+    lights_group = _bound_group(look_group, 'Fill_Falloff') or _lights_group()
+    nodes, look = lights_group.nodes, look_group.nodes
 
     def put(tree, name, value):
         tree[name].outputs[0].default_value = float(value)

@@ -94,7 +94,7 @@ def test_differences_name_only_clip_wide_settings_once(recorder):
 @pytest.mark.parametrize(('record_passes', 'change_blur'), [(None, False), (7, True)])
 def test_recording_pass_count_and_operator_report(recorder, monkeypatch, record_passes, change_blur):
     class Scene(dict):
-        name = 'Down'
+        session_uid = 1
 
     scene = Scene()
     settings = scene.wfrl_synth = SimpleNamespace(export_format='MP4', export_scale='720', blur_px=1.5)

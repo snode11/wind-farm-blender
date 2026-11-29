@@ -337,31 +337,41 @@ def _previous_scene():
     return next((item for item in bpy.data.scenes if not synth.is_synth(item)), None)
 
 
+def _entry_scene():
+    candidates = [scene for scene in bpy.data.scenes if synth.is_synth(scene)]
+    candidates.sort(key=lambda scene: scene.session_uid != _PREVIOUS_SCENE.get('synth_uid'))
+    return next((scene for scene in candidates if synth.validate(scene)[0]), candidates[0] if candidates else None)
+
+
 class WFRL_OT_SynthEnter(bpy.types.Operator):
     bl_idname = 'wfrl.down_synth_enter'
     bl_label = '创建 / 进入 Down 仿真场景'
     bl_description = '在独立场景中生成 T1 Down 视角的合成叶片画面'
     bl_options = {'REGISTER'}
 
+    recreate: BoolProperty(name='重新创建场景', default=False, options={'HIDDEN', 'SKIP_SAVE'})
+
     def execute(self, context):
         current = context.scene
         if synth.is_synth(current):
             existing, previous = current, _previous_scene()
         else:
-            existing = next((item for item in bpy.data.scenes if synth.is_synth(item)), None)
-            previous = current
+            existing, previous = _entry_scene(), current
         if previous is not None:
             _PREVIOUS_SCENE['name'] = previous.name
         else:
             _PREVIOUS_SCENE.clear()
-        created = existing is None or not synth.validate(existing)[0]
+        created = existing is None or (self.recreate and existing == current)
         scene = synth.build_scene() if created else existing
         if context.window:
             context.window.scene = scene
+        _PREVIOUS_SCENE['synth_uid'] = scene.session_uid
         if created and existing is not None:
             name = existing.name
             synth.remove_scene(existing)
             scene.name = name
+        if not created and not synth.validate(scene)[0]:
+            return {'FINISHED'}
         synth.ensure_backgrounds(scene.wfrl_synth)
         if created:
             synth.apply_preset(scene.wfrl_synth, scene.wfrl_synth.preset)
@@ -385,6 +395,8 @@ class WFRL_OT_SynthLeave(bpy.types.Operator):
         if target is None:
             self.report({'WARNING'}, '没有可返回的场景')
             return {'CANCELLED'}
+        if synth.is_synth(context.scene):
+            _PREVIOUS_SCENE['synth_uid'] = context.scene.session_uid
         context.window.scene = target
         return {'FINISHED'}
 
@@ -569,7 +581,7 @@ class WFRL_PT_DownSynth(bpy.types.Panel):
         valid, reason = synth.validate(scene)
         if not valid:
             layout.label(text=reason, icon='ERROR')
-            layout.operator('wfrl.down_synth_enter', text='重新创建场景', icon='FILE_REFRESH')
+            layout.operator('wfrl.down_synth_enter', text='重新创建场景', icon='FILE_REFRESH').recreate = True
             return
         error = scene.get('wfrl_down_synth_error')
         if error:
@@ -931,6 +943,7 @@ def register():
 
 
 def unregister():
+    _PREVIOUS_SCENE.clear()
     recorder.stop_all()
     if hasattr(recorder, 'unregister'):
         recorder.unregister()

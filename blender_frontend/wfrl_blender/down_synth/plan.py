@@ -13,6 +13,7 @@ vertical centre line: the blade, shape unchanged, moves up or down in stair
 steps or saw teeth (:func:`climb_offset`).
 """
 from bisect import bisect_left
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 import math
 import random
@@ -405,49 +406,52 @@ def background_index(pass_index, count, mode, seed=0, fixed=0):
     return min(max(int(fixed), 0), count - 1)
 
 
-def _shift_time(time_s, frame_offset, fps):
-    """Keep events on exact frame boundaries when a plan moves along the frame clock."""
+def _shift_time(time_s, frame_offset, fps, segment_offset):
+    """Shift frame boundaries exactly and nominal pass times from their segment's microsecond clock."""
     frame = round(time_s * fps)
     if time_s == frame / fps:
         return (frame_offset + frame) / fps
-    return frame_offset / fps + time_s
+    if segment_offset:
+        time_s = round(time_s - segment_offset / fps, 6)
+    return (frame_offset + segment_offset) / fps + time_s
 
 
 def concat_plans(plans):
-    """Join plans end to end, keeping each segment's frames, passes and tip sway.
+    """Join plans end to end, retaining the original segments and their settings.
 
     PASSES segments meet between passes. A DURATION segment cuts off any pass
-    still in progress at its exclusive end on the frame clock. Passes from an
-    already joined plan carry their original frame limits in ``segment_frames``.
+    still in progress at its exclusive end on the frame clock.
     """
     if not plans:
         raise ValueError('没有可拼接的计划')
     first = plans[0]
     fps, aspect = first['fps'], first['aspect']
     passes, segments, frames = [], [], 0
-    for index, sub in enumerate(plans):
+    for sub in plans:
         if sub['fps'] != fps or abs(sub['aspect'] - aspect) > 1e-9:
             raise ValueError('拼接的计划帧率或画面宽高比不一致')
-        offset = frames / fps
-        end_frame = frames + sub['frames']
-        sub_segments = sub.get('segments')
+        sub_segments = sub.get('segments') or [
+            dict(frame_start=1, frame_end=sub['frames'], passes=[0, len(sub['passes']) - 1])]
         config = sub['config']
-        first_pass = len(passes)
-        for entry in sub['passes']:
-            joined = dict(entry)
-            pass_end_frame = end_frame
-            if sub_segments:
-                first_frame, last_frame = _segment_frames(sub_segments, entry)
-                pass_end_frame = frames + last_frame
-                joined['segment_frames'] = [frames + first_frame, pass_end_frame]
-            for key in ('t_enter', 't_center', 't_exit'):
-                joined[key] = _shift_time(entry[key], frames, fps)
-            joined.update(t_exit=min(joined['t_exit'], pass_end_frame / fps), index=len(passes),
-                          segment=index, tip_sway=entry.get('tip_sway', config['tip_sway']),
-                          tip_sway_hz=entry.get('tip_sway_hz', config['tip_sway_hz']))
-            passes.append(joined)
-        segments.append(dict(index=index, frame_start=frames + 1, frame_end=end_frame,
-                             t_start=offset, passes=[first_pass, len(passes) - 1]))
-        frames = end_frame
+        pass_offset = len(passes)
+        for segment in sub_segments:
+            index = len(segments)
+            start = frames + segment['frame_start']
+            first_pass, last_pass = segment['passes']
+            segments.append(dict(deepcopy(segment), index=index, frame_start=start,
+                                 frame_end=frames + segment['frame_end'], t_start=(start - 1) / fps,
+                                 passes=[pass_offset + first_pass, pass_offset + last_pass]))
+            for entry in sub['passes'][first_pass:last_pass + 1]:
+                joined = dict(entry)
+                first_frame, last_frame = entry.get('segment_frames', (segment['frame_start'], segment['frame_end']))
+                if 'segment_frames' in entry:
+                    joined['segment_frames'] = [frames + first_frame, frames + last_frame]
+                for key in ('t_enter', 't_center', 't_exit'):
+                    joined[key] = _shift_time(entry[key], frames, fps, first_frame - 1)
+                joined.update(t_exit=min(joined['t_exit'], (frames + last_frame) / fps), index=len(passes),
+                              segment=index, tip_sway=entry.get('tip_sway', config['tip_sway']),
+                              tip_sway_hz=entry.get('tip_sway_hz', config['tip_sway_hz']))
+                passes.append(joined)
+        frames += sub['frames']
     return dict(schema=SCHEMA, aspect=aspect, fps=fps, frames=frames, duration_s=frames / fps,
                 config=dict(first['config']), passes=passes, segments=segments)

@@ -333,6 +333,40 @@ def imaging_snapshot(scene):
     return {name: imaging[name] for name in values}
 
 
+def appended_scene_lighting(scene):
+    def bindings(owner):
+        tree = synth.obj(owner, 'Blade').active_material.node_tree
+        emission = next(node for node in tree.nodes if node.type == 'EMISSION')
+        look = emission.inputs['Color'].links[0].from_node.node_tree
+        lights = look.nodes['Lights'].node_tree
+        assert synth.obj(owner, 'Shadow').active_material.node_tree.nodes['Lights'].node_tree == lights
+        return look, lights
+
+    def values(look, lights):
+        return [look.nodes['BladeGain'].outputs[0].default_value, look.nodes['BladeFill'].outputs[0].default_value,
+                lights.nodes['Fill_Amount'].outputs[0].default_value]
+
+    configure(scene, blade_gain=.8, fill_light=True, blade_light=.25, fill_intensity=.5)
+    library = str(OUT / 'append-lighting.blend')
+    bpy.data.libraries.write(library, {scene})
+    with bpy.data.libraries.load(library, link=False) as (_, loaded):
+        loaded.scenes = [scene.name]
+    appended = loaded.scenes[0]
+    assert synth.validate(scene)[0] and synth.validate(appended)[0]
+    original, local = bindings(scene), bindings(appended)
+    assert all(a != b for a, b in zip(original, local))
+    appended.wfrl_synth.blade_gain = 1.75
+    with synth.quiet():
+        appended.wfrl_synth.blade_light, appended.wfrl_synth.fill_intensity = 1.25, .875
+    synth.apply_lights(appended)
+    np.testing.assert_allclose(values(*original), [.8, .25, .5])
+    np.testing.assert_allclose(values(*local), [1.75, 1.25, .875])
+    configure(scene, blade_gain=.625, blade_light=.75, fill_intensity=.125)
+    np.testing.assert_allclose(values(*original), [.625, .75, .125])
+    np.testing.assert_allclose(values(*local), [1.75, 1.25, .875])
+    return dict(original=values(*original), appended=values(*local))
+
+
 def main():
     addon.register()
     try:
@@ -356,6 +390,7 @@ def main():
             results.update(weather=weather_pixels(scene), weather_resolution=weather_size)
             scene.render.resolution_x, scene.render.resolution_y = 768, 432
             results.update(nadir=nadir_pixels(scene), preset_fog=preset_pixels(scene), imaging=imaging_snapshot(scene))
+            results['appended_scene_lighting'] = appended_scene_lighting(scene)
     finally:
         addon.unregister()
     write_json(OUT / 'result.json', dict(status='PASS', final=True, resolution=[768, 432], **results))

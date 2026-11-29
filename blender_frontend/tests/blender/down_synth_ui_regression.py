@@ -24,6 +24,47 @@ def _image(synth, scene, part='Ground'):
     return synth.obj(scene, part).active_material.node_tree.nodes['Image'].image
 
 
+def _entry_preserves_legacy(synth, ui, old, origin):
+    import bpy
+
+    window = bpy.context.window
+    old.name = 'A legacy Down'
+    old[synth.VERSION_KEY] = 4
+    with synth.quiet():
+        old.wfrl_synth.camera_label = '旧相机自定义标签'
+        old.wfrl_synth.backgrounds.clear()
+    snapshot = ui.recorder.snapshot_of(old.wfrl_synth)
+    ui.recorder._store(old, [dict(snapshot, camera_label='第一条'), snapshot])
+    saved = (synth.settings_dict(old.wfrl_synth), old[ui.recorder.SNAPSHOTS_KEY], old[synth.PLAN_KEY])
+
+    def check_old():
+        assert bpy.data.scenes.get('A legacy Down') == old and old[synth.VERSION_KEY] == 4
+        assert (synth.settings_dict(old.wfrl_synth), old[ui.recorder.SNAPSHOTS_KEY], old[synth.PLAN_KEY]) == saved
+
+    assert bpy.ops.wfrl.down_synth_leave() == {'FINISHED'} and window.scene == origin
+    assert bpy.ops.wfrl.down_synth_enter() == {'FINISHED'} and window.scene == old
+    check_old()
+    layout = Mock()
+    ui.WFRL_PT_DownSynth.draw(SimpleNamespace(layout=layout), bpy.context)
+    layout.label.assert_called_with(text=synth.validate(old)[1], icon='ERROR')
+    layout.operator.assert_called_with('wfrl.down_synth_enter', text='重新创建场景', icon='FILE_REFRESH')
+    assert layout.operator.return_value.recreate is True
+
+    first, last = synth.build_scene(), synth.build_scene()
+    first.name, last.name = 'B valid Down', 'C valid Down'
+    assert bpy.ops.wfrl.down_synth_leave() == {'FINISHED'}
+    assert bpy.ops.wfrl.down_synth_enter() == {'FINISHED'} and window.scene == first
+    window.scene = last
+    assert bpy.ops.wfrl.down_synth_enter() == {'FINISHED'}
+    last.name = 'Z renamed Down'
+    assert bpy.ops.wfrl.down_synth_leave() == {'FINISHED'}
+    assert bpy.ops.wfrl.down_synth_enter() == {'FINISHED'} and window.scene == last
+    check_old()
+    window.scene = old
+    synth.remove_scene(first)
+    synth.remove_scene(last)
+
+
 def _recreate(synth, ui):
     import bpy
 
@@ -40,8 +81,7 @@ def _recreate(synth, ui):
     old.collection.objects.link(blade)
     origin.collection.objects.unlink(blade)
     assert synth.validate(old)[0]
-    del old[synth.VERSION_KEY]
-    assert not synth.validate(old)[0]
+    _entry_preserves_legacy(synth, ui, old, origin)
     blade_name, mesh_name = blade.name, blade.data.name
     shadow_name = synth.obj(old, 'Shadow').name
     shared = synth.obj(old, 'Tower')
@@ -54,9 +94,11 @@ def _recreate(synth, ui):
     separate = bpy.data.objects.new('Other scene ground', shared_mesh)
     origin.collection.objects.link(separate)
 
-    assert bpy.ops.wfrl.down_synth_enter() == {'FINISHED'}
+    old_name = old.name
+    assert bpy.ops.wfrl.down_synth_enter(recreate=True) == {'FINISHED'}
     scene = window.scene
-    assert scene.session_uid != old_uid and synth.validate(scene) == (True, '')
+    assert scene.name == old_name and scene.session_uid != old_uid and synth.validate(scene) == (True, '')
+    assert ui.recorder.snapshot_count(scene) == 0 and scene.wfrl_synth.camera_label != '旧相机自定义标签'
     assert not any(item.session_uid == old_uid for item in bpy.data.scenes)
     assert all(name not in bpy.data.objects for name in (blade_name, shadow_name, ground_name))
     assert mesh_name not in bpy.data.meshes
@@ -75,7 +117,7 @@ def _recreate(synth, ui):
     look.interface.remove(look.interface.items_tree['Fog'])
     look.nodes.remove(look.nodes['FogLight'])
     lights.nodes.remove(lights.nodes['Fill_Falloff'])
-    assert bpy.ops.wfrl.down_synth_enter() == {'FINISHED'}
+    assert bpy.ops.wfrl.down_synth_enter(recreate=True) == {'FINISHED'}
     rebuilt = window.scene
     assert synth.validate(rebuilt)[0]
     assert 'FogLight' in synth._look_group().nodes and 'Fill_Falloff' in synth._lights_group().nodes
@@ -87,7 +129,7 @@ def _recreate(synth, ui):
         valid, reason = synth.validate(rebuilt)
         assert not valid and subject in reason and '重新创建' in reason, (node_name, reason)
         uid = rebuilt.session_uid
-        assert bpy.ops.wfrl.down_synth_enter() == {'FINISHED'}
+        assert bpy.ops.wfrl.down_synth_enter(recreate=True) == {'FINISHED'}
         rebuilt = window.scene
         assert rebuilt.session_uid != uid and synth.validate(rebuilt) == (True, '')
     return rebuilt
@@ -324,6 +366,41 @@ def _record_panel(ui, scene):
     assert alert.label.call_args.kwargs['text'] == '快门整段沿用第一条记录'
 
 
+def _recording_identity(ui, scene):
+    import bpy
+
+    recorder, window = ui.recorder, bpy.context.window
+    other = ui.synth.build_scene()
+    recorder.start_recording(other)
+    recorder.stop_recording(other)
+    saved = other[recorder.SNAPSHOTS_KEY], other[recorder.STATUS_KEY]
+    original_name = scene.name
+    assert bpy.ops.wfrl.down_synth_record_start() == {'FINISHED'}
+    scene.name = 'Renamed recording owner'
+    other.name = original_name
+    window.scene = other
+    assert recorder.is_recording(scene) and not recorder.is_recording(other)
+    assert not bpy.ops.wfrl.down_synth_record_stop.poll()
+    other.wfrl_synth.camera_label = 'B'
+    recorder.stop_recording(other)
+    with patch.object(recorder.time, 'monotonic', return_value=10) as clock:
+        scene.wfrl_synth.camera_label = 'A pending'
+        recorder._poll()
+        clock.return_value = 13
+        recorder._poll()
+    assert recorder.snapshots(scene)[-1]['camera_label'] == 'A pending'
+    window.scene = scene
+    scene.wfrl_synth.camera_label = 'A final'
+    assert bpy.ops.wfrl.down_synth_record_stop() == {'FINISHED'}
+    assert recorder.snapshots(scene)[-1]['camera_label'] == 'A final' and not recorder.is_recording(scene)
+    assert (other[recorder.SNAPSHOTS_KEY], other[recorder.STATUS_KEY]) == saved
+
+    recorder.start_recording(other)
+    ui.synth.remove_scene(other)
+    scene.name = original_name
+    assert recorder._poll() is None and not recorder.is_recording(scene)
+
+
 def main():
     sys.path.append(str(Path(__file__).resolve().parent))
     import _native
@@ -342,6 +419,7 @@ def main():
             _procedural_backgrounds(synth, scene, ui.export)
             _file_backgrounds(synth, scene, out)
             _record_panel(ui, scene)
+            _recording_identity(ui, scene)
             sampling = _render_boundary(synth, ui.recorder, scene, out)
     finally:
         addon.unregister()

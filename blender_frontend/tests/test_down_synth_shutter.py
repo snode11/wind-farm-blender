@@ -88,6 +88,29 @@ def test_segment_cut_clips_rows_and_snapshots_select_the_readout(frontend_module
     assert records[a['frame_end']:] == global_records[a['frame_end']:]
 
 
+def test_nested_segments_keep_shutter_and_frame_records(frontend_module):
+    export = frontend_module('wfrl_blender.down_synth.export')
+
+    def clip(duration, **values):
+        return plan.build_plan(plan.PlanConfig(fps=30, length_mode='DURATION', duration_s=duration, **values))
+
+    prefix = clip(.1, lead_in_s=0)
+    fast = clip(.43, lead_in_s=.265, rpm=40, span_deg=1)
+    empty = clip(.13)
+    tail = clip(.65, lead_in_s=0, level=4, tip_sway_hz=3)
+    flat = plan.concat_plans([prefix, fast, empty, tail])
+    inner = plan.concat_plans([fast, empty, tail])
+    for a, b, readout in zip(flat['segments'][1:], inner['segments'], (50, 0, 20)):
+        a['settings'] = b['settings'] = dict(rolling_shutter_ms=readout, camera_label=f'camera-{readout}')
+    nested = plan.concat_plans([prefix, plan.concat_plans([inner])])
+    assert nested['segments'] == flat['segments']
+    assert nested['passes'] == flat['passes']
+    args = 640, 360, flat['aspect']
+    records = export.frame_records(flat, *args)
+    assert export.frame_records(nested, *args) == records
+    assert not records[11]['visible'] and plan.state_at(flat, plan.frame_time(flat, 12))['visible']
+
+
 def test_global_shutter_and_offscreen_readout(frontend_module):
     export = frontend_module('wfrl_blender.down_synth.export')
     schedule = plan.build_plan(plan.PlanConfig(passes=1, level=4, track_y=.8, tip_sway=.02))

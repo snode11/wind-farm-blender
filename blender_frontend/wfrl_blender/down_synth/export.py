@@ -9,8 +9,9 @@ sidecar next to the output records the schedule, the imaging settings and the
 per-frame blade state in output pixels.
 """
 from contextlib import contextmanager
-import glob
+import json
 import os
+from pathlib import Path
 import shutil
 import tempfile
 
@@ -154,34 +155,98 @@ def _configure(scene, fmt, temp_dir, size):
     render.use_overwrite = True
 
 
-def _publish_media(job):
-    temp, output, fmt = job['temp'], job['output'], job['format']
+def _media_outputs(job):
+    temp, output, fmt = Path(job['temp']), Path(job['output']), job['format']
     if fmt == 'MP4':
-        found = sorted(glob.glob(os.path.join(temp, 'synth_*')))
+        found = sorted(temp.glob('synth_*'))
         if not found:
             raise RuntimeError('渲染结束但没有找到视频文件')
-        if os.path.exists(output):
-            os.remove(output)
-        shutil.move(found[-1], output)
-    else:
-        frames = sorted(glob.glob(os.path.join(temp, 'frame_*.png')))
-        if not frames:
-            raise RuntimeError('渲染结束但没有找到 PNG 帧')
-        os.makedirs(output, exist_ok=True)
-        for path in glob.glob(os.path.join(output, 'frame_*.png')):
-            os.remove(path)
-        for path in frames:
-            shutil.move(path, os.path.join(output, os.path.basename(path)))
+        return [(found[-1], output)]
+    frames = sorted(temp.glob('frame_*.png'))
+    if not frames:
+        raise RuntimeError('渲染结束但没有找到 PNG 帧')
+    return [(frame, output / frame.name) for frame in frames]
+
+
+def _check_output_format(path, fmt):
+    other_suffix = '_frames' if fmt == 'MP4' else '.mp4'
+    other = path.with_name(path.stem + other_suffix)
+    if os.path.lexists(other):
+        raise ValueError(f'另一种格式的输出已存在：{other.name}，请更换文件名')
+    if os.path.lexists(path):
+        if not path.is_file():
+            raise ValueError(f'无法确认 {path.name} 的格式，请更换文件名')
+        try:
+            with path.open(encoding='utf-8') as handle:
+                metadata = json.load(handle)
+        except (OSError, ValueError) as exc:
+            raise ValueError(f'无法确认 {path.name} 的格式，请更换文件名') from exc
+        if not isinstance(metadata, dict) or metadata.get('format') != fmt:
+            raise ValueError(f'{path.name} 的格式与本次导出不一致，请更换文件名')
+        name = metadata.get('output')
+        if (isinstance(name, str) and name.lower().endswith(other_suffix) and Path(name).name == name
+                and os.path.lexists(path.with_name(name))):
+            raise ValueError(f'{path.name} 指向另一种媒体：{name}，请更换文件名')
 
 
 def _finish_outputs(job):
-    path = job['sidecar_path']
-    # Serialize before replacing any media. Keep the staged sidecar on its destination filesystem.
-    with tempfile.TemporaryDirectory(prefix='.wfrl_down_synth_', dir=os.path.dirname(path) or '.') as staging:
-        staged_json = os.path.join(staging, 'metadata.json')
+    path, output = Path(job['sidecar_path']), Path(job['output'])
+    media = _media_outputs(job)
+    # A single publisher owns this stem while its previous media and sidecar are displaced.
+    backup_dir = path.with_name(f'.{path.name}.wfrl-backup')
+    try:
+        backup_dir.mkdir()
+    except FileExistsError as exc:
+        raise RuntimeError(f'同名输出正在发布或有待恢复的备份：{backup_dir}') from exc
+    backups, attempted = [], []
+    created_frames = False
+    try:
+        _check_output_format(path, job['format'])
+        staged_json = backup_dir / 'sidecar.tmp'
         atomic_json.write_json(staged_json, job['sidecar'])
-        _publish_media(job)
+        if job['format'] == 'MP4':
+            previous = [output]
+        else:
+            if not output.is_dir():
+                output.mkdir()
+                created_frames = True
+            previous = sorted(output.glob('frame_*.png'))
+        for target in [*previous, path]:
+            if os.path.lexists(target):
+                if not target.is_file() and not target.is_symlink():
+                    raise ValueError(f'输出目标不是文件：{target}')
+                backup = backup_dir / target.name
+                backups.append((backup, target))
+                os.rename(target, backup)
+        for source, target in media:
+            # A move across filesystems can leave a partial destination on error.
+            attempted.append(target)
+            shutil.move(source, target)
+        attempted.append(path)
         os.replace(staged_json, path)
+    except BaseException as exc:
+        recovery_errors = []
+        for target in reversed(attempted):
+            try:
+                target.unlink(missing_ok=True)
+            except OSError as error:
+                recovery_errors.append(str(error))
+        for backup, target in reversed(backups):
+            try:
+                if os.path.lexists(backup):
+                    os.rename(backup, target)
+            except OSError as error:
+                recovery_errors.append(str(error))
+        if created_frames:
+            try:
+                output.rmdir()
+            except OSError as error:
+                recovery_errors.append(str(error))
+        if recovery_errors:
+            raise RuntimeError(f'{exc}。恢复失败：{"，".join(recovery_errors)}。备份位置：{backup_dir}') from exc
+        shutil.rmtree(backup_dir)
+        raise
+    shutil.rmtree(backup_dir)
 
 
 def _restore(job):
@@ -243,6 +308,7 @@ def output_paths(filepath, fmt):
 def _job(scene, filepath, fmt, summary=''):
     """Own the temporary outputs and render state until publication or failure."""
     output, sidecar_path = output_paths(filepath, fmt)
+    _check_output_format(Path(sidecar_path), fmt)
     os.makedirs(os.path.dirname(output) or '.', exist_ok=True)
     render = scene.render
     _JOB.update(scene=scene, output=output, sidecar_path=sidecar_path, format=fmt,

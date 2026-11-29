@@ -1,0 +1,198 @@
+"""Down synth media and annotation publication on a real temporary filesystem."""
+import json
+import os
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+
+@pytest.fixture
+def export(frontend_module, monkeypatch):
+    module = frontend_module('wfrl_blender.down_synth.export')
+    monkeypatch.setattr(module.bpy.path, 'abspath', os.fspath)
+    return module
+
+
+def staged_job(export, tmp_path, fmt):
+    render = tmp_path / 'render'
+    destination = tmp_path / 'results'
+    render.mkdir()
+    destination.mkdir()
+    output, sidecar = export.output_paths(str(destination / 'clip.mp4'), fmt)
+    names = ['synth_0001.mp4'] if fmt == 'MP4' else ['frame_0001.png', 'frame_0002.png']
+    for name in names:
+        (render / name).write_bytes(b'new ' + name.encode())
+    return dict(temp=str(render), output=output, format=fmt, sidecar_path=sidecar,
+                sidecar=dict(format=fmt, output=Path(output).name, frames=2))
+
+
+def previous_outputs(job):
+    output = Path(job['output'])
+    if job['format'] == 'MP4':
+        output.write_bytes(b'original MP4')
+    else:
+        output.mkdir()
+        for name in ('frame_0001.png', 'frame_0003.png', 'notes.txt'):
+            (output / name).write_bytes(b'original ' + name.encode())
+    Path(job['sidecar_path']).write_text(json.dumps(dict(format=job['format'], frames=3)), encoding='utf-8')
+
+
+def contents(directory):
+    return {path.relative_to(directory).as_posix(): path.read_bytes() if path.is_file() else None
+            for path in directory.rglob('*')}
+
+
+@pytest.mark.parametrize('fmt', ['MP4', 'PNG'])
+@pytest.mark.parametrize('failure', ['backup', 'media', 'json'])
+def test_publish_failure_restores_previous_outputs(export, tmp_path, monkeypatch, fmt, failure):
+    job = staged_job(export, tmp_path, fmt)
+    previous_outputs(job)
+    path = Path(job['sidecar_path'])
+    before = contents(path.parent)
+    error = OSError(f'{failure} failed')
+    if failure == 'media':
+        move = export.shutil.move
+
+        def fail_move(source, target):
+            if target.name in ('clip.mp4', 'frame_0002.png'):
+                target.write_bytes(b'partial move')
+                raise error
+            return move(source, target)
+
+        monkeypatch.setattr(export.shutil, 'move', fail_move)
+    elif failure == 'json':
+        replace = export.os.replace
+
+        def fail_replace(source, target):
+            if target == path:
+                raise error
+            return replace(source, target)
+
+        monkeypatch.setattr(export.os, 'replace', fail_replace)
+    else:
+        rename = export.os.rename
+
+        def fail_backup(source, target):
+            if source == path:
+                raise error
+            return rename(source, target)
+
+        monkeypatch.setattr(export.os, 'rename', fail_backup)
+    with pytest.raises(OSError) as raised:
+        export._finish_outputs(job)
+    assert raised.value is error
+    assert contents(path.parent) == before
+
+
+@pytest.mark.parametrize('fmt', ['MP4', 'PNG'])
+def test_same_format_replaces_media_and_sidecar_together(export, tmp_path, fmt):
+    job = staged_job(export, tmp_path, fmt)
+    previous_outputs(job)
+    export._finish_outputs(job)
+    path = Path(job['sidecar_path'])
+    files = contents(path.parent)
+    assert json.loads(files.pop('clip.json')) == job['sidecar']
+    if fmt == 'MP4':
+        assert files == {'clip.mp4': b'new synth_0001.mp4'}
+    else:
+        assert files == {'clip_frames': None, 'clip_frames/frame_0001.png': b'new frame_0001.png',
+                         'clip_frames/frame_0002.png': b'new frame_0002.png',
+                         'clip_frames/notes.txt': b'original notes.txt'}
+
+
+@pytest.mark.parametrize('submit', ['plain', 'recording'])
+@pytest.mark.parametrize('previous', ['MP4', 'PNG'])
+def test_cross_format_rejected_before_render(export, frontend_module, stub_module, monkeypatch, tmp_path,
+                                             submit, previous):
+    job = staged_job(export, tmp_path, previous)
+    export._finish_outputs(job)
+    path = Path(job['sidecar_path'])
+    before = contents(path.parent)
+    stub_module('bpy_extras.io_utils', ExportHelper=type('ExportHelper', (), {}))
+    recorder = frontend_module('wfrl_blender.down_synth.recorder')
+    scene = SimpleNamespace(session_uid=1, wfrl_synth=None, get=lambda key: None)
+    monkeypatch.setattr(export.synth, 'validate', lambda scene: (True, ''))
+    monkeypatch.setattr(export.synth, 'rebuild_plan', lambda scene: {})
+    monkeypatch.setattr(recorder, 'snapshots', lambda scene: [{}])
+    monkeypatch.setattr(recorder, 'build_plan', lambda *args: dict(frames=1))
+    monkeypatch.setattr(export.synth, 'settings_dict', lambda settings: {})
+    render = Mock()
+    monkeypatch.setattr(export, '_render', render)
+    fmt = 'PNG' if previous == 'MP4' else 'MP4'
+    start = export.start if submit == 'plain' else recorder.export_recording
+    ok, message = start(None, scene, str(path.with_suffix('.mp4')), fmt)
+    assert not ok and '请更换文件名' in message
+    render.assert_not_called()
+    assert not export.busy() and contents(path.parent) == before
+
+
+@pytest.mark.parametrize(('metadata', 'alternate'), [
+    (b'{"format":"PNG"}', False), (b'{}', False), (b'{', False),
+    (b'{"format":"MP4"}', True), (None, True),
+])
+def test_conflicting_sidecar_or_alternate_media_reserves_stem(export, tmp_path, metadata, alternate):
+    path = tmp_path / 'clip.json'
+    if metadata is not None:
+        path.write_bytes(metadata)
+    if alternate:
+        (tmp_path / 'clip_frames').mkdir()
+    with pytest.raises(ValueError, match='请更换文件名'):
+        with export._job(None, str(tmp_path / 'clip.mp4'), 'MP4'):
+            pytest.fail('render job started')
+
+
+def test_failed_new_png_publication_removes_frames_directory(export, tmp_path, monkeypatch):
+    job = staged_job(export, tmp_path, 'PNG')
+    path = Path(job['sidecar_path'])
+    replace = export.os.replace
+
+    def fail_replace(source, destination):
+        if destination == path:
+            raise OSError('sidecar failed')
+        return replace(source, destination)
+
+    monkeypatch.setattr(export.os, 'replace', fail_replace)
+    with pytest.raises(OSError, match='sidecar failed'):
+        export._finish_outputs(job)
+    assert not contents(path.parent)
+
+
+def test_publish_rechecks_annotation_created_during_render(export, tmp_path):
+    job = staged_job(export, tmp_path, 'MP4')
+    path = Path(job['sidecar_path'])
+    export._check_output_format(path, 'MP4')
+    (path.parent / 'other_frames').mkdir()
+    path.write_bytes(b'{"format":"MP4","output":"other_frames"}')
+    before = contents(path.parent)
+    with pytest.raises(ValueError, match='请更换文件名'):
+        export._finish_outputs(job)
+    assert contents(path.parent) == before
+
+
+def test_unrestored_backup_survives_rollback_failure(export, tmp_path, monkeypatch):
+    job = staged_job(export, tmp_path, 'MP4')
+    previous_outputs(job)
+    path, output = Path(job['sidecar_path']), Path(job['output'])
+    old_json, old_media = path.read_bytes(), output.read_bytes()
+    rename, replace = export.os.rename, export.os.replace
+
+    def fail_restore(source, target):
+        if target == output and Path(source).name == output.name:
+            raise PermissionError('media restore blocked')
+        return rename(source, target)
+
+    def fail_sidecar(source, target):
+        if target == path:
+            raise OSError('sidecar failed')
+        return replace(source, target)
+
+    monkeypatch.setattr(export.os, 'rename', fail_restore)
+    monkeypatch.setattr(export.os, 'replace', fail_sidecar)
+    with pytest.raises(RuntimeError, match='media restore blocked') as raised:
+        export._finish_outputs(job)
+    backup_dir, = (entry for entry in path.parent.iterdir() if entry.is_dir())
+    assert str(backup_dir) in str(raised.value)
+    assert path.read_bytes() == old_json and not output.exists()
+    assert (backup_dir / output.name).read_bytes() == old_media

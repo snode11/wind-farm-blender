@@ -37,7 +37,7 @@ _POLL_S = .5
 # Not part of a snapshot: output choices.
 _EXCLUDED = ('export_format', 'export_scale', 'record_passes')
 _RENDER_LEVEL_LABELS = (('fps', '帧率'), ('motion_blur', '运动模糊'), ('shutter', '快门'))
-_RECORDING = {}     # scene name -> dict(pending, since)
+_RECORDING = {}     # Scene.session_uid -> dict(pending, since)
 
 
 def snapshot_of(settings):
@@ -73,10 +73,12 @@ def render_level_differences(scene) -> list[str]:
 
 
 def is_recording(scene):
-    return scene is not None and scene.name in _RECORDING
+    return scene is not None and scene.session_uid in _RECORDING
 
 
 def _commit(scene, snapshot):
+    if not is_recording(scene):
+        return False
     items = snapshots(scene)
     if items and items[-1] == snapshot:
         return False
@@ -87,10 +89,11 @@ def _commit(scene, snapshot):
 
 def _poll():
     now = time.monotonic()
-    for name, state in list(_RECORDING.items()):
-        scene = bpy.data.scenes.get(name)
+    scenes = {scene.session_uid: scene for scene in bpy.data.scenes}
+    for uid, state in list(_RECORDING.items()):
+        scene = scenes.get(uid)
         if scene is None or not synth.is_synth(scene):
-            _RECORDING.pop(name, None)
+            del _RECORDING[uid]
             continue
         if export.busy():
             continue
@@ -110,18 +113,22 @@ def _tag_redraw():
 
 
 def start_recording(scene):
+    if is_recording(scene):
+        return
     snapshot = snapshot_of(scene.wfrl_synth)
     _store(scene, [snapshot])
-    _RECORDING[scene.name] = dict(pending=snapshot, since=time.monotonic())
+    _RECORDING[scene.session_uid] = dict(pending=snapshot, since=time.monotonic())
     scene[STATUS_KEY] = ''
     if not bpy.app.timers.is_registered(_poll):
         bpy.app.timers.register(_poll, first_interval=_POLL_S)
 
 
 def stop_recording(scene):
-    _RECORDING.pop(scene.name, None)
+    if not is_recording(scene):
+        return
     settings = scene.wfrl_synth
     _commit(scene, snapshot_of(settings))
+    del _RECORDING[scene.session_uid]
     count = snapshot_count(scene)
     passes = getattr(settings, 'record_passes', PASSES_PER_SNAPSHOT)
     scene[STATUS_KEY] = f'已记录 {count} 条设置，导出共 {count * passes} 次划过'

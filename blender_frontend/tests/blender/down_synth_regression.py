@@ -245,10 +245,10 @@ settings.sequence = '0'
 recorder._poll()
 settings.gain, settings.blade_gain = .5, 1.5
 settings.background_mode = 'SEQUENCE'
-recorder._RECORDING[scene.name]['since'] -= 10
+recorder._RECORDING[scene.session_uid]['since'] -= 10
 recorder._poll()
 recorder._poll()
-recorder._RECORDING[scene.name]['since'] -= 10
+recorder._RECORDING[scene.session_uid]['since'] -= 10
 recorder._poll()
 settings.sequence = '4'
 settings.background_mode = 'FIXED'
