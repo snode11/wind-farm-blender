@@ -4,8 +4,10 @@ import json
 import os
 from pathlib import Path
 import sys
+from unittest.mock import patch
 
 import bpy
+from bpy_extras.object_utils import world_to_camera_view
 import numpy as np
 
 sys.path.append(str(Path(__file__).resolve().parent))
@@ -123,7 +125,7 @@ if STILLS:
     aspect = synth.aspect_of(scene)
     inside = mean_at(pixels, settings.fill_x * aspect, settings.fill_y - .2)
     outside = mean_at(pixels, .1, .9)
-    blade = mean_at(pixels, state['tip_u'], state['tip_v'] + .25, .005)
+    blade = mean_at(pixels, state['tip_u'] + .02, state['tip_v'] + .10, .005)
     assert inside > 2.5 * outside and blade > inside, (inside, outside, blade)
     results['night_fill'] = dict(inside=inside, outside=outside, blade=blade)
 
@@ -151,7 +153,23 @@ results.update(clip=output, clip_frames=meta['frames'], renderer=meta['renderer'
 
 # 1280x720 keeps the frame layout and the schedule; the render size is restored afterwards.
 frames_before = scene.frame_end
-ok, output = export.start(bpy.context, scene, str(OUT / 'clip720.png'), 'PNG', '720')
+settings.motion_blur = False
+rendered_tips = {}
+
+
+def capture_rendered_tip(render_scene, *args):
+    blade = synth.obj(render_scene, 'Blade')
+    vertex = blade.matrix_world @ blade.data.vertices[0].co
+    ndc = world_to_camera_view(render_scene, render_scene.camera, vertex)
+    render = render_scene.render
+    rendered_tips[render_scene.frame_current] = (ndc.x * render.resolution_x, (1 - ndc.y) * render.resolution_y)
+
+
+bpy.app.handlers.render_post.append(capture_rendered_tip)
+try:
+    ok, output = export.start(bpy.context, scene, str(OUT / 'clip720.png'), 'PNG', '720')
+finally:
+    bpy.app.handlers.render_post.remove(capture_rendered_tip)
 assert ok, output
 meta720 = json.loads((OUT / 'clip720.json').read_text(encoding='utf-8'))
 assert meta720['resolution'] == [1280, 720] and meta720['frames'] == frames_before, meta720['resolution']
@@ -161,6 +179,11 @@ bpy.data.images.remove(first)
 assert (scene.render.resolution_x, scene.render.resolution_y) == (2688, 1520)
 assert abs(synth.aspect_of(scene) - 2688 / 1520) < 1e-9
 visible = [record for record in meta720['frames_state'] if record['visible']]
+assert visible and len(rendered_tips) == meta720['frames'], len(rendered_tips)
+tip_errors = [float(np.linalg.norm(np.subtract(record['tip_px'], rendered_tips[record['frame']])))
+              for record in visible]
+assert max(tip_errors) < .05, (max(tip_errors), visible[int(np.argmax(tip_errors))])
+results['tip_projection'] = dict(frames=len(visible), max_error_px=max(tip_errors))
 full = {record['frame']: record for record in meta['frames_state']}
 for record in visible[:5]:
     reference = full[record['frame']]['tip_px']
@@ -268,6 +291,56 @@ assert [s['imaging']['gain'] for s in rec['segments']] == [snaps[0]['gain'], .5,
 assert (scene.render.resolution_x, scene.render.resolution_y) == (2688, 1520)
 assert settings.sequence == '4' and scene.frame_end == synth.current_plan(scene)['frames']
 results['recording'] = dict(frames=rec['frames'], segments=len(rec['segments']))
-(OUT / 'result.json').write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding='utf-8')
+
+# A JSON serialization error after rendering releases both export paths and restores the recording settings.
+settings.fps, settings.passes = 1, 1
+recorder.start_recording(scene)
+recorder.stop_recording(scene)
+settings.gain = .75
+saved_settings = synth.settings_dict(settings)
+saved_plan = scene[synth.PLAN_KEY]
+saved_filepath = scene.render.filepath
+finish_outputs = export._finish_outputs
+failed_dirs = []
+
+
+def unserializable_sidecar(job):
+    assert export.busy() and export._on_render_post in bpy.app.handlers.render_post
+    failed_dirs.append(Path(job['temp']))
+    job['sidecar']['invalid'] = object()
+    finish_outputs(job)
+
+
+with patch.object(export, '_finish_outputs', unserializable_sidecar), patch.dict(export.EXPORT_SIZES, tiny=(64, 36)):
+    for name, submit in (('plain', export.start), ('recorded', recorder.export_recording)):
+        target = OUT / f'failed_{name}.mp4'
+        ok, error = submit(bpy.context, scene, str(target), 'MP4', 'tiny')
+        assert not ok and 'not JSON serializable' in error, error
+        assert not export.busy() and export._on_render_post not in bpy.app.handlers.render_post
+        assert not failed_dirs[-1].exists() and not target.exists() and not target.with_suffix('.json').exists()
+        assert scene.render.filepath == saved_filepath and not scene['wfrl_down_synth_export_ok']
+        assert (scene.render.resolution_x, scene.render.resolution_y) == (2688, 1520)
+        assert saved_settings == synth.settings_dict(settings) and saved_plan == scene[synth.PLAN_KEY]
+results['serialization_failures_cleaned'] = len(failed_dirs)
+
+# A file with the same scene name starts with an idle recorder, including after the handler is registered twice.
+recorder.register()
+recorder.register()
+assert bpy.app.handlers.load_pre.count(recorder._on_load_pre) == 1
+reopen_path = str(OUT / 'recording-reload.blend')
+scene_name = scene.name
+bpy.ops.wm.save_as_mainfile(filepath=reopen_path, copy=True)
+recorder.start_recording(scene)
+assert recorder.is_recording(scene) and bpy.app.timers.is_registered(recorder._poll)
+bpy.ops.wm.open_mainfile(filepath=reopen_path, load_ui=False)
+reopened = bpy.data.scenes[scene_name]
+assert not recorder.is_recording(reopened) and not bpy.app.timers.is_registered(recorder._poll)
+assert recorder._on_load_pre in bpy.app.handlers.load_pre
+recorder.start_recording(reopened)
+recorder.unregister()
+assert not recorder.is_recording(reopened) and not bpy.app.timers.is_registered(recorder._poll)
+assert recorder._on_load_pre not in bpy.app.handlers.load_pre
 addon.unregister()
+results.update(recording_reload=True, status='PASS')
+(OUT / 'result.json').write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding='utf-8')
 print('DOWN_SYNTH_PASS', json.dumps(dict(frames=results['frames'], clip_frames=results['clip_frames'], recording=results['recording'], renderer=results['renderer']), ensure_ascii=False), flush=True)

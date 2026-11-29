@@ -669,7 +669,7 @@ def register_properties():
             description='仅 DETECTIONS 使用工程模型的回波分类；不使用材料标签或虚警真值'),
         color_scale=p.EnumProperty(name='速度色标', default='FIXED', items=(
             ('FIXED', '固定对称', '固定以零为中心的显示范围，超出范围的数值使用端点颜色'),
-            ('FRAME', '当前帧', '按当前帧的最小值与最大值显示'))),
+            ('FRAME', '当前帧', '以零为中心，按当前帧径向速度的最大绝对值确定对称范围'))),
         velocity_limit=p.FloatProperty(name='速度色标 ± (m/s)', default=10., min=.001,
             description='仅用于显示的速度范围，不代表硬件速度限制'),
         record_path=p.StringProperty(name='新记录目录', description='开始下一次记录时使用；已有记录继续写入其原目录', subtype='DIR_PATH'),

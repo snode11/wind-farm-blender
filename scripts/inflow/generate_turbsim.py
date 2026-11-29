@@ -19,10 +19,11 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from wfrl.executables import default_scratch_root, environment_executable
 from wfrl.inflow import (bts_statistics, file_sha256, load_turbulence_manifest,
                          template_dir, turbulence_dir, turbulence_key, turbulence_name)
 
-DEFAULT_TURBSIM = "/opt/anaconda3/envs/wfrl-mac/bin/turbsim"
+DEFAULT_TURBSIM = environment_executable("turbsim")
 # NREL 5 MW rotor in turb3_row: FAST.Farm grid reference height, physical hub layer, diameter.
 GRID_HUB_HEIGHT_M = 87.6
 HUB_HEIGHT_M = 90.0
@@ -99,6 +100,8 @@ def generation_parameters(wind_speed, ti, seed, *, duration=300.0, time_step=0.1
             Cmeander=1.9, chord_max=5, extent_X=1.2, extent_YZ=1.2)
     except Exception as exc:
         raise ValueError(f"FAST.Farm 网格不适用；请减小 time_step 或 grid_spacing: {exc}") from exc
+    # TurbSim writes the HubHt (artificial centre) mean speed as the BTS uRef, and
+    # InflowWind advects the box at uRef; the post-generation check reads the same value.
     coverage = check_coverage(grid, [-width / 2, width / 2], [bottom, bottom + height],
                               duration, center_speed, simulation_seconds)
     if directions:
@@ -193,7 +196,7 @@ def _write_manifest(path, data):
 
 
 def generate_library(*, wind_speeds, intensities, seeds, output_dir=None,
-                     turbsim=DEFAULT_TURBSIM, template=None, scratch_root="/private/tmp",
+                     turbsim=DEFAULT_TURBSIM, template=None, scratch_root=None,
                      duration=300.0, time_step=0.1, grid_spacing=10.0,
                      simulation_seconds=60.0, scale_iec=1, threads=2, timeout=3600.0,
                      grid_width=680.0, directions=()):
@@ -234,7 +237,8 @@ def generate_library(*, wind_speeds, intensities, seeds, output_dir=None,
             if (any(entry["name"] == name for entry in manifest["boxes"])
                     or any((root / (name + ext)).exists() for ext in (".bts", ".inp", ".sum"))):
                 raise FileExistsError(f"拒绝覆盖已有组合 {name}；请使用其他输出目录")
-        with tempfile.TemporaryDirectory(prefix="wfrl-turbsim-", dir=scratch_root) as temporary:
+        with tempfile.TemporaryDirectory(prefix="wfrl-turbsim-",
+                                         dir=scratch_root or default_scratch_root()) as temporary:
             work = Path(temporary)
             env = dict(os.environ, OMP_NUM_THREADS=str(threads))
             version_run = subprocess.run([str(executable), "-v"], cwd=work, env=env,
@@ -313,7 +317,7 @@ def main(argv=None):
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--turbsim", default=DEFAULT_TURBSIM)
     parser.add_argument("--template", type=Path)
-    parser.add_argument("--scratch-root", default="/private/tmp")
+    parser.add_argument("--scratch-root", default=default_scratch_root())
     parser.add_argument("--duration", type=float, default=300.0, help="periodic analysis duration, seconds")
     parser.add_argument("--time-step", type=float, default=0.1)
     parser.add_argument("--grid-spacing", type=float, default=10.0, help="y/z spacing, metres")

@@ -225,8 +225,8 @@ def collect_detection_observations(args):
                 truth = resolution_truth(observation, frame, sampler.triangle_offsets, 3,
                     max(1, len(sampler.towers)), config)
                 ranges = np.linalg.norm(frame.xyz, axis=1)
-                sigma = np.sqrt(config.range_std_m**2 + ranges**2*np.radians(
-                    math_hypot(config.azimuth_std_deg, config.elevation_std_deg))**2)
+                sigma = np.maximum(config.range_std_m, ranges*np.radians(
+                    max(config.azimuth_std_deg, config.elevation_std_deg)))
                 frames.append(dict(time_s=stamp, source_index=sequence, blade=blade, passage=passage,
                     world_points=world, radial_velocity_m_s=frame.radial_velocity_m_s,
                     observed_power_w=diagnostics['model_observed_power_w'],
@@ -251,10 +251,6 @@ def collect_detection_observations(args):
             shapes=shapes, meshes=meshes, frames=frames)
     finally:
         addon.unregister()
-
-
-def math_hypot(a, b):
-    return float(np.hypot(a, b))
 
 
 def _surface_clearance(row, prior, shape, mesh, record, data):

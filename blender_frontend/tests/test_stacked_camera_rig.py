@@ -5,6 +5,27 @@ import pytest
 from wfrl_blender import stacked_camera_rig as rig, camera_projection as projection
 
 
+def test_blade_geometry_measures_span_from_model_hub_radius(frontend_module, monkeypatch):
+    from types import SimpleNamespace as NS
+    farm_flex = frontend_module('wfrl_blender.farm_flex')
+    geometry = frontend_module('wfrl_blender.turbine_geometry')
+
+    class MeshValues(list):
+        def foreach_get(self, name, target):
+            target[:] = np.ravel(self)
+
+    rest = np.array([(0., 0., 2.25), (0., 1., 3.25), (1., 0., 4.75)])
+    mesh = NS(vertices=MeshValues(rest), loops=MeshValues([0, 1, 2]))
+    blade = NS(name='WFRL.Turbine.T1.Blade1', matrix_world=np.eye(4), data=mesh)
+    root = NS(matrix_world=NS(inverted=lambda: np.eye(4)))
+    scene = NS(objects={rig.core.ROOT_NAME: root})
+    monkeypatch.setattr(farm_flex, 'ready_for', lambda _scene: NS(blades=[(blade, rest)]))
+    monkeypatch.setattr(geometry, 'geometry_data', lambda: {'scalars': {'HubRad': 2.25}})
+
+    _, _, spans, _ = rig.blade_geometry(scene)
+    np.testing.assert_array_equal(spans, [0., 1., 2.5])
+
+
 def test_compact_stack_and_invalid_housing():
     config = rig.RigParameters()
     pts = rig.positions(config)

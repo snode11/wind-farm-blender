@@ -23,7 +23,7 @@ PRESET_ITEMS = (
     ('DUSK', '傍晚', '暗光、偏暖与噪声'),
     ('NIGHT', '夜间', '极暗光、强噪声与运动模糊'),
     ('NIGHT_IR', '夜间红外', '黑白补光画面与噪声'),
-    ('NIGHT_FILL', '夜间补光灯', '黑白红外画面，矩形补光灯照亮地面，近处叶片与塔筒过曝并投下叶片阴影'),
+    ('NIGHT_FILL', '夜间补光灯', '黑白红外画面，矩形光束照亮范围内的地面、叶片和塔筒，叶片在地面投影'),
     ('CUSTOM', '自定义', '手动调整的成像参数'),
 )
 _PREVIOUS_SCENE = {}
@@ -74,18 +74,23 @@ def _frame_changed(settings, context):
         synth.apply_frame(scene, scene.frame_current)
 
 
-def _background_changed(item, context):
-    """A background item or the selection changed: show the selected one."""
-    scene = item.id_data
-    if not synth.is_synth(scene) or synth.is_quiet() or export.busy():
-        return
+def _show_selected_background(scene, *, refresh=False):
     try:
-        synth.generate_ground(scene)
-        scene.pop('wfrl_down_synth_error', None)
-    except ValueError as exc:
+        synth.generate_ground(scene, refresh=refresh)
+    except (ValueError, RuntimeError) as exc:
         scene['wfrl_down_synth_error'] = str(exc)
-        return
-    synth.apply_look(scene)
+        return str(exc)
+    finally:
+        synth.prune_background_images()
+    scene.pop('wfrl_down_synth_error', None)
+    return None
+
+
+def _background_changed(item, context):
+    """Show the selected background when its settings or the selection changes."""
+    scene = item.id_data
+    if synth.is_synth(scene) and not synth.is_quiet() and not export.busy():
+        _show_selected_background(scene)
 
 
 def _background_mode_changed(settings, context):
@@ -111,12 +116,15 @@ def _light(**kwargs):
 
 
 class WFRL_SynthBackground(bpy.types.PropertyGroup):
-    """One background: a procedural ground texture or an image stretched over the frame."""
+    """A procedural ground texture or an image mapped across the frame."""
     name: StringProperty(name='名称', default='背景')
     kind: EnumProperty(name='类型', items=(('PROCEDURAL', '程序地面', '按纹理种子生成地面与塔筒纹理'),
-                                         ('IMAGE', '图片', '图片拉伸铺满画面')),
+                                         ('IMAGE', '图片', '使用图片作为背景')),
                        default='PROCEDURAL', update=_background_changed)
     image_path: StringProperty(name='图片', subtype='FILE_PATH', default='', update=_background_changed)
+    fit: EnumProperty(name='图片适配', items=(('COVER', '居中裁切', '保持图片比例，居中裁切至铺满画面'),
+                                            ('STRETCH', '拉伸铺满', '拉伸整张图片至画面大小')),
+                      default='COVER', update=_background_changed)
     texture_seed: IntProperty(name='纹理种子', default=1, min=0, update=_background_changed)
     show_tower: BoolProperty(name='显示塔筒', default=True, update=_background_changed,
                              description='图片已含塔筒时关闭合成塔筒')
@@ -221,23 +229,47 @@ class WFRL_SynthSettings(bpy.types.PropertyGroup):
     blade_gain: FloatProperty(**_look(name='叶片亮度', description='叶片本身的亮度，不随画面亮度变化；'
                                                                '补光与强光仍叠加在叶片上',
                                       default=1.0, min=0.0, max=3.0, soft_max=2.0, precision=2))
-    contrast: FloatProperty(**_look(name='对比度', default=0.0, min=-.8, max=.8))
-    saturation: FloatProperty(**_look(name='饱和度', default=1.0, min=0.0, max=2.0))
-    tint: FloatVectorProperty(**_look(name='色调', subtype='COLOR', size=3, default=(1.0, 1.0, 1.0), min=0.0,
+    contrast: FloatProperty(**_look(name='对比度', description='以线性 18% 灰为枢轴，整幅场景的斜率为 1 加对比度', default=0.0, min=-.8, max=.8))
+    saturation: FloatProperty(**_look(name='饱和度', description='按整幅场景的线性 Rec.709 亮度去饱和，大于 1 时外推', default=1.0, min=0.0, max=2.0))
+    ir_mode: BoolProperty(**_look(name='红外叶尖色带', description='按近红外反射亮度显示红色叶尖带', default=False))
+    ir_red_level: FloatProperty(**_look(name='红带相对白带亮度', default=.85, min=0.0, max=1.2,
+                                        description='红外画面中红带相对白带的亮度；默认值为假设，待现场红外画面确认'))
+    tint: FloatVectorProperty(**_look(name='色调', description='曝光和对比度之后整幅场景的 RGB 乘数', subtype='COLOR', size=3, default=(1.0, 1.0, 1.0), min=0.0,
                                       max=2.0, soft_max=1.5))
     fog: FloatProperty(**_look(name='雾', default=0.0, min=0.0, max=1.0, subtype='FACTOR'))
-    fog_color: FloatVectorProperty(**_look(name='雾颜色', subtype='COLOR', size=3, default=(.52, .53, .52),
+    fog_near: FloatProperty(**_look(name='近处雾量比例', default=.5, min=0.0, max=1.0, subtype='FACTOR',
+                                    description='叶片与塔筒所受雾量相对地面的比例；默认值为假设，待现场画面确认'))
+    fog_light: FloatProperty(**_light(name='雾受光比例', default=1.0, min=0.0, max=2.0,
+                                     description='远雾与近雾所受地面补光和局部强光的倍数。默认值为假设，待现场画面确认'))
+    fog_color: FloatVectorProperty(**_look(name='雾颜色', subtype='COLOR', size=3, default=(.52, .52, .52),
                                            min=0.0, max=1.0))
-    rain: FloatProperty(**_look(name='雨', default=0.0, min=0.0, max=1.0, subtype='FACTOR'))
+    rain: FloatProperty(**_look(name='雨', default=0.0, min=0.0, max=1.0, subtype='FACTOR',
+                                description='控制雨丝数量，长度随投影速度和快门曝光时长变化'))
     rain_angle_deg: FloatProperty(**_look(name='雨丝倾角', default=12.0, min=-45.0, max=45.0))
+    precip_mode: EnumProperty(**_look(name='雨雪方向', description='降水的画面投影方式，待现场雨天画面确认', items=(
+        ('SCREEN', '画面向下', '雨丝按倾角下落，雪花向下飘动'),
+        ('NADIR', '汇向天底', '雨丝与雪花向消失点移动，越接近消失点越短')), default='SCREEN'))
+    nadir_u: FloatProperty(**_look(name='消失点 U', default=1.34, soft_min=-2.0, soft_max=3.0, precision=3,
+                                   description='距画面左缘的画面高度数，向右为正，默认取参考画幅塔筒底缘中点'))
+    nadir_v: FloatProperty(**_look(name='消失点 V', default=.21, soft_min=-2.0, soft_max=3.0, precision=3,
+                                   description='距画面上缘的画面高度数，向下为正，可位于画外'))
     snow: FloatProperty(**_look(name='雪', default=0.0, min=0.0, max=1.0, subtype='FACTOR'))
-    lens_drops: FloatProperty(**_look(name='镜头水滴', default=0.0, min=0.0, max=1.0, subtype='FACTOR'))
-    noise: FloatProperty(**_look(name='噪声', default=.02, min=0.0, max=.6, subtype='FACTOR'))
-    blur_px: FloatProperty(**_look(name='模糊', description='像素滤波宽度，模拟失焦与水汽', default=1.5,
+    lens_drops: FloatProperty(**_look(name='镜头水滴', default=0.0, min=0.0, max=1.0, subtype='FACTOR',
+                                      description='控制下滑水滴的数量。水滴折射并模糊其后方的完整画面，边缘受天气光照。'
+                                                  '折射与失焦的默认值为假设，待现场画面确认'))
+    noise: FloatProperty(**_look(name='18% 灰相对噪声', default=.0225167, min=0.0, max=.6, precision=4,
+                                 description='线性 18% 灰处含读出项的标准差除以 0.18，0 关闭感测器噪声'))
+    read_noise: FloatProperty(**_look(name='读出底噪', default=.0008, min=0.0, max=.04, precision=4, step=.01,
+                                      description='线性绝对标准差，上限为 0.18 × 相对噪声。默认值为假设，待现场画面确认'))
+    blur_px: FloatProperty(**_look(name='光学模糊', description='按 2688 像素宽标定，随输出宽度缩放，仅模糊场景', default=1.5,
                                    min=.5, max=12.0))
     vignette: FloatProperty(**_look(name='暗角', default=.1, min=0.0, max=1.0, subtype='FACTOR'))
     motion_blur: BoolProperty(**_look(name='运动模糊', default=False))
-    shutter: FloatProperty(**_look(name='快门', description='运动模糊快门（帧）', default=.5, min=.05, max=2.0))
+    shutter: FloatProperty(**_look(name='快门', description='每帧曝光时长（帧）。雨丝长度与雪花拖影始终按此时长计算',
+                                   default=.5, min=.05, max=2.0))
+    rolling_shutter_ms: FloatProperty(**_look(name='卷帘读出时间 (ms)', default=0.0, min=0.0, max=50.0,
+                                              description='读出时间，待现场相机规格确认。0 为全局快门。帧时刻对应裁切后输出首行中心，'
+                                                          '自上而下读至末行。录制时按段生效。默认值为假设，待现场画面确认'))
     weather_seed: IntProperty(**_look(name='天气种子', default=1, min=0))
 
     # Lights.
@@ -252,11 +284,15 @@ class WFRL_SynthSettings(bpy.types.PropertyGroup):
     fill_angle_deg: FloatProperty(**_light(name='旋转', default=-4.0, min=-90.0, max=90.0))
     fill_softness: FloatProperty(**_light(name='边缘柔和', description='亮区边缘过渡宽度，以画面高度为单位',
                                           default=.07, min=0.0, max=.5))
+    fill_falloff: FloatProperty(**_light(name='中心至边缘衰减', default=.3, min=0.0, max=1.0, subtype='FACTOR',
+                                        description='按距灯心的归一化距离平方衰减，0 为均匀。默认值为假设，待现场画面确认'))
     fill_intensity: FloatProperty(**_light(name='地面照度', description='以晴天亮度为 1', default=.6, min=0.0,
                                            max=10.0))
     blade_light: FloatProperty(**_light(name='叶片受光', description='近处叶片的照度，较大时过曝发白',
                                         default=2.0, min=0.0, max=20.0))
     tower_light: FloatProperty(**_light(name='塔筒受光', default=.7, min=0.0, max=20.0))
+    weather_light: FloatProperty(**_light(name='雨雪与水滴受光比例', default=1.0, min=0.0, max=2.0,
+                                          description='雨丝、雪花和镜头水滴所受补光与局部强光相对叶片的比例'))
     shadow_strength: FloatProperty(**_light(name='叶片阴影', description='叶片在补光亮区中投下的阴影浓度',
                                             default=.85, min=0.0, max=1.0, subtype='FACTOR'))
     shadow_offset: FloatVectorProperty(**_light(name='阴影偏移', description='阴影相对叶片的偏移（右、下为正），以画面高度为单位',
@@ -272,6 +308,7 @@ class WFRL_SynthSettings(bpy.types.PropertyGroup):
     camera_label: StringProperty(name='相机标签', default='ZC-14', update=_frame_changed)
 
     # Export.
+    record_passes: IntProperty(name='每条划过次数', default=3, min=1, max=50)
     export_format: EnumProperty(name='格式', items=(('MP4', 'MP4 (H.264)', ''), ('PNG', 'PNG 序列', '')),
                                 default='MP4')
     export_scale: EnumProperty(name='分辨率', items=(
@@ -287,9 +324,17 @@ def _view_camera(context):
             continue
         space = area.spaces.active
         space.shading.type = 'MATERIAL'
+        space.shading.use_compositor = 'CAMERA'
         space.overlay.show_overlays = False
         space.region_3d.view_perspective = 'CAMERA'
         space.lock_camera = False
+
+
+def _previous_scene():
+    previous = bpy.data.scenes.get(_PREVIOUS_SCENE.get('name', ''))
+    if previous is not None and not synth.is_synth(previous):
+        return previous
+    return next((item for item in bpy.data.scenes if not synth.is_synth(item)), None)
 
 
 class WFRL_OT_SynthEnter(bpy.types.Operator):
@@ -299,23 +344,30 @@ class WFRL_OT_SynthEnter(bpy.types.Operator):
     bl_options = {'REGISTER'}
 
     def execute(self, context):
-        current = context.window.scene
-        scene = next((item for item in bpy.data.scenes if synth.is_synth(item)), None)
-        if scene is not None and not synth.validate(scene)[0]:
-            bpy.data.scenes.remove(scene)
-            scene = None
-        created = scene is None
-        if created:
-            scene = synth.build_scene()
-        if not synth.is_synth(current):
-            _PREVIOUS_SCENE['name'] = current.name
-        context.window.scene = scene
+        current = context.scene
+        if synth.is_synth(current):
+            existing, previous = current, _previous_scene()
+        else:
+            existing = next((item for item in bpy.data.scenes if synth.is_synth(item)), None)
+            previous = current
+        if previous is not None:
+            _PREVIOUS_SCENE['name'] = previous.name
+        else:
+            _PREVIOUS_SCENE.clear()
+        created = existing is None or not synth.validate(existing)[0]
+        scene = synth.build_scene() if created else existing
+        if context.window:
+            context.window.scene = scene
+        if created and existing is not None:
+            name = existing.name
+            synth.remove_scene(existing)
+            scene.name = name
         synth.ensure_backgrounds(scene.wfrl_synth)
         if created:
             synth.apply_preset(scene.wfrl_synth, scene.wfrl_synth.preset)
             try:
                 synth.generate_ground(scene)
-            except ValueError as exc:
+            except (ValueError, RuntimeError) as exc:
                 self.report({'WARNING'}, str(exc))
         synth.rebuild_plan(scene)
         synth.apply_look(scene)
@@ -329,9 +381,7 @@ class WFRL_OT_SynthLeave(bpy.types.Operator):
     bl_options = {'REGISTER'}
 
     def execute(self, context):
-        target = bpy.data.scenes.get(_PREVIOUS_SCENE.get('name', ''))
-        if target is None:
-            target = next((item for item in bpy.data.scenes if not synth.is_synth(item)), None)
+        target = _previous_scene()
         if target is None:
             self.report({'WARNING'}, '没有可返回的场景')
             return {'CANCELLED'}
@@ -350,22 +400,10 @@ class WFRL_OT_SynthBackground(bpy.types.Operator):
         return synth.is_synth(context.scene) and not export.busy()
 
     def execute(self, context):
-        scene = context.scene
-        item = synth.background_of(scene.wfrl_synth)
-        if item.kind == 'PROCEDURAL':
-            image = bpy.data.images.get(f'{synth.PREFIX}Ground_{item.texture_seed}')
-            if image is not None:
-                bpy.data.images.remove(image)
-        else:
-            image = bpy.data.images.get(os.path.basename(bpy.path.abspath(item.image_path)))
-            if image is not None:
-                image.reload()
-        try:
-            synth.generate_ground(scene)
-        except (ValueError, RuntimeError) as exc:
-            self.report({'ERROR'}, str(exc))
+        error = _show_selected_background(context.scene, refresh=True)
+        if error:
+            self.report({'ERROR'}, error)
             return {'CANCELLED'}
-        synth.apply_look(scene)
         return {'FINISHED'}
 
 
@@ -431,7 +469,8 @@ class WFRL_OT_SynthBackgroundRemove(bpy.types.Operator):
         settings = context.scene.wfrl_synth
         with synth.quiet():
             settings.backgrounds.remove(settings.background_index)
-        settings.background_index = min(settings.background_index, len(settings.backgrounds) - 1)
+            settings.background_index = min(settings.background_index, len(settings.backgrounds) - 1)
+        _background_changed(settings, context)
         return {'FINISHED'}
 
 
@@ -650,6 +689,8 @@ class WFRL_PT_DownSynthScene(_Sub):
             box = layout.box()
             box.prop(item, 'kind')
             box.prop(item, 'image_path' if item.kind == 'IMAGE' else 'texture_seed')
+            if item.kind == 'IMAGE':
+                box.prop(item, 'fit')
             box.prop(item, 'show_tower')
             box.operator('wfrl.down_synth_background', icon='FILE_REFRESH')
         layout.separator()
@@ -672,19 +713,30 @@ class WFRL_PT_DownSynthLook(_Sub):
         for name in ('gain', 'contrast', 'saturation'):
             column.prop(settings, name, slider=True)
         layout.prop(settings, 'tint')
+        layout.prop(settings, 'ir_mode')
+        if settings.ir_mode:
+            layout.prop(settings, 'ir_red_level', slider=True)
         column = layout.column(align=True)
         column.prop(settings, 'fog', slider=True)
+        column.prop(settings, 'fog_near', slider=True)
+        column.prop(settings, 'fog_light', slider=True)
         layout.prop(settings, 'fog_color')
         column = layout.column(align=True)
-        for name in ('rain', 'snow', 'lens_drops', 'noise', 'vignette'):
+        for name in ('rain', 'snow', 'lens_drops', 'vignette', 'noise', 'read_noise'):
             column.prop(settings, name, slider=True)
-        layout.prop(settings, 'rain_angle_deg')
+        layout.prop(settings, 'precip_mode')
+        if settings.precip_mode == 'SCREEN':
+            layout.prop(settings, 'rain_angle_deg')
+        else:
+            row = layout.row(align=True)
+            row.prop(settings, 'nadir_u')
+            row.prop(settings, 'nadir_v')
+            layout.label(text='消失点待现场雨天画面确认', icon='INFO')
         layout.prop(settings, 'blur_px')
         row = layout.row()
         row.prop(settings, 'motion_blur')
-        sub = row.row()
-        sub.enabled = settings.motion_blur
-        sub.prop(settings, 'shutter', text='快门')
+        row.prop(settings, 'shutter', text='快门')
+        layout.prop(settings, 'rolling_shutter_ms')
         layout.prop(settings, 'weather_seed')
 
 
@@ -759,12 +811,14 @@ class WFRL_PT_DownSynthLights(_Sub):
         sub.prop(settings, 'fill_height')
         column.prop(settings, 'fill_angle_deg')
         column.prop(settings, 'fill_softness')
+        column.prop(settings, 'fill_falloff', slider=True)
         sub = column.column(align=True)
         sub.prop(settings, 'fill_intensity')
         sub.prop(settings, 'blade_light')
         sub.prop(settings, 'tower_light')
         column.prop(settings, 'shadow_strength', slider=True)
         column.prop(settings, 'shadow_offset')
+        layout.prop(settings, 'weather_light', slider=True)
         layout.separator()
         layout.label(text='局部强光', icon='LIGHT_SUN')
         row = layout.row()
@@ -811,6 +865,14 @@ class WFRL_PT_DownSynthRecord(_Sub):
         layout.use_property_decorate = False
         recording = recorder.is_recording(scene)
         n = recorder.snapshot_count(scene)
+        settings = scene.wfrl_synth
+        layout.prop(settings, 'record_passes')
+        if hasattr(recorder, 'render_level_differences'):
+            differences = recorder.render_level_differences(scene)
+            if differences:
+                alert = layout.row()
+                alert.alert = True
+                alert.label(text='、'.join(differences) + '整段沿用第一条记录', icon='ERROR')
         if recording:
             row = layout.row()
             row.alert = True
@@ -819,11 +881,11 @@ class WFRL_PT_DownSynthRecord(_Sub):
         else:
             layout.operator('wfrl.down_synth_record_start', icon='REC')
             if n:
-                layout.label(text=scene.get('wfrl_down_synth_record_status', ''))
+                layout.label(text=f'已记录 {n} 条设置，导出共 {n * settings.record_passes} 次划过')
                 layout.operator('wfrl.down_synth_record_export', icon='RENDER_ANIMATION')
                 layout.operator('wfrl.down_synth_record_clear', icon='TRASH')
             else:
-                layout.label(text='开始后每次改设置并停 2 秒记一条，每条 3 次划过', icon='INFO')
+                layout.label(text=f'设置保持 2 秒后记一条，每条 {settings.record_passes} 次划过', icon='INFO')
 
 
 class WFRL_PT_DownSynthExport(_Sub):
@@ -863,15 +925,17 @@ def register():
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.Scene.wfrl_synth = PointerProperty(type=WFRL_SynthSettings)
-    if synth.on_frame_change not in bpy.app.handlers.frame_change_pre:
-        bpy.app.handlers.frame_change_pre.append(synth.on_frame_change)
+    synth.register_handlers()
+    if hasattr(recorder, 'register'):
+        recorder.register()
 
 
 def unregister():
     recorder.stop_all()
+    if hasattr(recorder, 'unregister'):
+        recorder.unregister()
     export.unregister()
-    if synth.on_frame_change in bpy.app.handlers.frame_change_pre:
-        bpy.app.handlers.frame_change_pre.remove(synth.on_frame_change)
+    synth.unregister_handlers()
     if hasattr(bpy.types.Scene, 'wfrl_synth'):
         del bpy.types.Scene.wfrl_synth
     for cls in reversed(CLASSES):

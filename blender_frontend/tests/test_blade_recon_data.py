@@ -12,7 +12,7 @@ import unittest
 import numpy as np
 
 from wfrl_blender.blade_recon_data import (
-    EXTERNAL_SOURCE_LABEL, MODEL_SHA256, ReconSequence, default_recon_path,
+    EXTERNAL_SOURCE_LABEL, MODEL_SHA256, ReconSequence, default_recon_path, require_uniform_times,
 )
 from wfrl_blender._vendor.blade_recon import model
 
@@ -36,7 +36,26 @@ def sample_camera():
                              T_cv_from_world=[[1, 0, 0, -5], [0, 1, 0, 0], [0, 0, 1, -90]])])
 
 
+def uniform_sample_data():
+    data = sample_data()
+    data['frames'][1]['t'] = .3
+    return data
+
+
 class ReconDataTests(unittest.TestCase):
+    def test_index_playback_accepts_uniform_times_with_skipped_source_ids(self):
+        data = uniform_sample_data()
+        require_uniform_times(ReconSequence.from_data(data))
+        data['frames'].pop()
+        require_uniform_times(ReconSequence.from_data(data))
+
+    def test_index_playback_rejects_a_time_gap(self):
+        data = uniform_sample_data()
+        data['frames'].append(dict(data['frames'][-1], frame=8, t=.5))
+        sequence = ReconSequence.from_data(data)
+        with self.assertRaisesRegex(ValueError, 'uniform sample times.*Samples 2 and 3'):
+            require_uniform_times(sequence)
+
     def test_unsupported_healthy_model_identity_is_rejected_at_all_readers(self):
         for field, value in [('healthy_template', {}), ('healthy_template_sha256', 'abc')]:
             data = sample_data()

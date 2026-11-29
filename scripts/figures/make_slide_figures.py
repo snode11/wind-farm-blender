@@ -1,11 +1,11 @@
-"""为 introduction_slides.tex 生成图件（全部来自真实计算，不含示意性伪数据）。
+"""为 introduction_slides.tex 生成图件；除风况时间结构子图标注为示意外，均来自实际计算或训练记录。
 
 产出到 figs/：
   fig_wake_steering.png   FLORIS 水平尾流切面：贪心 vs 尾流偏转
   fig_yaw_power.png       偏航-功率权衡：单机组扫描 + (g1,g2) 联合功率曲面
   fig_reward_design.png   奖励设计：u^3 归一化的作用 + 功率/载荷帕累托权衡
   fig_wind_scenarios.png  风况模拟：Weibull x Normal 采样(Sc.II) + 回合内时序(Sc.III)
-  fig_training.png        静态 vs 动态 vs GRU 训练曲线（读 runs/*_hist.json）
+  fig_training.png        静态 vs 动态 vs GRU 训练曲线（读 results/runs/*_hist.json）
 
 用法：
     python3 make_slide_figures.py
@@ -21,7 +21,7 @@ import numpy as np
 from wfrl import paths
 
 FIGS = paths.FIGS
-RUNS = "runs"
+RUNS = paths.RUNS
 ENV_ID = "Dec_Turb3_Row1_Floris"
 
 plt.rcParams.update({
@@ -86,7 +86,7 @@ def fig_wake_steering():
             p0 = p.sum()
             extra = ""
         else:
-            extra = f"  (+{100 * (p.sum() / p0 - 1):.1f}%)"
+            extra = f"  ({100 * (p.sum() / p0 - 1):+.1f}%)"
         X, Y, _, U = extract_wake_plane(fi, hub, _yaw(fi, ang))
         im = ax.pcolormesh(X[:, :, 0], Y[:, :, 0], U[:, :, 0],
                            cmap="turbo", vmin=3.5, vmax=8.2, shading="auto")
@@ -120,7 +120,7 @@ def fig_yaw_power():
     ax[0].plot(g, P.sum(1), "k-", lw=2.6, label="farm total")
     i = int(np.argmax(P.sum(1)))
     ax[0].axvline(g[i], color="tab:blue", ls="--", lw=1.2)
-    ax[0].annotate(f"optimum $\\gamma_1$={g[i]:.0f}°\n+{100*(P.sum(1)[i]/base.sum()-1):.1f}% vs greedy",
+    ax[0].annotate(f"optimum $\\gamma_1$={g[i]:.0f}°\n{100*(P.sum(1)[i]/base.sum()-1):+.1f}% vs greedy",
                    (g[i], P.sum(1)[i]), xytext=(g[i] + 3, P.sum(1)[i] * 0.86),
                    fontsize=9, arrowprops=dict(arrowstyle="->", lw=1))
     ax[0].set_xlabel("upstream turbine yaw $\\gamma_1$ [deg]")
@@ -250,12 +250,15 @@ def fig_training():
             ("explained_var", "critic explained variance"),
             ("reward", "shaped reward (per step)")]
     fig, ax = plt.subplots(1, 3, figsize=(13, 3.9))
+    tails = {}
     for lab, c, fn in runs:
         p = os.path.join(RUNS, fn)
         if not os.path.exists(p):
             print(f"[skip] {p}"); continue
-        h = json.load(open(p, encoding="utf-8"))["hist"]
+        with open(p, encoding="utf-8") as stream:
+            h = json.load(stream)["hist"]
         it = np.arange(1, len(h["reward"]) + 1)
+        tails[lab] = (len(it), float(np.mean(h["power_mw"][-5:])))
         for j, (k, _) in enumerate(keys):
             ax[j].plot(it, h[k], "-o", color=c, ms=3, lw=1.6, label=lab, alpha=0.9)
             if len(it) >= 5:
@@ -266,14 +269,18 @@ def fig_training():
     ax[1].set_ylim(-1.5, 1.05)                       # 早期大负值裁掉，便于看收敛段
     ax[1].text(0.98, 0.03, "early values < -1.5 clipped", transform=ax[1].transAxes,
                ha="right", fontsize=7.5, color="gray")
-    ax[0].legend(fontsize=8.5)
-    # 曾在此标 "≈2.5×" 作为后端效应。已撤回：两次 run 各自抽了一次风况，
-    # 而 P ∝ u^3，单后端内部的抽签噪声就能产生同量级的间距
-    # （exp_null_distribution.py: P(比值≥2.43)=0.26）。改成明确的警示。
-    ax[0].annotate("", xy=(18, 5.69), xytext=(18, 2.34),
-                   arrowprops=dict(arrowstyle="<->", color="#aa2828", lw=1.4))
-    ax[0].annotate("gap NOT attributable\n(inflow not pinned)", (18.3, 3.6),
-                   fontsize=9, color="#aa2828", fontweight="bold")
+    if tails:
+        ax[0].legend(fontsize=8.5)
+    # 两次 run 各自抽了一次风况，而 P ∝ u^3，单后端内部的抽签噪声就能产生同量级的
+    # 间距（exp_null_distribution.py: P(比值≥2.43)=0.26），因此只标注间距不可归因。
+    static, dynamic = (tails.get(runs[k][0]) for k in (0, 1))
+    if static and dynamic:
+        x = min(static[0], dynamic[0])
+        ax[0].annotate("", xy=(x, static[1]), xytext=(x, dynamic[1]),
+                       arrowprops=dict(arrowstyle="<->", color="#aa2828", lw=1.4))
+        ax[0].annotate("gap NOT attributable\n(inflow not pinned)",
+                       (x + 0.3, (static[1] + dynamic[1]) / 2),
+                       fontsize=9, color="#aa2828", fontweight="bold")
     fig.suptitle("Same layout (Turb3_Row1), same algorithm, same hyper-parameters — "
                  "but inflow was re-sampled per run, so absolute levels are NOT comparable"
                  "   (dashed = last-5-iter mean)", fontsize=10.5)

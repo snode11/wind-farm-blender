@@ -6,7 +6,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from blender_frontend.tests.test_cc_reconstruction_lifecycle import runtime, Scene
-from blender_frontend.tests.test_blade_recon_data import sample_data
+from blender_frontend.tests.test_blade_recon_data import sample_data, uniform_sample_data
 from wfrl_blender.blade_recon_data import MODEL_SHA256, ReconSequence
 
 
@@ -81,7 +81,7 @@ def import_scene(runtime):
 def test_review_failed_import_reclaims_unlinked_text(runtime, import_scene, tmp_path):
     review = runtime.load('blade_recon_review')
     path = tmp_path / 'recon.json'
-    path.write_text(json.dumps(sample_data()), encoding='utf-8')
+    path.write_text(json.dumps(uniform_sample_data()), encoding='utf-8')
     with pytest.raises(RuntimeError, match='text write failed'):
         review.load(import_scene.context, path)
     assert not import_scene.texts
@@ -93,7 +93,7 @@ def test_review_failed_import_reclaims_unlinked_text(runtime, import_scene, tmp_
 def test_review_import_cleanup_failure_keeps_original_error_and_retries(runtime, import_scene, tmp_path, failure):
     review = runtime.load('blade_recon_review')
     path = tmp_path / 'recon.json'
-    path.write_text(json.dumps(sample_data()), encoding='utf-8')
+    path.write_text(json.dumps(uniform_sample_data()), encoding='utf-8')
     import_scene.failures.add(failure)
     with pytest.raises(RuntimeError, match='text write failed') as caught:
         review.load(import_scene.context, path)
@@ -123,16 +123,26 @@ def test_review_remove_preserves_external_scene_object_and_unrelated_material(ru
     assert runtime.bpy.data.materials == [unrelated]
 
 
-def test_surface_scene_cleanup_failure_keeps_original_error_and_retries(runtime, import_scene, monkeypatch):
-    import sys
+def surface_files(tmp_path, data):
+    raw = json.dumps(data).encode('utf-8')
+    digest = hashlib.sha256(raw).hexdigest()
+    recon = tmp_path / 'selected.json'
+    recon.write_bytes(raw)
+    metadata = dict(model_sha256=MODEL_SHA256, recon_sha256=digest, appearance_scope='captured RGB',
+                    recon=dict(path=recon.name, bytes=len(raw), sha256=digest))
+    path = tmp_path / 'surface.json'
+    path.write_text(json.dumps(metadata), encoding='utf-8')
+    return path, metadata
+
+
+def test_surface_scene_cleanup_failure_keeps_original_error_and_retries(runtime, import_scene, monkeypatch, tmp_path):
+    from blade_recon import surface_io
     surface = runtime.load('blade_recon_surface')
-    package = dict(recon_data=sample_data(), metadata=dict(model_sha256=MODEL_SHA256,
-        recon_sha256='source hash', appearance_scope='captured RGB'))
-    monkeypatch.setitem(sys.modules, 'blade_recon.surface_io',
-                        NS(load_surface_package=lambda *args, **kwargs: package))
+    path, metadata = surface_files(tmp_path, uniform_sample_data())
+    monkeypatch.setattr(surface_io, 'load_surface_package', lambda *args, **kwargs: dict(metadata=metadata))
     import_scene.failures.add('scene_remove')
     with pytest.raises(RuntimeError, match='text write failed') as caught:
-        surface.load_surface(import_scene.context, '/tmp/cc-surface-fixture.json')
+        surface.load_surface(import_scene.context, path)
     assert caught.value.__notes__ and surface._PENDING_IMPORTS
     import_scene.failures.clear()
     surface._retry_pending()
@@ -149,7 +159,7 @@ def saved_surface(runtime, monkeypatch):
     contents = b'saved packed image bytes'
     metadata = dict(model_sha256=MODEL_SHA256, recon_sha256=scene['surface_recon_sha256'],
         atlas_shape=[3, 4], textures=[dict(sha256=hashlib.sha256(contents).hexdigest()) for _ in range(3)])
-    monkeypatch.setattr(surface, '_embedded', lambda scene, key: metadata if key == 'sidecar' else sample_data())
+    monkeypatch.setattr(surface, '_embedded', lambda scene, key: metadata if key == 'sidecar' else uniform_sample_data())
     for blade in range(3):
         image = NS(packed_file=NS(data=contents), size=(4, 3))
         obj = Block(data=NS(vertices=[None] * 32, uv_layers={'template_material_q': object()},
@@ -184,7 +194,7 @@ def test_saved_surface_valid_binding_restores(saved_surface):
 def test_review_restore_rejects_duplicate_blade_identity(runtime, monkeypatch):
     review = runtime.load('blade_recon_review')
     scene = Scene('blade_recon')
-    raw = json.dumps(sample_data())
+    raw = json.dumps(uniform_sample_data())
     scene['blade_recon_sha256'] = hashlib.sha256(raw.encode('utf-8')).hexdigest()
     scene['blade_recon_model_sha256'] = MODEL_SHA256
     monkeypatch.setattr(review, '_read_embedded', lambda scene, key: raw if key == 'recon' else None)
@@ -195,3 +205,41 @@ def test_review_restore_rejects_duplicate_blade_identity(runtime, monkeypatch):
     with pytest.raises(ValueError, match='叶片'):
         review._restore(scene)
     assert not review.SESSIONS
+
+
+@pytest.mark.parametrize('viewer', ['review', 'surface'])
+def test_gapped_times_stop_import_before_scene_or_image_allocation(runtime, monkeypatch, tmp_path, viewer):
+    from blade_recon import surface_io
+    runtime.bpy.data.scenes = NS(new=lambda *args: pytest.fail('allocated a scene'))
+    monkeypatch.setattr(surface_io, 'load_surface_package',
+                        lambda *args, **kwargs: pytest.fail('started image validation'))
+    path, _ = surface_files(tmp_path, sample_data())
+    module = runtime.load('blade_recon_' + viewer)
+    with pytest.raises(ValueError, match='uniform sample times'):
+        if viewer == 'review':
+            module.load(None, path.with_name('selected.json'))
+        else:
+            module.load_surface(None, path)
+    assert not module.SESSIONS
+
+
+@pytest.mark.parametrize('viewer', ['review', 'surface'])
+def test_gapped_times_stop_embedded_restore(runtime, monkeypatch, viewer):
+    module = runtime.load('blade_recon_' + viewer)
+    data = sample_data()
+    raw = json.dumps(data)
+    digest = hashlib.sha256(raw.encode('utf-8')).hexdigest()
+    if viewer == 'review':
+        scene = Scene('blade_recon')
+        scene.update(blade_recon_sha256=digest, blade_recon_model_sha256=MODEL_SHA256)
+        monkeypatch.setattr(module, '_read_embedded', lambda scene, key: raw if key == 'recon' else None)
+        restore = module._restore
+    else:
+        scene = Scene('blade_recon_surface')
+        scene.update(surface_recon_sha256=digest, surface_model_sha256=MODEL_SHA256)
+        metadata = dict(model_sha256=MODEL_SHA256, recon_sha256=digest)
+        monkeypatch.setattr(module, '_embedded', lambda scene, key: data if key == 'recon' else metadata)
+        restore = module.restore
+    with pytest.raises(ValueError, match='uniform sample times'):
+        restore(scene)
+    assert not module.SESSIONS

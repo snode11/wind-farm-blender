@@ -134,16 +134,18 @@ def test_corrupt_staged_output_never_replaces_final_outputs(
 
     if component == 'zip':
         monkeypatch.setattr(ZipFile, 'writestr', corrupt)
+        error = 'ZIP payload'
     else:
-        write_text = Path.write_text
+        write_bytes = Path.write_bytes
 
-        def corrupt_checksum(path, content, *args, **kwargs):
-            if path.name.endswith('.sha256'):
-                content = '0' * 64 + '  fixture-1.0.0.zip\n'
-            return write_text(path, content, *args, **kwargs)
+        def corrupt_checksum(path, content):
+            if path.name == names[1]:
+                content = b'0' * 64 + b'  fixture-1.0.0.zip\n'
+            return write_bytes(path, content)
 
-        monkeypatch.setattr(Path, 'write_text', corrupt_checksum)
-    with pytest.raises(ValueError, match='ZIP payload|checksum'):
+        monkeypatch.setattr(Path, 'write_bytes', corrupt_checksum)
+        error = 'checksum sidecar mismatch'
+    with pytest.raises(ValueError, match=error):
         builder.build(output, farm_package=farm, overwrite=overwrite)
     assert {path.name: path.read_bytes() for path in output.iterdir()} == previous
 
@@ -231,8 +233,8 @@ def test_successful_miniature_delivery_keeps_archive_and_inventory_contract(mini
     assert inventory['schema_version'] == 'wfrl.extension-package.v1'
     assert inventory['package_id'] == 'fixture'
     assert inventory['version'] == '1.0.0'
-    assert archive.with_suffix('.zip.sha256').read_text(encoding='utf-8') == (
-        f'{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n')
+    expected_checksum = f'{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n'
+    assert archive.with_suffix('.zip.sha256').read_bytes() == expected_checksum.encode('ascii')
     validator.verify_installed(destination / 'blender_frontend/wfrl_blender', inventory)
     with ZipFile(archive) as zipped:
         assert zipped.namelist() == sorted(zipped.namelist())

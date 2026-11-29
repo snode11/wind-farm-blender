@@ -42,8 +42,13 @@ def test_manifest_rejects_nan_and_preserves_committed_version(tmp_path):
     assert json.loads(target.read_text(encoding='utf-8'))=={'status':'incomplete'}
 
 
-@pytest.mark.parametrize('sequence', [False, True])
-def test_capture_step_requests_pixels_without_texture_and_exports_state(tmp_path, monkeypatch, sequence):
+@pytest.mark.parametrize('sequence, fps, fps_base, expected_evaluations', [
+    (False, 60, 1., []),
+    (True, 60, 1., [(76, 0., 1.25)]),
+    (True, 50, 2., [(32, .25, 1.25)]),
+])
+def test_capture_step_requests_pixels_without_texture_and_exports_state(
+        tmp_path, monkeypatch, sequence, fps, fps_base, expected_evaluations):
     job = capture.Capture.__new__(capture.Capture)
     matrix = tuple(tuple(float(i == j) for j in range(4)) for i in range(4))
     pixels = bytes([0, 0, 255, 255, 17, 91, 143, 128,
@@ -56,8 +61,14 @@ def test_capture_step_requests_pixels_without_texture_and_exports_state(tmp_path
     job.closed = job.in_group = job.cancel_requested = False
     job._writer = job._pending_records = None
     job.index, job.times, job.sequence = 0, [1.25], sequence
-    job.scene = NS(frame_current=76, frame_subframe=0., frame_start=1,
-                   objects={core.ROOT_NAME: NS(matrix_world=matrix)}, get=lambda _key, default: default)
+    class Scene(dict):
+        frame_current = 76
+        frame_subframe = 0.
+        frame_start = 1
+
+    job.scene = Scene()
+    job.scene.render = NS(fps=fps, fps_base=fps_base)
+    job.scene.objects = {core.ROOT_NAME: NS(matrix_world=matrix)}
     job.cameras, job.render_target = [{'wfrl_custom_slot': 3}], object() if sequence else None
     job.path, job.capture_id, job.source, job.layout_hash = tmp_path, 'capture-id', {}, 'layout-hash'
     job.reader = NS(start_s=0., at=lambda _at: {'motion': {'yaw_deg': 10.}})
@@ -86,7 +97,7 @@ def test_capture_step_requests_pixels_without_texture_and_exports_state(tmp_path
         assert not writer.thread.is_alive(), f'PNG worker did not exit: {writer.error!r}'
     assert calls == [(context, job.cameras, {'target': job.render_target, 'create_texture': False})]
     assert finishes == [{'success': True}] and not job.in_group
-    assert evaluations == ([(76, 0., 1.25)] if sequence else [])
+    assert evaluations == expected_evaluations
     assert image.texture is None and image.rgba() is None
     with Image.open(tmp_path/'C3/frame_000000.png') as png:
         assert list(_flattened_data(png)) == [(255, 0, 0, 255), (0, 255, 0, 255),
@@ -310,6 +321,16 @@ def test_sequence_explicit_timebase_keeps_render_fps_independent(clock_capture):
     job, _calls, _generation = clock_capture
     job.scene.render.fps, job.scene.render.fps_base = 30, 1.001
     job.guard()
+
+
+@pytest.mark.parametrize('fps, fps_base', [(0, 1.), (24, 0.), (24, -1.), (float('nan'), 1.),
+                                         (24, float('inf'))])
+def test_sequence_rejects_invalid_render_timebase(clock_capture, fps, fps_base):
+    job, _calls, _generation = clock_capture
+    del job.scene['wfrl_clearance_timebase_fps']
+    job.scene.render = NS(fps=fps, fps_base=fps_base)
+    with pytest.raises(ValueError, match='采集时间映射'):
+        job._time_mapping()
 
 
 @pytest.mark.parametrize('field,value', [('fps', 30), ('fps_base', 1.001)])

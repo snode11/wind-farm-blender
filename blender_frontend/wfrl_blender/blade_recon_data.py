@@ -120,6 +120,17 @@ def default_recon_path() -> Path:
     return Path(__file__).resolve().parent / 'assets' / 'blade_recon_synth20' / 'recon.json'
 
 
+def require_uniform_times(sequence: ReconSequence) -> None:
+    """Index-based playback advances one saved sample every 1/fps seconds."""
+    period = 1.0 / sequence.fps
+    intervals = np.diff(sequence.times)
+    invalid = np.flatnonzero(~np.isclose(intervals, period, atol=1e-9, rtol=1e-9))
+    if invalid.size:
+        i = invalid[0]
+        raise ValueError(f'Index-based playback requires uniform sample times at {sequence.fps:g} Hz. '
+                         f'Samples {i+1} and {i+2} are {intervals[i]:.12g} s apart, expected {period:.12g} s.')
+
+
 def _read_json(path: Path):
     try:
         return json.loads(path.read_text(encoding='utf-8'))

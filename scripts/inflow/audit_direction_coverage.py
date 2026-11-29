@@ -6,7 +6,7 @@ from pathlib import Path
 from openfast_toolbox.io import TurbSimFile
 from wfcrl.fastfarm_direction import normalize_direction
 from wfrl.inflow import load_turbulence_manifest, resolve_bts, turbulence_dir
-from scripts.inflow.generate_turbsim import direction_coverage, _write_manifest
+from scripts.inflow.generate_turbsim import GRID_HUB_HEIGHT_M, direction_coverage, _write_manifest
 
 
 def record(library, directions):
@@ -22,7 +22,7 @@ def record(library, directions):
         for entry in catalog["boxes"]:
             path = resolve_bts(entry["name"], library_dir=library)
             ts = TurbSimFile(path)
-            iy, iz = ts.closestPoint(y=0., z=87.6)
+            iy, iz = ts.closestPoint(y=0., z=GRID_HUB_HEIGHT_M)
             speed = float(ts["u"][0, :, iy, iz].mean())
             budget = entry["coverage"]["simulation_seconds"]
             supported, rejected = [], []

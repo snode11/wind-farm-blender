@@ -106,7 +106,8 @@ def assert_screen_controls(cam):
                     else:
                         assert motion.y * dy < 0, (roll, pitch, dy, tuple(motion))
                         assert abs(motion.x) < abs(motion.y)*.03+2e-7, (roll, pitch, tuple(motion))
-                    near_pole = abs(math.cos(math.radians(pitch))) < .05
+                    horizontal_scale = abs(math.cos(math.radians(pitch)))
+                    near_pole = horizontal_scale < .05
                     if near_pole:
                         expected = (local_before
                                     @ Quaternion((0, 1, 0), math.radians(dx*.05))
@@ -119,9 +120,10 @@ def assert_screen_controls(cam):
                         assert .9*expected_motion < forward_motion < 1.1*expected_motion, (roll, pitch, dx, dy, forward_motion)
                     elif roll in (0., 180.):
                         sign = 1 if roll == 0. else -1
+                        expected_yaw = (saved['yaw'] + sign * dx / horizontal_scale) % 360
                         np.testing.assert_allclose(
                             [cam['gimbal_yaw'], cam['gimbal_pitch']],
-                            [(saved['yaw']+sign*dx) % 360, pitch+sign*dy], rtol=0, atol=1e-10)
+                            [expected_yaw, pitch + sign * dy], rtol=0, atol=1e-10)
                     assert list(cam.location) == saved['location'] and cam.parent == parent
                     if not near_pole:assert cam['gimbal_roll'] == roll
                     assert cam['gimbal_fov'] == saved['fov']

@@ -268,13 +268,17 @@ class EditorSession(EditorGeometry, EditorPersistence):
     def set_time(self, t):
         """Commit a seek only after deformation succeeds; restore display on failure."""
         from . import editor as _editor
+        from .. import clearance_replay
         if not math.isfinite(t) or not self.flex.times[0] <= t <= self.flex.times[-1]:
             raise ValueError('时刻超出 NREL 源数据时间线')
+        reader = clearance_replay.reader_for(self.scene)
+        if reader is None:
+            raise ValueError('缺陷编辑器所在场景未绑定回放读取器')
+        frame, subframe = clearance_replay.timeline_position(self.scene, reader, t)
         previous = _TimeState(self)
         updating, _editor._UPDATING = _editor._UPDATING, True
         try:
-            f=1+(t-self.flex.times[0])*60
-            self.scene.frame_set(math.floor(f),subframe=f-math.floor(f))
+            self.scene.frame_set(frame, subframe=subframe)
             visible = self.flex.visible_turbines
             try:
                 # G occlusion uses every renderable turbine, including hidden

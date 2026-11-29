@@ -11,6 +11,7 @@ import inspect
 import random
 import signal
 import threading
+from types import SimpleNamespace
 
 import numpy as np
 import torch
@@ -24,6 +25,7 @@ from wfrl.safety import control_duty_limit
 from wfrl.rewards import CHOICES as REWARD_CHOICES, make_shaper
 
 from wfrl import paths, windcond
+from wfrl.fastfarm_workers import LocalSampler, SamplerPool
 from wfrl.training_integrity import (
     SCHEMA, canonical, source_input_identity as _source_input_identity,
     new_run, artifact_tag, save_checkpoint_exclusive, capture_rng, restore_rng,
@@ -93,7 +95,8 @@ class FastFarmSampler:
                  obs_keys=OBS_KEYS, load_coef=1.0, reward_shaper=None,
                  wind_schedule=None, wind_time_series=None, purge=True,
                  obs_duty=False, duty_penalty=0.0, scene_path=None, progress=None,
-                 start_episode=0, upstream_request=None, physics=None):
+                 start_episode=0, upstream_request=None, physics=None,
+                 episode_stride=1, worker_seed=None):
         from wfrl.physics_options import validate_physics
         self.physics = validate_physics({} if physics is None else physics)
         if scene_path is None and wind_time_series is not None and wind_schedule is not None:
@@ -124,7 +127,9 @@ class FastFarmSampler:
         # 截断轮清空 rewards 的那一步（`multiagent_env.py:241` _clear_rewards）
         self.budget = (self.warmup + self.ep_steps + 2 if self.ep_steps > 0
                        else int(total_steps) + self.warmup + 8)
-        self.episode = int(start_episode) - 1
+        self.episode_stride = episode_stride
+        self.worker_seed = worker_seed
+        self.episode = int(start_episode) - episode_stride
         self.n_spawns = 0
         self.drv = None
         try:
@@ -160,7 +165,7 @@ class FastFarmSampler:
 
     def _spawn(self):
         if self.progress is not None: self.progress.progress("warmup")
-        self.episode += 1
+        self.episode += self.episode_stride
         ws, wd = self.wind_schedule(self.episode)
         reset_options = ({"upstream_request": self.upstream_request}
                          if self.upstream_request is not None else {})
@@ -189,6 +194,9 @@ class FastFarmSampler:
             self.n = sc.n
             m = self._rt.last_measure
         else:
+            if self.worker_seed is not None:
+                reset_options["env_seed"] = int(np.random.SeedSequence(
+                    [self.worker_seed, self.episode]).generate_state(1)[0])
             self.drv = FastFarmDriver(self.env_id, max_steps=self.budget,
                                       load_coef=self.load_coef,
                                       reward_shaper=self.shaper, **kw)
@@ -269,13 +277,20 @@ def compute_gae_trunc(rews, vals, next_vals, dones, gamma=0.99, lam=0.95):
     reset 之后的），只把 GAE 的递推链在边界处断开。`next_vals` 为各步在
     reset 前计算的下一状态价值，`dones` 只控制优势递推是否跨过回合边界。
     """
-    T = len(rews)
-    adv = np.zeros(T, dtype=np.float32)
-    gae = 0.0
-    for t in reversed(range(T)):
-        delta = rews[t] + gamma * next_vals[t] - vals[t]
-        gae = delta + gamma * lam * (1.0 - dones[t]) * gae
-        adv[t] = gae
+    def trajectory(rewards, values, following, boundaries):
+        advantage = np.empty(len(rewards), np.float32)
+        gae = 0.0
+        for t in reversed(range(len(rewards))):
+            delta = rewards[t] + gamma * following[t] - values[t]
+            gae = delta + gamma * lam * (1.0 - boundaries[t]) * gae
+            advantage[t] = gae
+        return advantage
+
+    if np.ndim(rews) == 1:
+        adv = trajectory(rews, vals, next_vals, dones)
+    else:
+        adv = np.column_stack([trajectory(rews[:, i], vals[:, i], next_vals[:, i], dones[:, i])
+                               for i in range(rews.shape[1])])
     return adv, adv + vals
 
 
@@ -287,6 +302,10 @@ def experiment_config(env_id, iters, n_steps, **kwargs):
     bound = inspect.signature(train).bind(env_id, iters, n_steps, **kwargs)
     bound.apply_defaults()
     config = dict(bound.arguments)
+    if type(config["n_envs"]) is not int or config["n_envs"] < 1:
+        raise ValueError("n_envs must be an integer >= 1")
+    if config["n_envs"] == 1:
+        del config["n_envs"]
     from wfrl.physics_options import (validate_physics, PHYSICS_KEYS,
                                     BLADE_TORSION_FIDELITY_KEY, BLADE_TORSION_DEFAULT_FIDELITY)
     overrides = validate_physics({} if config['physics'] is None else config['physics'])
@@ -448,7 +467,8 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
           reward="level", reward_ref=None, reward_alpha=0.01,
           load_coef=1.0, policy="learn", purge=True, tag_extra="",
           obs_duty=False, duty_penalty=0.0, scene=None,
-          save_interval=0, resume_from=None, training_progress=None, run_id=None, physics=None):
+          save_interval=0, resume_from=None, training_progress=None, run_id=None, physics=None,
+          n_envs=1):
     config = experiment_config(**{key: value for key, value in locals().items()})
     upstream_request = {"training": {
         "wind_speed": wind_speed, "wind_direction": wind_direction, "wind_sched": wind_sched,
@@ -487,7 +507,10 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
     if ckpt is not None:
         recovery = validate_resume(ckpt, config, source_identity)
         from wfrl.blender_bridge.training_progress import resume_counts
-        counts = resume_counts(ckpt)
+        if n_envs > 1 and ckpt.get("training_progress") is None:
+            counts = recovery["control_steps"], recovery["agent_steps"]
+        else:
+            counts = resume_counts(ckpt)
         expected_obs_dim = len(OBS_KEYS) + int(obs_duty)
         if (ckpt["obs_dim"] != expected_obs_dim or ckpt.get("act_dim") != 1 or
                 ckpt.get("obs_keys") != OBS_KEYS or
@@ -497,45 +520,62 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
                                           recurrent, lr, checkpoint=ckpt, learning=policy != "zero")
     run = new_run(config, source_identity, display_label(config, tag_extra),
                   parent=ckpt, progress_run_id=run_id)
+    start_episodes = list(range(n_envs))
     if recovery is not None:
+        boundaries = [recovery] if n_envs == 1 else recovery["environments"]
+        start_episodes = [item["next_episode"] for item in boundaries]
         run["segment_start_iteration"] = ckpt["iteration"] + 1
         run["segment_start_control_steps"] = recovery["control_steps"]
-        run["start_episode"] = recovery["next_episode"]
+        if n_envs == 1:
+            run["start_episode"] = start_episodes[0]
+        else:
+            run["start_episodes"] = start_episodes
         run["parent_checkpoint_sha256"] = file_digest(resume_from)
     tag = artifact_tag(run)
-    progress = None
-    if training_progress:
-        from wfrl.blender_bridge.training_progress import TrainingProgressWriter
-        import uuid
-        progress = TrainingProgressWriter(training_progress, run_id or uuid.uuid4().hex, *counts)
-        progress.iteration = ckpt['iteration'] + 1 if ckpt is not None else 1
     random.seed(seed)
     torch.manual_seed(seed)
     np.random.seed(seed)
-    total_steps = iters * n_steps
-
-    # 来流调度由归一化后的有效配置定义。
-    schedule = training_wind_schedule(config)
-    shaper = make_shaper(reward, reference=reward_ref, alpha=reward_alpha)
+    batch_steps = n_steps * n_envs
+    total_steps = iters * batch_steps
+    shapers = [make_shaper(reward, reference=reward_ref, alpha=reward_alpha) for _ in start_episodes]
     if recovery is not None:
-        restore_shaper(shaper, recovery["reward_shaper"])
+        for shaper, boundary in zip(shapers, boundaries):
+            restore_shaper(shaper, boundary["reward_shaper"])
         restore_rng(recovery["rng"])
 
-    smp = None
+    progress = None
+    samplers = None
     sampler_closed = False
     cancellation = _TrainingCancellation()
     try:
         cancellation.install()
-        smp = FastFarmSampler(env_id, episode_steps=episode_steps,
-                              physics=physics,
-                              warmup_steps=warmup_steps,
-                              total_steps=(iters - ckpt["iteration"]) * n_steps if ckpt else total_steps,
-                              load_coef=load_coef, reward_shaper=shaper,
-                              wind_schedule=schedule, purge=purge,
-                              obs_duty=obs_duty, duty_penalty=duty_penalty,
-                              scene_path=scene, progress=progress,
-                              start_episode=recovery["next_episode"] if recovery else 0,
-                              upstream_request=upstream_request)
+        if training_progress:
+            from wfrl.blender_bridge.training_progress import TrainingProgressWriter
+            import uuid
+            progress = TrainingProgressWriter(training_progress, run_id or uuid.uuid4().hex, *counts)
+            progress.iteration = ckpt['iteration'] + 1 if ckpt is not None else 1
+        if n_envs == 1:
+            samplers = LocalSampler(FastFarmSampler, training_wind_schedule, progress)
+        else:
+            mpi = policy_scene.backend == "fastfarm" if policy_scene else "floris" not in env_id.lower()
+            samplers = SamplerPool(n_envs, mpi=mpi, seed=seed)
+            if progress is not None:
+                progress.progress("warmup")
+        sampler_options = dict(env_id=env_id, episode_steps=episode_steps, physics=physics,
+                               warmup_steps=warmup_steps, load_coef=load_coef, purge=purge,
+                               total_steps=(iters - (ckpt["iteration"] if ckpt else 0)) * n_steps,
+                               obs_duty=obs_duty, duty_penalty=duty_penalty,
+                               scene_path=os.path.abspath(scene) if n_envs > 1 and scene is not None else scene,
+                               upstream_request=upstream_request, episode_stride=n_envs)
+        spawned = samplers.exchange("spawn", (
+            (i, (config, dict(sampler_options, start_episode=ep, reward_shaper=shapers[i],
+                              worker_seed=(seed + i) % 2**32 if n_envs > 1 else None)))
+            for i, ep in enumerate(start_episodes)))
+        specs, initial_obs = zip(*spawned)
+        if any(other != specs[0] for other in specs[1:]):
+            raise ValueError("Parallel sampler dimensions, observations and action bounds must agree")
+        smp = SimpleNamespace(**specs[0])
+        obs = np.stack(initial_obs)
         n = smp.n
         bounds = {"yaw": (smp.act_low, smp.act_high)}
         if action_contract is None:
@@ -562,7 +602,7 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
             raise ValueError("resume sampler dimensions do not match validated software state")
         actor, critic, opt, obs_rms, ret_rms = (components if components is not None else
             _training_components(smp.obs_dim, smp.act_dim, smp.state_dim, recurrent, lr))
-        ret_acc = 0.0
+        ret_acc = np.zeros(n_envs, np.float64)
         start_iter = 1
         if ckpt is not None:
             start_iter = ckpt["iteration"] + 1
@@ -573,9 +613,8 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
                     "explained_var": [], "pg": [], "vloss": [], "episodes": [],
                     "raw_reward": []}
 
-        obs = smp.obs()
         print(f"[{tag}] env={env_id}  n={n}  obs_dim={smp.obs_dim}  "
-              f"state_dim={smp.state_dim}  {iters} iters x {n_steps} steps "
+              f"state_dim={smp.state_dim}  {iters} iters x {n_steps} steps x {n_envs} envs "
               f"(~{total_steps} control steps)\n"
               f"[{tag}] 回合={episode_steps or '单长回合'} 步  warmup={warmup_steps} 步  "
               f"来流调度={wind_sched}  奖励={reward}  load_coef={load_coef}  "
@@ -590,21 +629,34 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
         control_steps = recovery["control_steps"] if recovery else 0
         global_step = recovery["agent_steps"] if recovery else 0
         critic_hidden = None
-        episode_start = True
-        pending_episode = False
-        episode_control_steps = 0
+        episode_start = np.ones(n_envs, bool)
+        continuing = np.zeros(n_envs, bool)
+        pending_episode = np.zeros(n_envs, bool)
+        episode_control_steps = np.zeros(n_envs, int)
+        prior_spawns = hist.get("n_spawns", 0) if recovery and n_envs > 1 else 0
 
-        def critic_value(state_np, hidden=None, start=False):
+        def critic_value(state_np, hidden, starts):
             st = torch.as_tensor(state_np, device=DEVICE)
             if recurrent:
-                v, next_hidden = critic(st.view(1, 1, -1), hidden,
-                                        episode_starts=[[start]])
-                return float(v.view(-1)[0]), next_hidden
-            return float(critic(st)), None
+                v, next_hidden = critic(st[:, None, :], hidden, episode_starts=starts[:, None])
+                return v[:, 0].cpu().numpy(), next_hidden
+            return critic(st[0] if n_envs == 1 else st).cpu().numpy(), None
 
-        def checkpoint_payload(iteration):
-            step_in_episode = episode_control_steps
-            next_episode = smp.episode + (1 if pending_episode or step_in_episode else 0)
+        def checkpoint_payload(iteration, *, final=False):
+            snapshots = samplers.exchange("snapshot", ((i, None) for i in range(n_envs)))
+            environments = [
+                dict(next_episode=episode + n_envs * int(steps > 0),
+                     discarded_episode_steps=0 if pending else int(steps), reward_shaper=state)
+                for (episode, _, state), steps, pending in zip(snapshots, episode_control_steps, pending_episode)]
+            if final or n_envs > 1:
+                hist["n_spawns"] = prior_spawns + sum(count for _, count, _ in snapshots)
+            if final:
+                summary = shapers[0]
+                if n_envs > 1 and hasattr(summary, "stats"):
+                    summary = copy.copy(summary)
+                    for key in ("raw", "shaped"):
+                        setattr(summary, key, [v for _, _, state in snapshots for v in state["state"][key]])
+                hist["shaper_stats"] = summary.stats() if hasattr(summary, "stats") else {}
             run["control_steps"], run["agent_steps"] = control_steps, global_step
             return {"actor": actor.state_dict(), "critic": critic.state_dict(),
                     "optimizer": opt.state_dict(),
@@ -616,114 +668,117 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
                     **policy_metadata, "iteration": iteration, "history": hist,
                     "cfg": config, "run": run,
                     "recovery": {"schema": SCHEMA, "mode": "new_episode_segment",
-                                 "next_episode": next_episode,
-                                 "discarded_episode_steps": step_in_episode if not pending_episode else 0,
+                                 **(environments[0] if n_envs == 1 else {"environments": environments}),
                                  "control_steps": control_steps, "agent_steps": global_step,
-                                 "reward_shaper": shaper_state(shaper), "rng": capture_rng()},
-                    **({"training_progress": {"step": progress.step, "agent_step": progress.agent_step}}
-                       if progress is not None else {})}
+                                 "rng": capture_rng()},
+                    **({"training_progress": {"step": control_steps, "agent_step": global_step}}
+                       if progress is not None or n_envs > 1 else {})}
 
         completed_iteration = start_iter - 1
         for it in range(start_iter, iters + 1):
             if cancellation.requested and completed_iteration >= start_iter:
                 break
             if progress is not None: progress.progress("sampling", it)
-            B_obs = np.zeros((n_steps, n, smp.obs_dim), np.float32)
-            B_act = np.zeros((n_steps, n, smp.act_dim), np.float32)
-            B_logp = np.zeros((n_steps, n), np.float32)
-            B_state = np.zeros((n_steps, smp.state_dim), np.float32)
-            B_val = np.zeros(n_steps, np.float32)
-            B_nextv = np.zeros(n_steps, np.float32)
-            B_rew = np.zeros(n_steps, np.float32)
-            B_raw = np.zeros(n_steps, np.float32)
-            B_done = np.zeros(n_steps, np.float32)
-            B_episode_start = np.zeros(n_steps, bool)
+            shape = (n_steps, n_envs)
+            B_obs = np.empty((*shape, n, smp.obs_dim), np.float32)
+            B_act = np.empty((*shape, n, smp.act_dim), np.float32)
+            B_logp = np.empty((*shape, n), np.float32)
+            B_state = np.empty((*shape, smp.state_dim), np.float32)
+            B_val = np.empty(shape, np.float32)
+            B_nextv = np.empty(shape, np.float32)
+            B_rew = np.empty(shape, np.float32)
+            B_raw = np.empty(shape, np.float32)
+            B_done = np.empty(shape, np.float32)
+            B_episode_start = np.empty(shape, bool)
             rollout_hidden = critic_hidden.detach().clone() if critic_hidden is not None else None
-            B_power = np.zeros(n_steps, np.float32)
-            B_u = np.zeros(n_steps, np.float32)
+            B_power = np.empty(shape, np.float32)
+            B_u = np.empty(shape, np.float32)
 
             for t in range(n_steps):
-                if pending_episode:
-                    obs = smp.new_episode()
-                    pending_episode = False
-                    episode_control_steps = 0
+                reset = np.flatnonzero(pending_episode)
+                if reset.size:
+                    if n_envs > 1 and progress is not None:
+                        progress.progress("warmup")
+                    obs[reset] = samplers.exchange("new_episode", ((i, None) for i in reset))
+                    episode_control_steps[reset] = 0
+                    if n_envs > 1 and progress is not None:
+                        progress.progress("sampling")
                 B_episode_start[t] = episode_start
-                raw_obs = obs                                    # 决策所用的原始观测
-                obs_n = obs_rms.norm(obs).astype(np.float32)
-                state_n = obs_n.reshape(-1)
+                raw_obs = obs.reshape(-1, smp.obs_dim)
+                obs_n = obs_rms.norm(raw_obs).astype(np.float32)
+                state_n = obs_n.reshape(n_envs, smp.state_dim)
                 with torch.no_grad():
-                    ot = torch.as_tensor(obs_n, device=DEVICE)
-                    dist = actor.dist(ot)
+                    dist = actor.dist(torch.as_tensor(obs_n, device=DEVICE))
                     a = dist.sample()
                     logp = dist.log_prob(a).sum(-1)
                     v, critic_hidden = critic_value(state_n, critic_hidden, episode_start)
-                episode_start = False
                 a_np = a.cpu().numpy()
-                # 动作 = 连续偏航增量，裁剪到边界；零偏航基线走同一条采样路径，
-                # 只把动作换成 0 —— 这样基线与策略的回合结构/来流/统计口径完全一致
-                a_clip = (np.zeros_like(a_np) if policy == "zero"
-                          else action_contract.commands(a_np, n)["yaw"][:, None])
-                obs, r, trunc, meas = smp.step(a_clip)
+                a_clip = (np.zeros_like(a_np) if policy == "zero" else
+                          action_contract.commands(a_np, n_envs * n)["yaw"][:, None])
+                samples = samplers.exchange("step", enumerate(a_clip.reshape(n_envs, n, smp.act_dim)))
+                observations, rewards, truncated, raw, power, wind = zip(*samples)
+                obs = np.stack(observations)
+                ret_acc = ret_acc * gamma + rewards
+                ret_rms.update(ret_acc)
+                B_rew[t] = rewards / np.sqrt(ret_rms.var + 1e-8)
 
-                ret_acc = ret_acc * gamma + r
-                ret_rms.update(np.array([ret_acc]))
-                r_norm = r / np.sqrt(ret_rms.var + 1e-8)
-
-                # Bootstrap 与下一次决策使用同一份统计；截断仍在 reset 前估值。
+                # 各环境用重置前的观测自举，与下一次决策共用更新后的观测统计。
                 obs_rms.update(raw_obs)
+                next_states = obs_rms.norm(obs).astype(np.float32).reshape(n_envs, smp.state_dim)
                 with torch.no_grad():
-                    B_nextv[t], _ = critic_value(
-                        obs_rms.norm(obs).astype(np.float32).reshape(-1), critic_hidden)
+                    B_nextv[t], _ = critic_value(next_states, critic_hidden, continuing)
 
-                B_obs[t], B_act[t] = obs_n, a_np
-                B_logp[t] = logp.cpu().numpy()
+                B_obs[t], B_act[t] = obs_n.reshape(B_obs[t].shape), a_np.reshape(B_act[t].shape)
+                B_logp[t] = logp.cpu().numpy().reshape(n_envs, n)
                 B_state[t], B_val[t] = state_n, v
-                B_rew[t], B_done[t] = r_norm, float(trunc)
-                B_raw[t] = float(np.mean(smp.shaper.raw[-1:]) if
-                                 getattr(smp.shaper, "raw", None) else np.nan)
-                B_power[t] = float(np.sum(meas["power"]))       # 全场总功率 MW
-                B_u[t] = smp.u_inf                              # 本步的自由来流
-                global_step += n
-                control_steps += 1
+                B_raw[t], B_power[t], B_u[t], B_done[t] = raw, power, wind, truncated
+                control_steps += n_envs
+                global_step += n_envs * n
                 episode_control_steps += 1
                 if progress is not None:
-                    progress.step += 1
-                    progress.agent_step += n
-                if trunc:
-                    ret_acc = 0.0
+                    progress.step, progress.agent_step = control_steps, global_step
+                pending_episode = np.asarray(truncated, bool)
+                episode_start = pending_episode
+                ret_acc[pending_episode] = 0.
+                if pending_episode.all():
                     critic_hidden = None
-                    episode_start = True
-                    pending_episode = True
 
             if critic_hidden is not None:
                 critic_hidden = critic_hidden.detach()
             if progress is not None: progress.progress("updating", it)
             adv, ret = compute_gae_trunc(B_rew, B_val, B_nextv, B_done, gamma, lam)
 
-            obs_t = torch.as_tensor(B_obs, device=DEVICE)
-            act_t = torch.as_tensor(B_act, device=DEVICE)
-            logp_t = torch.as_tensor(B_logp, device=DEVICE)
-            state_t = torch.as_tensor(B_state, device=DEVICE)
-            adv_t = torch.as_tensor(adv, device=DEVICE)
-            ret_t = torch.as_tensor(ret, device=DEVICE)
+            def flatten(batch):
+                return torch.as_tensor(batch, device=DEVICE).flatten(0, 1)
 
-            # policy="zero" 是零偏航基线：走完全相同的采样路径，但不更新网络
-            pg_log, v_log, ent_log = [], [], []
+            obs_t, act_t, logp_t = flatten(B_obs), flatten(B_act), flatten(B_logp)
+            state_t, adv_t, ret_t = flatten(B_state), flatten(adv), flatten(ret)
+
+            pg_log, v_log, ent_log, batch_sizes = [], [], [], []
             for _ in range(0 if policy == "zero" else n_epochs):
-                if recurrent:
-                    # 时序 critic 保持采样顺序，并在回合起点清空隐藏状态。
-                    dist = actor.dist(obs_t)                      # (T,n,act)
-                    new_logp = dist.log_prob(act_t).sum(-1)      # (T,n)
-                    ratio = (new_logp - logp_t).exp()
-                    A = adv_t.unsqueeze(-1).expand_as(ratio)
+                if recurrent and n_envs == 1:
+                    minibatches = [slice(None)]
+                else:
+                    idx = np.random.permutation(batch_steps)
+                    minibatches = (idx[s:s + mb_steps] for s in range(0, batch_steps, mb_steps))
+                for mb in minibatches:
+                    dist = actor.dist(obs_t[mb])
+                    new_logp = dist.log_prob(act_t[mb]).sum(-1)
+                    ratio = (new_logp - logp_t[mb]).exp()
+                    A = adv_t[mb].unsqueeze(-1).expand_as(ratio)
                     std = A.std() if A.numel() > 1 else A.new_zeros(())
                     A = (A - A.mean()) / (std + 1e-8)
                     pg = -torch.min(ratio * A,
                                     torch.clamp(ratio, 1 - clip, 1 + clip) * A).mean()
                     ent = dist.entropy().sum(-1).mean()
-                    v_seq, _ = critic(state_t.unsqueeze(0), rollout_hidden,
-                                      episode_starts=B_episode_start[None, :])
-                    vloss = ((v_seq.squeeze(0) - ret_t) ** 2).mean()
+                    if recurrent:
+                        # GRU 先按每个环境的时间顺序估值，再选取小批量中的控制步。
+                        states = state_t.view(n_steps, n_envs, -1).transpose(0, 1)
+                        v_seq, _ = critic(states, rollout_hidden, episode_starts=B_episode_start.T)
+                        v = v_seq.T.reshape(-1)[mb]
+                    else:
+                        v = critic(state_t[mb])
+                    vloss = ((v - ret_t[mb]) ** 2).mean()
                     loss = pg - ent_coef * ent + vf_coef * vloss
                     opt.zero_grad(); loss.backward()
                     nn.utils.clip_grad_norm_(
@@ -731,33 +786,12 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
                     opt.step()
                     pg_log.append(float(pg.detach())); v_log.append(float(vloss.detach()))
                     ent_log.append(float(ent.detach()))
-                else:
-                    idx = np.arange(n_steps); np.random.shuffle(idx)
-                    for s in range(0, n_steps, mb_steps):
-                        mb = torch.as_tensor(idx[s:s + mb_steps], device=DEVICE)
-                        dist = actor.dist(obs_t[mb])
-                        new_logp = dist.log_prob(act_t[mb]).sum(-1)
-                        ratio = (new_logp - logp_t[mb]).exp()
-                        A = adv_t[mb].unsqueeze(-1).expand_as(ratio)
-                        std = A.std() if A.numel() > 1 else A.new_zeros(())
-                        A = (A - A.mean()) / (std + 1e-8)
-                        pg = -torch.min(ratio * A,
-                                        torch.clamp(ratio, 1 - clip, 1 + clip) * A).mean()
-                        ent = dist.entropy().sum(-1).mean()
-                        v = critic(state_t[mb])
-                        vloss = ((v - ret_t[mb]) ** 2).mean()
-                        loss = pg - ent_coef * ent + vf_coef * vloss
-                        opt.zero_grad(); loss.backward()
-                        nn.utils.clip_grad_norm_(
-                            list(actor.parameters()) + list(critic.parameters()), max_grad)
-                        opt.step()
-                        pg_log.append(float(pg.detach())); v_log.append(float(vloss.detach()))
-                        ent_log.append(float(ent.detach()))
+                    batch_sizes.append(ratio.shape[0])
 
             ev = 1.0 - np.var(ret - B_val) / (np.var(ret) + 1e-8)
-            mpg = float(np.mean(pg_log)) if pg_log else float("nan")
-            mvl = float(np.mean(v_log)) if v_log else float("nan")
-            ment = float(np.mean(ent_log)) if ent_log else float("nan")
+            weights = batch_sizes if n_envs > 1 else None
+            mpg, mvl, ment = (float(np.average(log, weights=weights)) if log else float("nan")
+                              for log in (pg_log, v_log, ent_log))
             if progress is not None:
                 progress.iteration_stats(it, B_power.mean(), B_rew.mean(),
                                          mvl if v_log else None, ev)
@@ -792,20 +826,18 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
             if cancellation.requested:
                 break
 
-        hist["shaper_stats"] = smp.shaper.stats() if hasattr(smp.shaper, "stats") else {}
-        hist["n_spawns"] = smp.n_spawns
         os.makedirs(CKPT_DIR, exist_ok=True)
         safe = env_id.replace("/", "_")
         model_path = os.path.abspath(os.path.join(CKPT_DIR, f"mappo_fastfarm_{safe}_{tag}.pt"))
         interrupted = cancellation.requested and completed_iteration < iters
         run["status"] = "interrupted" if interrupted else "completed"
         run["checkpoint"] = model_path
-        payload = checkpoint_payload(completed_iteration)
+        payload = checkpoint_payload(completed_iteration, final=True)
         # Closing drains physics; recovery state belongs to the last training update.
         if interrupted:
             save_checkpoint_exclusive(payload, model_path)
         sampler_closed = True
-        smp.close()
+        samplers.close()
         if not interrupted:
             save_checkpoint_exclusive(payload, model_path)
         print(f"[{tag}] saved -> {model_path}", flush=True)
@@ -817,8 +849,8 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
         return hist
     finally:
         try:
-            if smp is not None and not sampler_closed:
-                smp.close()
+            if samplers is not None and not sampler_closed:
+                samplers.close()
         finally:
             try:
                 if progress is not None:
@@ -882,7 +914,12 @@ def main():
     ap.add_argument("--env", default=None,
                     help="不填则按 backend 自动选同布局的 Turb3_Row1 环境")
     ap.add_argument("--iters", type=int, default=6)
-    ap.add_argument("--n-steps", type=int, default=64)
+    ap.add_argument("--n-steps", type=int, default=64, help="每轮每个环境采集的控制步数")
+    ap.add_argument("--n-envs", type=int, default=1,
+                    help="并行独立风场数 N，每轮共采集 N × n_steps 个控制步。默认 1 在进程内采样，"
+                         "实验配置省略此项。N>1 时直接用 python 启动 learner，每个 FAST.Farm worker "
+                         "由 WFCRL_MPIEXEC 或 PATH 中的 mpiexec -n 1 启动，OMP_NUM_THREADS 默认 1。"
+                         "每个活动算例约 37 MB。N>1 计入实验身份，续训须使用相同 N。")
     ap.add_argument("--recurrent", action="store_true",
                     help="用 GRU 时序 critic（动态后端时延场景）")
     ap.add_argument("--seed", type=int, default=0)
@@ -948,7 +985,7 @@ def main():
     ap.add_argument("--run-id", default=None, help=argparse.SUPPRESS)
     args = ap.parse_args()
     env_id = args.env or DEFAULT_ENV[args.backend]
-    train(env_id, args.iters, args.n_steps,
+    train(env_id, args.iters, args.n_steps, n_envs=args.n_envs,
           physics=physics_arguments(args),
           scene=args.scene,
           recurrent=args.recurrent, seed=args.seed,

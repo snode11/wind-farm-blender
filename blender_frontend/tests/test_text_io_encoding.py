@@ -63,8 +63,6 @@ def test_text_file_io_uses_explicit_utf8():
 
 def test_blender_script_text_file_io_uses_explicit_utf8():
     _assert_text_file_io_uses_explicit_encoding(SCRIPTS_ROOT, encoding_exceptions={
-        # SHA-256 checksum files are plain ASCII by convention.
-        ('build_extension.py', 'write_text'): 'ascii',
         # The AeroDyn blade input files are read and rewritten as Latin-1.
         ('make_rootkink_blade.py', 'read_text'): 'latin-1',
         ('make_rootkink_blade.py', 'write_text'): 'latin-1',

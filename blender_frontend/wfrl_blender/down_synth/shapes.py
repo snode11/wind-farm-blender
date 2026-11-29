@@ -90,9 +90,13 @@ def sway_profile(grid):
     return x * x * (3 - 2 * x)
 
 
-def extents(level, tip_v):
-    """Largest left and right reach from the tip over the rows inside the frame."""
+def extents(level, tip_v=None):
+    """Largest left and right reach from the tip, clipped at the frame bottom when positioned."""
     grid, left, right = outline(level)
-    visible = grid <= max(1.0 - tip_v, 0.0) + 1e-9
-    visible[0] = True
-    return float(max(0.0, -left[visible].min())), float(max(0.0, right[visible].max()))
+    bottom = grid[-1] if tip_v is None else max(1.0 - tip_v, 0.0)
+    stop = grid.searchsorted(bottom, side='right')
+    min_left, max_right = left[:stop].min(), right[:stop].max()
+    if stop < len(grid):
+        min_left = min(min_left, np.interp(bottom, grid, left))
+        max_right = max(max_right, np.interp(bottom, grid, right))
+    return float(max(0.0, -min_left)), float(max(0.0, max_right))

@@ -15,7 +15,7 @@ from bpy.app.handlers import persistent
 from mathutils import Matrix, Vector
 import numpy as np
 
-from .blade_recon_data import ReconSequence, TexturePackage, default_recon_path
+from .blade_recon_data import ReconSequence, TexturePackage, default_recon_path, require_uniform_times
 
 GREEN = (0.15, 0.75, 0.25, 1.0)
 ORANGE = (1.0, 0.55, 0.10, 1.0)
@@ -266,13 +266,15 @@ def bake_portable(scene):
     if value is None:
         raise ValueError('No reconstruction session to bake')
     seq = value['sequence']
+    first_vertices, _ = seq.geometry(0)
     for b, obj in enumerate(value['blades']):
         obj.driver_remove('hide_viewport')
         obj.hide_viewport = False
-        obj.shape_key_add(name='Sample0001', from_mix=False)
+        basis = obj.shape_key_add(name='Sample0001', from_mix=False)
+        basis.data.foreach_set('co', first_vertices[b].reshape(-1).astype(np.float32))
         keys = obj.data.shape_keys
         keys.use_relative = False
-        keys.key_blocks[0].interpolation = 'KEY_LINEAR'
+        basis.interpolation = 'KEY_LINEAR'
         for i in range(1, len(seq.states)):
             key = obj.shape_key_add(name=f'Sample{i+1:04d}', from_mix=False)
             key.data.foreach_set('co', seq.geometry(i)[0][b].reshape(-1).astype(np.float32))
@@ -424,6 +426,7 @@ def _import_cameras(scene, sequence, prefix, *, register=None):
 
 
 def _apply_camera(obj, camera):
+    """Horizontal fit sets fx. The review render gate supplies the pixel aspect for fy."""
     K = np.array(camera['K'])
     data = obj.data
     data.sensor_fit, data.sensor_width = 'HORIZONTAL', 36
@@ -435,6 +438,25 @@ def _apply_camera(obj, camera):
     obj.matrix_world = Matrix((np.linalg.inv(T) @ np.diag([1,-1,-1,1])).tolist())
     obj['K_json'], obj['T_json'] = json.dumps(camera['K']), json.dumps(camera['T_cv_from_world'])
     obj['W'], obj['H'] = camera['W'], camera['H']
+
+
+def _apply_camera_output(scene, value, index):
+    """Use the active input camera's gate, or the first input's gate for overview views."""
+    seq = value['sequence']
+    cameras = seq.camera_frames[index] if seq.camera_frames else seq.cameras
+    if not cameras or not active(scene):
+        return
+    name = scene.camera.get('blade_recon_camera_name') if scene.camera else None
+    camera = next((c for c in cameras if c['name'] == name), cameras[0])
+    K = camera['K']
+    ratio = K[0][0] / K[1][1]
+    gate = camera['W'], camera['H'], ratio
+    if value.get('camera_gate') != gate:
+        render = scene.render
+        render.resolution_x, render.resolution_y = gate[:2]
+        render.pixel_aspect_x, render.pixel_aspect_y = max(1., 1. / ratio), max(1., ratio)
+        value['camera_gate'] = gate
+    value['output_camera'] = scene.camera
 
 
 def _hide_stale(obj):
@@ -481,6 +503,7 @@ def _restore(scene):
         cameras_data=json.loads(cameras) if cameras else None,
         source_label=scene.get('blade_recon_source_label', 'External reconstruction'),
         source_sha256=scene['blade_recon_sha256'])
+    require_uniform_times(sequence)
     if sequence.model_sha256 != scene.get('blade_recon_model_sha256'):
         raise ValueError('前向模型版本与保存结果不一致')
     objects = sorted((o for o in scene.objects if o.get('blade_recon_role') == 'estimate'),
@@ -520,6 +543,7 @@ def load(context, path=None, truth_path=None, cameras_path=None, texture_path=No
     _retry_pending()
     path = Path(path or default_recon_path()).expanduser().resolve()
     sequence = ReconSequence(path, truth_path=truth_path, cameras_path=cameras_path)
+    require_uniform_times(sequence)
     textures = TexturePackage(texture_path, sequence.rotor) if texture_path else None
     raw = path.read_text(encoding='utf-8')
     companions = {}
@@ -653,6 +677,7 @@ def apply(scene):
             current = next(c for c in seq.camera_frames[index] if c['name'] == obj['blade_recon_camera_name'])
             _apply_camera(obj, current)
         obj.hide_set(not scene.wfrl_recon_show_cameras, view_layer=scene.view_layers[0])
+    _apply_camera_output(scene, value, index)
     value.update(index=index, pending=False)
     scene['blade_recon_error'] = ''
     from . import viewport
@@ -706,6 +731,8 @@ def _tick():
                 value = session(scene)
             if value['pending'] or value['index'] != min(max(scene.frame_current-1,0), len(value['sequence'].states)-1):
                 apply(scene)
+            elif value.get('cameras') and value.get('output_camera') != scene.camera:
+                _apply_camera_output(scene, value, value['index'])
         except Exception as exc:
             scene['blade_recon_error'] = str(exc)
             scene['blade_recon_restore_failed'] = True

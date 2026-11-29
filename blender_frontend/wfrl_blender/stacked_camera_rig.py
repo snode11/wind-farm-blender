@@ -106,7 +106,7 @@ def fit_segment(points, spans, location, interval, long_edge=1920, framing_scale
 def blade_geometry(scene):
     import bpy
     import numpy as np
-    from . import farm_flex
+    from . import farm_flex, turbine_geometry
     active = farm_flex.ready_for(scene)
     if active is None:
         raise ValueError('请先加载正式 FarmFlex 叶片回放')
@@ -117,7 +117,7 @@ def blade_geometry(scene):
     obj.data.vertices.foreach_get('co', coords)
     matrix = np.asarray(scene.objects[core.ROOT_NAME].matrix_world.inverted() @ obj.matrix_world)
     points = coords.reshape(-1, 3) @ matrix[:3, :3].T + matrix[:3, 3]
-    spans = rest[:, 2] - 1.5
+    spans = rest[:, 2] - turbine_geometry.geometry_data()['scalars']['HubRad']
     # Every face vertex is a face corner, so the corner indices name the used vertices.
     corners = np.empty(len(obj.data.loops), dtype=np.int32)
     obj.data.loops.foreach_get('vertex_index', corners)

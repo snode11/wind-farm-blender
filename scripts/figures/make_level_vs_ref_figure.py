@@ -124,8 +124,8 @@ def main(level_path=LEVEL_NPZ, ref_path=REF_NPZ, output_path=OUT):
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
 
-    plt.rcParams['font.family'] = 'Microsoft YaHei'
-    plt.rcParams['axes.unicode_minus'] = False
+    from wfrl.viz.fonts import use_cjk_font
+    use_cjk_font(plt.rcParams)
     with np.load(level_path) as level, np.load(ref_path) as ref:
         fig = build_figure(level, ref)
     fig.tight_layout()

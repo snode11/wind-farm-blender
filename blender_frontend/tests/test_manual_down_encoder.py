@@ -1,8 +1,12 @@
-"""Offscreen Down encoder process ownership and failure reporting."""
+"""Offscreen Down encoder color conversion, process ownership and failure reporting."""
+import json
+import shutil
+import subprocess
 import sys
 import threading
 import time
 
+import numpy as np
 import pytest
 
 
@@ -19,6 +23,52 @@ def _encoder(script):
 
 def _no_encoder_threads():
     return not any(thread.name == 'wfrl-down-encoder' for thread in threading.enumerate())
+
+
+def test_offscreen_command_sets_bt709_matrix_range_and_transfer(manual_down):
+    command = manual_down._offscreen_command('ffmpeg', 1920, 1080, 25, 'down.mp4')
+    output = command[command.index('-i') + 2:]
+    expected = {
+        '-vf': 'vflip,scale=in_range=full:out_range=tv:out_color_matrix=bt709,'
+               'setparams=range=limited:color_primaries=bt709:color_trc=iec61966-2-1:colorspace=bt709',
+        '-pix_fmt': 'yuv420p', '-color_range': 'tv', '-colorspace': 'bt709',
+        '-color_primaries': 'bt709', '-color_trc': 'iec61966-2-1',
+    }
+    for option, value in expected.items():
+        assert output[output.index(option) + 1] == value
+
+
+def test_offscreen_bt709_round_trip(manual_down, tmp_path):
+    ffmpeg = shutil.which('ffmpeg')
+    if ffmpeg is None:
+        pytest.skip('ffmpeg is unavailable')
+    ffprobe = shutil.which('ffprobe')
+    assert ffprobe is not None, 'ffprobe is required to check the encoded color tags'
+
+    width, height, frames = 1920, 1080, 3
+    rgb = (200, 40, 40)
+    rgba = bytes((*rgb, 255)) * (width * height)
+    output = tmp_path / 'down.mp4'
+    command = manual_down._offscreen_command(ffmpeg, width, height, 25, output)
+    with manual_down._offscreen_encoder(command, job={}) as send:
+        for _ in range(frames):
+            send(rgba)
+
+    probe = subprocess.run(
+        [ffprobe, '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+         'stream=color_space,color_primaries,color_range,color_transfer', '-of', 'json', str(output)],
+        capture_output=True, check=True, encoding='utf-8', timeout=30)
+    assert json.loads(probe.stdout)['streams'][0] == {
+        'color_space': 'bt709', 'color_primaries': 'bt709', 'color_range': 'tv', 'color_transfer': 'iec61966-2-1'}
+
+    decoded = subprocess.run(
+        [ffmpeg, '-v', 'error', '-nostdin', '-i', str(output), '-vf',
+         'scale=in_color_matrix=bt709:in_range=tv:out_range=full', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'],
+        capture_output=True, check=True, timeout=30)
+    pixels = np.frombuffer(decoded.stdout, dtype=np.uint8).reshape(frames, height, width, 3)
+    for channel, expected in enumerate(rgb):
+        values = pixels[..., channel]
+        assert expected - 2 <= values.min() <= values.max() <= expected + 2
 
 
 def test_encoder_reports_ffmpeg_reason_when_it_exits_mid_stream(manual_down):

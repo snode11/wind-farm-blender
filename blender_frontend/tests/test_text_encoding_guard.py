@@ -10,11 +10,7 @@ PRODUCT_ROOTS = ('blender_frontend/wfrl_blender', 'wfrl', 'scripts')
 
 # Keys identify one exact call, not a whole file or API. Values explain why its
 # producer requires the native locale instead of the project's UTF-8 encoding.
-LOCALE_ENCODING_ALLOWLIST = {
-    ('scripts/experiments/probe_episodes.py',
-     "subprocess.run(['tasklist'], capture_output=True, text=True)"):
-        'Windows tasklist emits localized system output; its decoder must use the native locale.',
-}
+LOCALE_ENCODING_ALLOWLIST = {}
 
 # (mode argument position, encoding argument position, default mode).
 FILE_APIS = {

@@ -1,9 +1,10 @@
 """D5 训练结果图 —— 讲"约束绑定"的故事，不是"策略变强"。
 
 三联图：
-  (a) 40 轮全场功率：全程在 3.11~3.15 MW 抖动，无系统性上升 —— 约束把最优解挡在回合之外；
+  (a) 各训练轮全场功率：看是否有系统性上升 —— 平坦说明约束把最优解挡在回合之外；
   (b) critic explained_var 与 vloss：训练机制本身健康(critic 一度 0.96)，说明"没学到增益"不是流程 bug；
-  (c) 学到的确定性偏航动作 vs 当前偏航角：策略把偏航往回拉向 0，而理论最优在 20°。
+  (c) 回合起点状态（风速 8 m/s、风向 270°、占空比尚未使用）下，确定性偏航动作 vs 当前偏航角；
+      理论最优在 20° 附近。观测按 checkpoint 的 obs_duty / obs_duty_limit 组装。
 
 产物：slides/figs/fig_d5_binding.png
 """
@@ -18,9 +19,10 @@ import torch
 
 from wfrl import paths
 from wfrl.mappo_central import Actor
+from wfrl.policy_actions import duty_headroom, load_obs_duty_limit
+from wfrl.viz.fonts import use_cjk_font
 
-plt.rcParams["font.family"] = "Microsoft YaHei"
-plt.rcParams["axes.unicode_minus"] = False
+use_cjk_font(plt.rcParams)
 
 TAG = "mappo_s0_level_E170_none_stagD5"
 ENV = "Dec_Turb3_Row1_Fastfarm"
@@ -44,8 +46,16 @@ mean = np.array(ckpt["obs_mean"])
 var = np.array(ckpt["obs_var"])
 
 
+OBS_DUTY = bool(ckpt.get("obs_duty", False))
+OBS_DUTY_LIMIT = load_obs_duty_limit(ckpt)
+if ckpt["obs_dim"] != 3 + OBS_DUTY:
+    raise ValueError(f"unexpected observation layout: obs_dim={ckpt['obs_dim']}, obs_duty={OBS_DUTY}")
+
+
 def det_action(yaw0):
-    obs = np.array([yaw0, 8.0, 270.0, 0.0])
+    # 回合起点：占空比尚未使用（duty=0），余量为满额。
+    extra = [float(duty_headroom(0.0, OBS_DUTY_LIMIT))] if OBS_DUTY else []
+    obs = np.array([yaw0, 8.0, 270.0, *extra])
     obs_n = (obs - mean) / np.sqrt(var + 1e-8)
     with torch.no_grad():
         return float(actor.dist(torch.as_tensor(obs_n, dtype=torch.float32)).mean)
@@ -62,8 +72,8 @@ ax[0].axhline(pw[:5].mean(), ls="--", color="#888", lw=1)
 ax[0].fill_between(it, pw.min(), pw.max(), color="#1f77b4", alpha=0.04)
 ax[0].text(2, pw[:5].mean() + 0.001, f"前5轮均值 {pw[:5].mean():.3f}",
            fontsize=8, color="#555")
-ax[0].set_title(f"(a) 全场功率：40轮抖动带 {pw.min():.3f}–{pw.max():.3f} MW\n"
-                f"前5→后5轮 +{(pw[-5:].mean()-pw[:5].mean())/pw[:5].mean()*100:.2f}%",
+ax[0].set_title(f"(a) 全场功率：{len(pw)}轮抖动带 {pw.min():.3f}–{pw.max():.3f} MW\n"
+                f"前5→后5轮 {(pw[-5:].mean()-pw[:5].mean())/pw[:5].mean()*100:+.2f}%",
                 fontsize=10)
 ax[0].set_xlabel("训练轮次"); ax[0].set_ylabel("全场功率 (MW)")
 ax[0].grid(alpha=0.3)
@@ -90,7 +100,7 @@ ax[2].axhline(0, ls=":", color="#aaa", lw=1)
 ax[2].axvline(20, ls="--", color="#d62728", lw=1.2)
 ax[2].text(20.3, acts.max() * 0.7, "理论最优 20°", fontsize=8, color="#d62728")
 ax[2].fill_between(yaws, acts, 0, where=(acts < 0), color="#9467bd", alpha=0.12)
-ax[2].set_title("(c) 学到的确定性动作 vs 当前偏航\n各偏航角下动作<0：把偏航拉回0",
+ax[2].set_title("(c) 回合起点状态下的确定性动作 vs 当前偏航\n动作<0 表示把偏航拉回0",
                 fontsize=10)
 ax[2].set_xlabel("当前偏航角 (°)"); ax[2].set_ylabel("确定性动作（偏航增量指令）")
 ax[2].grid(alpha=0.3)

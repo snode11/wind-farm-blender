@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from . import farm_flex as _farm
+from .turbine_geometry import TOWER_TOP_HEIGHT_M
 
 
 @lru_cache(maxsize=1)
@@ -460,7 +461,8 @@ def _parse_package(path, manifest):
             actual=np.asarray([r['nacelle_transform'] for r in payload['motion']])
             if not np.allclose(actual,tower_data['nacelle'][:,index],atol=1e-8,rtol=0):
                 raise ValueError('Nacelle motion and geometry differ: '+tid)
-            top=np.einsum('nij,j->ni',actual[:,:,:3],[0,0,87.6])+actual[:,:,3]+manifest['layout_m'][index]
+            top = (np.einsum('nij,j->ni', actual[:, :, :3], [0, 0, TOWER_TOP_HEIGHT_M])
+                   + actual[:, :, 3] + manifest['layout_m'][index])
             if not np.allclose(top,[r['nacelle_position_m'] for r in payload['motion']],atol=1e-8,rtol=0):
                 raise ValueError('Nacelle position and geometry differ: '+tid)
     poses = np.stack(motion_poses, axis=1)

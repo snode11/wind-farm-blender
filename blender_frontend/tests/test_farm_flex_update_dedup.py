@@ -146,6 +146,34 @@ def test_yaw_wrap_matches_reader_geometry_comparison_and_telemetry(replay, monke
     assert recorded[0][0, 0] == expected
 
 
+def test_explicit_geometry_time_pairs_pose_channels_and_chart_history(replay, monkeypatch):
+    from wfrl_blender import charts, clearance_replay
+
+    active, scene, _ = replay
+    active.poses[1, :, 0] = 40.
+    active.manifest = {}
+    power = {'values': np.array([0., 100.]), 'source_channel': 'GenPwr', 'unit': 'kW'}
+    active.telemetry = {'turbines': {'T1': {'power': power}}, 'sources': {'T1': {'sha256': 'source'}}}
+    active.last_telemetry_frame = None
+    sample = Mock(return_value={'time_s': .25})
+    record, clear = Mock(), Mock()
+    monkeypatch.setattr(clearance_replay, 'sample', sample)
+    monkeypatch.setattr(charts, 'record_farm', record)
+    monkeypatch.setattr(charts, 'clear', clear)
+
+    for t in (.75, .75, .5):
+        active.update(scene, sim_time_s=t)
+        assert scene['wfrl_telemetry_time_s'] == scene['wfrl_clearance_time_s'] == t
+    sample.assert_not_called()
+    assert record.call_count == 2
+    clear.assert_called_once_with(scene=scene)
+    for call, expected in zip(record.call_args_list, (.75, .5), strict=True):
+        t, pose, _, channels = call.args
+        assert t == expected
+        np.testing.assert_array_equal(pose[:, 0], [40. * t] * 3)
+        assert channels['T1']['power']['value'] == 100. * t
+
+
 def test_pause_seek_and_restart_reproduce_endpoint_and_interpolated_geometry(replay):
     active, scene, _ = replay
     expected = {}

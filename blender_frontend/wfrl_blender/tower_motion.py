@@ -3,6 +3,8 @@ from pathlib import Path
 import hashlib
 import numpy as np
 
+from .turbine_geometry import TOWER_TOP_HEIGHT_M
+
 
 def read_tower(path, manifest, times):
     name = 'tower-motion.npz'
@@ -22,7 +24,7 @@ def read_tower(path, manifest, times):
     turbines = len(manifest['turbine_ids'])
     z = data['heights']
     if (z.ndim != 1 or len(z) < 2 or np.any(np.diff(z) <= 0)
-            or not np.allclose(z[[0,-1]],[0,87.6],atol=1e-6,rtol=0)
+            or not np.allclose(z[[0, -1]], [0, TOWER_TOP_HEIGHT_M], atol=1e-6, rtol=0)
             or not np.array_equal(data['times'], times)
             or data['transforms'].shape != (n, turbines, len(z), 3, 4)
             or data['nacelle'].shape != (n, turbines, 3, 4)

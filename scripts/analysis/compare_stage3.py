@@ -21,9 +21,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
 from wfrl import paths                                   # noqa: E402
 from wfrl.training_integrity import SCHEMA, experiment_identity, file_digest  # noqa: E402
+from wfrl.viz.fonts import use_cjk_font                  # noqa: E402
 
-plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
-plt.rcParams["axes.unicode_minus"] = False
+use_cjk_font(plt.rcParams)
 
 
 def load(tag):
@@ -64,7 +64,8 @@ def _validate_run(run):
                 not isinstance(identity.get("run_id"), str) or not identity["run_id"] or
                 not isinstance(identity.get("source_identity"), str) or not identity["source_identity"] or
                 identity.get("experiment_id") != experiment_identity(config, identity["source_identity"]) or
-                identity.get("control_steps") != config["iters"] * config["n_steps"]):
+                type(config.get("n_envs", 1)) is not int or config.get("n_envs", 1) <= 0 or
+                identity.get("control_steps") != config["iters"] * config["n_steps"] * config.get("n_envs", 1)):
             raise ValueError("completed fresh run identity/configuration required")
         power = np.asarray(hist["power_norm"], dtype=float)
         if power.shape != (config["iters"],) or not np.isfinite(power).all():

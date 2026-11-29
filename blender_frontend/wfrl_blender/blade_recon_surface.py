@@ -16,7 +16,7 @@ from bpy.app.handlers import persistent
 from mathutils import Vector
 import numpy as np
 
-from .blade_recon_data import ReconSequence,MODEL_SHA256
+from .blade_recon_data import MODEL_SHA256, ReconSequence, require_uniform_times
 
 SESSIONS={}
 _PENDING_IMPORTS={}
@@ -144,18 +144,34 @@ def _retry_pending():
         _PENDING_IMPORTS.pop(key, None)
 
 
+def _read_surface_sequence(path):
+    """Read the declared reconstruction before the package decoder allocates Blender images."""
+    from blade_recon.surface_io import _checked_record
+    if path.stat().st_size > 8 * 1024 * 1024:
+        raise ValueError('surface JSON is oversized')
+    metadata = json.loads(path.read_text(encoding='utf-8'))
+    raw = _checked_record(path.parent, metadata['recon']).read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != metadata['recon_sha256']:
+        raise ValueError('recon identity mismatch')
+    return ReconSequence.from_data(json.loads(raw), source_label='Captured RGB appearance; REVIEW_ONLY',
+                                   source_sha256=digest)
+
+
 def load_surface(context,surface_path):
     """Validate before scene creation; never auto-load adjacent truth data."""
     from .split_mappo_texture import _ImportResources
     _retry_pending()
     from blade_recon.surface_io import load_surface_package
     path=Path(surface_path).expanduser().resolve()
+    sequence = _read_surface_sequence(path)
+    require_uniform_times(sequence)
     package=load_surface_package(path,image_reader=_rgb_reader)
     metadata=package['metadata']
     if metadata['model_sha256']!=MODEL_SHA256:
         raise ValueError('source and bundled forward-model identities differ')
-    sequence=ReconSequence.from_data(package['recon_data'],truth_data=None,cameras_data=None,
-        source_label='Captured RGB appearance; REVIEW_ONLY',source_sha256=metadata['recon_sha256'])
+    if metadata['recon_sha256'] != sequence.source_sha256:
+        raise ValueError('recon identity mismatch')
     previous=context.scene
     prefix='WFRL.Surface.'+uuid.uuid4().hex[:8]
     scene=bpy.data.scenes.new('叶片表面重建')
@@ -168,7 +184,7 @@ def load_surface(context,surface_path):
         scene['surface_recon_sha256']=metadata['recon_sha256']
         scene['surface_appearance_scope']=metadata['appearance_scope']
         scene['surface_legend']='captured input RGB; orange unknown; purple conflict; appearance is not geometry accuracy'
-        _embed(scene,'recon',json.dumps(package['recon_data'],ensure_ascii=False,allow_nan=False),prefix,register=resources.register)
+        _embed(scene,'recon',json.dumps(sequence.data,ensure_ascii=False,allow_nan=False),prefix,register=resources.register)
         _embed(scene,'sidecar',json.dumps(metadata,ensure_ascii=False,allow_nan=False),prefix,register=resources.register)
         scene.frame_start=1
         scene.frame_end=len(sequence.states)
@@ -245,6 +261,7 @@ def restore(scene):
         raise ValueError('saved surface reconstruction identity mismatch')
     sequence=ReconSequence.from_data(recon,truth_data=None,cameras_data=None,
         source_label='Saved captured RGB appearance; REVIEW_ONLY',source_sha256=metadata['recon_sha256'])
+    require_uniform_times(sequence)
     blades=sorted((o for o in scene.objects if o.get('surface_role')=='estimate'),key=lambda o:o['surface_blade_id'])
     if ([o.get('surface_blade_id') for o in blades] != [0, 1, 2]
             or any(type(o.get('surface_blade_id')) is not int for o in blades)

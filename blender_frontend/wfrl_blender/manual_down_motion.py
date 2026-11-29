@@ -45,17 +45,21 @@ def shake_amplitude(rpm):
     return SHAKE_MAX_DEG * (speed / SHAKE_RPM_REF) ** 2
 
 
-def _shake_shape(rpm, time_s, seed):
-    """Unit-amplitude (tilt, pan) shake shape; ``rpm`` sets the 3P frequency."""
-    speed = min(max(float(rpm), 0.0), SHAKE_RPM_REF)
+def _shake_shape(rpm, time_s, seed, *, azimuth_deg=None):
+    """Unit-amplitude (tilt, pan) with 3P driven by live azimuth or by the export clock."""
+    if azimuth_deg is None:
+        speed = min(max(float(rpm), 0.0), SHAKE_RPM_REF)
+        blade_phase = 2 * math.pi * (3 * speed / 60) * time_s
+    else:
+        blade_phase = 3 * math.radians(azimuth_deg)
     rng = random.Random(seed)
     values = []
     for _axis in range(2):
         total = 0.0
         for weight, hz in (*_SHAKE_TERMS, (_SHAKE_3P_WEIGHT, None)):
             jitter, phase = rng.uniform(.8, 1.25), rng.uniform(0, 2 * math.pi)
-            frequency = 3 * speed / 60 if hz is None else hz * jitter
-            total += weight * math.sin(2 * math.pi * frequency * time_s + phase)
+            angle = blade_phase if hz is None else 2 * math.pi * (hz * jitter) * time_s
+            total += weight * math.sin(angle + phase)
         values.append(total)
     return values[0], values[1]
 
@@ -188,7 +192,7 @@ def live_shake_update(scene, now):
     key = scene.as_pointer()
     state = _LIVE_SHAKE.get(key)
     if state is None:
-        state = _LIVE_SHAKE[key] = dict(seed=random.randrange(1 << 30), start=now, last=now, amp={}, rpm={})
+        state = _LIVE_SHAKE[key] = dict(seed=random.randrange(1 << 30), start=now, last=now, amp={})
     alpha = 1.0 - math.exp(-max(0.0, now - state['last']) / manual_dynamics.LOAD_TAU_S)
     state['last'] = now
     groups = _scene_cameras(scene)
@@ -201,8 +205,6 @@ def live_shake_update(scene, now):
         if target == 0.0 and amp < 1e-3:
             amp = 0.0
         state['amp'][tid] = amp
-        if entry.running and entry.rpm > 0:
-            state['rpm'][tid] = entry.rpm
         cams = groups.get(tid, [])
         if amp <= 0.0:
             for camera in cams:
@@ -213,7 +215,8 @@ def live_shake_update(scene, now):
         active = True
         if not cams:
             continue
-        shape = _shake_shape(state['rpm'].get(tid, SHAKE_RPM_REF), now - state['start'], hash((state['seed'], tid)))
+        shape = _shake_shape(entry.rpm, now - state['start'], hash((state['seed'], tid)),
+                             azimuth_deg=entry.azimuth_deg)
         tilt, pan = amp * shape[0], amp * shape[1]
         rests = []
         for camera in cams:

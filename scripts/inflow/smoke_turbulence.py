@@ -20,16 +20,18 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from wfrl.executables import default_scratch_root, environment_executable
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--box", required=True, help="library name, bts:U,TI,seed, or absolute path")
     parser.add_argument("--seconds", type=int, choices=range(30, 61, 3), default=30)
     parser.add_argument("--layout", choices=("single", "turb3_row"), default="single")
-    parser.add_argument("--fastfarm", default="/opt/anaconda3/envs/wfrl-mac/bin/FAST.Farm")
+    parser.add_argument("--fastfarm", default=environment_executable("FAST.Farm"))
     parser.add_argument("--mpiexec", help="MPI launcher; defaults to the Python environment or PATH")
     parser.add_argument("--library-dir", type=Path)
-    parser.add_argument("--scratch-root", default="/private/tmp")
+    parser.add_argument("--scratch-root", default=default_scratch_root())
     parser.add_argument("--timeout", type=float, default=180., help="worker timeout, seconds")
     parser.add_argument("--work-dir", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -39,9 +41,8 @@ def main(argv=None):
         from wfrl.inflow import turbulence_dir
         from wfrl.mpi_runtime import launcher_environment
 
-        local_mpiexec = Path(sys.executable).with_name("mpiexec")
-        launcher = args.mpiexec or (str(local_mpiexec) if local_mpiexec.is_file() else shutil.which("mpiexec"))
-        if launcher is None:
+        launcher = args.mpiexec or environment_executable("mpiexec")
+        if shutil.which(launcher) is None:
             parser.error("找不到 mpiexec；请用 --mpiexec 指定与 mpi4py/FAST.Farm 匹配的启动器")
 
         with tempfile.TemporaryDirectory(prefix="wfrl-bts-smoke-",
@@ -72,9 +73,11 @@ def run_worker(command, work, env, timeout):
 
     owned = {}
     log = Path(work) / "solver.log"
+    # POSIX kills the whole session; Windows kills the worker and the tracked descendants below.
+    group = (dict(start_new_session=True) if os.name == "posix"
+             else dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP))
     with log.open("wb") as stream, subprocess.Popen(
-            command, cwd=work, env=env, stdout=stream, stderr=subprocess.STDOUT,
-            start_new_session=True) as process:
+            command, cwd=work, env=env, stdout=stream, stderr=subprocess.STDOUT, **group) as process:
         owner = psutil.Process(process.pid)
         deadline = time.monotonic() + timeout
         code = None
@@ -93,7 +96,10 @@ def run_worker(command, work, env, timeout):
                 code = process.returncode
         finally:
             if process.poll() is None:
-                os.killpg(process.pid, signal.SIGKILL)
+                if os.name == "posix":
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
                 process.wait()
             _, alive = psutil.wait_procs(list(owned.values()), timeout=10.)
             for child in alive:

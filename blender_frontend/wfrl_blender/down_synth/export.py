@@ -8,19 +8,24 @@ prefix and is moved to the chosen path when the render completes. A JSON
 sidecar next to the output records the schedule, the imaging settings and the
 per-frame blade state in output pixels.
 """
+from contextlib import contextmanager
 import glob
-import json
 import os
 import shutil
 import tempfile
 
 import bpy
 
+from .. import atomic_json
+from . import geometry
 from . import plan as planning
 from . import scene as synth
 from . import shapes
 
 SIDECAR_SCHEMA = 'wfrl.down_synth.export.v1'
+COORDINATES = ('输出像素原点在左上角，x 向右、y 向下。tip_px 为含摆动和爬升的叶尖，可在画外。'
+               'blade_bbox_px 为画内叶片轮廓的 [x0, y0, x1, y1]，向外取整至 0.01 像素。右、下画框边界分别为宽和高。'
+               '叶片完全不可见时省略。输出宽度对应整幅合成画面宽度，宽高比不同时上下等量裁切或留边。')
 # Output sizes; the frame width always spans the whole synthetic frame.
 EXPORT_SIZES = {'100': (2688, 1520), '720': (1280, 720), '50': (1344, 760)}
 _JOB = {}
@@ -40,30 +45,44 @@ def frame_mapping(aspect, width, height):
     return scale, height / 2 - scale / 2
 
 
-def frame_records(plan, width, height, aspect):
-    """Per-frame blade state; tip coordinates in output pixels (x right, y down)."""
+def frame_records(plan, width, height, aspect, rolling_shutter_ms=0.0):
+    """Per-frame blade state, projected tip and clipped outline bounds in output pixels."""
     scale, offset = frame_mapping(aspect, width, height)
     records = []
+    segments = iter(plan.get('segments', ()))
+    segment = next(segments, None)
     for frame in range(1, plan['frames'] + 1):
+        if segment and frame > segment['frame_end']:
+            segment = next(segments, None)
+        readout = (segment['settings'].get('rolling_shutter_ms', 0.0)
+                   if segment and 'settings' in segment else rolling_shutter_ms)
         time_s = planning.frame_time(plan, frame)
         state = planning.state_at(plan, time_s)
-        record = dict(frame=frame, time_s=round(time_s, 6), visible=state['visible'])
-        if state['visible']:
+        outline = geometry.exposure_outline(plan, state, aspect, width, height, readout,
+                                            segment['index'] if segment else None)
+        record = dict(frame=frame, time_s=round(time_s, 6), visible=outline is not None)
+        if outline is not None:
+            state = outline.state
             record.update(pass_index=state['pass_index'], level=round(state['level'], 4),
                           tip_sway=round(state['tip_sway'], 6), climb_px=round(state['climb'] * scale, 2),
                           progress=round(state['progress'], 4), rpm=state['rpm'],
-                          tip_px=[round(state['tip_u'] * scale, 2), round(state['tip_v'] * scale + offset, 2)])
+                          tip_px=[round(float(outline.left[0]) * scale, 2),
+                                  round(float(outline.rows[0]) * scale + offset, 2)])
+            bbox = outline.bbox_px(scale, offset, width, height)
+            if bbox is not None:
+                record['blade_bbox_px'] = bbox
         records.append(record)
     return records
 
 
 def _settings_dict(settings):
-    names = ('preset', 'gain', 'contrast', 'saturation', 'tint', 'fog', 'fog_color', 'rain', 'rain_angle_deg',
-             'snow', 'lens_drops', 'noise', 'blur_px', 'vignette', 'motion_blur', 'shutter', 'weather_seed',
-             'blade_gain', 'background_mode', 'background_index', 'background_passes', 'background_seed',
+    names = ('preset', 'gain', 'contrast', 'saturation', 'tint', 'ir_mode', 'ir_red_level', 'fog', 'fog_color',
+             'fog_near', 'fog_light', 'rain', 'rain_angle_deg', 'precip_mode', 'nadir_u', 'nadir_v', 'weather_light',
+             'snow', 'lens_drops', 'noise', 'read_noise', 'blur_px', 'vignette', 'motion_blur', 'shutter', 'weather_seed',
+             'rolling_shutter_ms', 'blade_gain', 'background_mode', 'background_index', 'background_passes', 'background_seed',
              'stamp', 'stamp_start', 'camera_label',
              'fill_light', 'fill_x', 'fill_y', 'fill_width', 'fill_height', 'fill_angle_deg', 'fill_softness',
-             'fill_intensity', 'blade_light', 'tower_light', 'shadow_strength', 'shadow_offset')
+             'fill_falloff', 'fill_intensity', 'blade_light', 'tower_light', 'shadow_strength', 'shadow_offset')
 
     def plain(value):
         return list(value) if hasattr(value, '__len__') and not isinstance(value, str) else value
@@ -88,11 +107,10 @@ def sidecar(scene, output, fmt):
         resolution=[width, height], fps=plan['fps'], frames=plan['frames'],
         engine=render.engine, renderer=_gpu_renderer(),
         note='合成示意画面：叶片形态取自 T1 Down 参考图轮廓并按挠度等级插值，与风机几何、相机参数和物理规律无关。',
-        coordinates='tip_px 为叶尖在输出画面中的像素坐标，x 向右、y 向下，原点在左上角；'
-                    '输出宽度对应整幅合成画面宽度，宽高比不同时上下等量裁切或留边',
+        coordinates=COORDINATES, rolling_shutter=geometry.READOUT_CONVENTION,
         frame_aspect=aspect, frame_px_per_height=scale, frame_offset_y_px=offset,
         levels=list(shapes.LEVELS), plan=plan, imaging=_settings_dict(scene.wfrl_synth),
-        frames_state=frame_records(plan, width, height, aspect))
+        frames_state=frame_records(plan, width, height, aspect, scene.wfrl_synth.rolling_shutter_ms))
 
 
 def _gpu_renderer():
@@ -107,7 +125,9 @@ def _configure(scene, fmt, temp_dir, size):
     render = scene.render
     render.resolution_x, render.resolution_y = size
     render.resolution_percentage = 100
-    render.use_compositing = render.use_sequencer = render.use_multiview = False
+    render.filter_size = synth.post.AA_FILTER_PX
+    render.use_compositing = True
+    render.use_sequencer = render.use_multiview = False
     render.use_border = render.use_crop_to_border = False
     render.pixel_aspect_x = render.pixel_aspect_y = 1
     render.engine = 'BLENDER_EEVEE'
@@ -132,11 +152,9 @@ def _configure(scene, fmt, temp_dir, size):
         render.filepath = os.path.join(temp_dir, 'frame_')
     render.use_file_extension = True
     render.use_overwrite = True
-    # The per-pixel sensor noise follows the output pixel grid.
-    synth.set_noise_grid(scene, *size)
 
 
-def _finish_outputs(job):
+def _publish_media(job):
     temp, output, fmt = job['temp'], job['output'], job['format']
     if fmt == 'MP4':
         found = sorted(glob.glob(os.path.join(temp, 'synth_*')))
@@ -154,9 +172,16 @@ def _finish_outputs(job):
             os.remove(path)
         for path in frames:
             shutil.move(path, os.path.join(output, os.path.basename(path)))
+
+
+def _finish_outputs(job):
     path = job['sidecar_path']
-    with open(path, 'w', encoding='utf-8') as handle:
-        json.dump(job['sidecar'], handle, ensure_ascii=False, indent=1)
+    # Serialize before replacing any media. Keep the staged sidecar on its destination filesystem.
+    with tempfile.TemporaryDirectory(prefix='.wfrl_down_synth_', dir=os.path.dirname(path) or '.') as staging:
+        staged_json = os.path.join(staging, 'metadata.json')
+        atomic_json.write_json(staged_json, job['sidecar'])
+        _publish_media(job)
+        os.replace(staged_json, path)
 
 
 def _restore(job):
@@ -165,10 +190,12 @@ def _restore(job):
         render = scene.render
         render.filepath, render.resolution_percentage = job['saved_filepath'], job['saved_percentage']
         render.resolution_x, render.resolution_y = job['saved_size']
-        synth.set_noise_grid(scene, *job['saved_size'])
+        render.filter_size = job['saved_filter_size']
+        render.use_compositing = job['saved_compositing']
     except (ReferenceError, AttributeError):
         pass
-    shutil.rmtree(job.get('temp', ''), ignore_errors=True)
+    finally:
+        shutil.rmtree(job.get('temp', ''), ignore_errors=True)
 
 
 @bpy.app.handlers.persistent
@@ -189,9 +216,11 @@ def _end(message, ok):
     job = dict(_JOB)
     _JOB.clear()
     _remove_handlers()
-    if job.get('progress'):
-        bpy.context.window_manager.progress_end()
-    _restore(job)
+    try:
+        if job.get('progress'):
+            bpy.context.window_manager.progress_end()
+    finally:
+        _restore(job)
     scene = job.get('scene')
     try:
         scene['wfrl_down_synth_export'] = message
@@ -202,61 +231,69 @@ def _end(message, ok):
 
 
 def output_paths(filepath, fmt):
-    root, ext = os.path.splitext(bpy.path.abspath(filepath))
+    root, _ = os.path.splitext(bpy.path.abspath(filepath))
     if fmt == 'MP4':
         output = root + '.mp4'
     else:
-        output = (root if ext.lower() not in ('.png', '.mp4') else root) + '_frames'
+        output = root + '_frames'
     return output, root + '.json'
 
 
-def start(context, scene, filepath, fmt='MP4', size='100'):
-    """Render the whole schedule at an :data:`EXPORT_SIZES` key and wait; returns ``(ok, message)``.
-
-    The render is synchronous and opens no render window, as the interactive
-    render window path can crash EEVEE in Blender 5.2 mid-animation.
-    """
-    if _JOB:
-        return False, '已有 Down 仿真画面导出在进行'
-    ok, message = synth.validate(scene)
-    if not ok:
-        return False, message
-    if synth.rebuild_plan(scene) is None:
-        return False, scene.get('wfrl_down_synth_error', '叶片序列无效')
-    if str(size) not in EXPORT_SIZES:
-        return False, f'不支持的导出尺寸：{size}'
-    size = EXPORT_SIZES[str(size)]
+@contextmanager
+def _job(scene, filepath, fmt, summary=''):
+    """Own the temporary outputs and render state until publication or failure."""
     output, sidecar_path = output_paths(filepath, fmt)
     os.makedirs(os.path.dirname(output) or '.', exist_ok=True)
-    temp = tempfile.mkdtemp(prefix='wfrl_down_synth_')
-    _JOB.update(scene=scene, output=output, sidecar_path=sidecar_path, format=fmt, temp=temp,
-                saved_filepath=scene.render.filepath, saved_percentage=scene.render.resolution_percentage,
-                saved_size=(scene.render.resolution_x, scene.render.resolution_y))
+    render = scene.render
+    _JOB.update(scene=scene, output=output, sidecar_path=sidecar_path, format=fmt,
+                saved_filepath=render.filepath, saved_percentage=render.resolution_percentage,
+                saved_size=(render.resolution_x, render.resolution_y),
+                saved_filter_size=render.filter_size, saved_compositing=render.use_compositing,
+                temp=tempfile.mkdtemp(prefix='wfrl_down_synth_'))
     try:
-        _configure(scene, fmt, temp, size)
-        synth.prepare_backgrounds(scene)
-        synth.apply_look(scene)
-        _JOB['sidecar'] = sidecar(scene, output, fmt)
-    except (RuntimeError, ValueError, KeyError, AttributeError) as exc:
-        _end(f'导出准备失败：{exc}', False)
-        return False, f'导出准备失败：{exc}'
+        yield _JOB
+    except BaseException as exc:
+        _end(f'导出失败：{exc}', False)
+        raise
+    else:
+        _end(f'已导出：{output}{summary}', True)
+
+
+def _render(context, scene):
     window_manager = context.window_manager
     if window_manager is not None and not bpy.app.background:
         window_manager.progress_begin(0, scene.frame_end - scene.frame_start + 1)
         _JOB['progress'] = True
     bpy.app.handlers.render_post.append(_on_render_post)
+    # The render reads the current frame from the context scene.
+    with context.temp_override(scene=scene):
+        result = bpy.ops.render.render(animation=True, scene=scene.name)
+    if 'FINISHED' not in result:
+        raise RuntimeError('Blender 未能完成渲染')
+    _finish_outputs(_JOB)
+
+
+def start(context, scene, filepath, fmt='MP4', size='100'):
+    """Render the schedule synchronously without a render window and return (ok, message)."""
+    if busy():
+        return False, '已有 Down 仿真画面导出在进行'
     try:
-        # The render reads the current frame from the context scene.
-        with context.temp_override(scene=scene):
-            result = bpy.ops.render.render(animation=True, scene=scene.name)
-        if 'FINISHED' not in result:
-            raise RuntimeError('Blender 未能完成渲染')
-        _finish_outputs(_JOB)
-    except (RuntimeError, OSError) as exc:
-        _end(f'导出失败：{exc}', False)
+        ok, message = synth.validate(scene)
+        if not ok:
+            return False, message
+        if synth.rebuild_plan(scene) is None:
+            return False, scene.get('wfrl_down_synth_error', '叶片序列无效')
+        if str(size) not in EXPORT_SIZES:
+            return False, f'不支持的导出尺寸：{size}'
+        with _job(scene, filepath, fmt) as job:
+            _configure(scene, fmt, job['temp'], EXPORT_SIZES[str(size)])
+            synth.prepare_backgrounds(scene)
+            synth.apply_look(scene)
+            job['sidecar'] = sidecar(scene, job['output'], fmt)
+            _render(context, scene)
+            return True, job['output']
+    except Exception as exc:
         return False, f'导出失败：{exc}'
-    _end(f'已导出：{output}', True)
-    return True, output
 
 
 def unregister():

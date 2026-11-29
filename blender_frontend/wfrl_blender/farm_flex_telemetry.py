@@ -46,31 +46,34 @@ def _read_telemetry(path, manifest, times, readers, *, _source=None):
     return extra
 
 
-def record_telemetry(self, scene, pose=None):
+def record_telemetry(self, scene, pose=None, *, time_s=None):
     if not scene.wfrl_channel_telemetry:
         return
     from . import clearance_replay, charts
-    value = clearance_replay.sample(scene)
-    if value is None or value['time_s'] == self.last_telemetry_frame:
+    if time_s is None:
+        value = clearance_replay.sample(scene)
+        if value is None:
+            return
+        time_s = value['time_s']
+    if time_s == self.last_telemetry_frame:
         return
-    t = value['time_s']
     if pose is None:
         from .farm_flex_geometry import _interpolate_poses
-        i = int(np.clip(np.searchsorted(self.times, t, side='right') - 1, 0, len(self.times) - 2))
-        alpha = float(np.clip((t - self.times[i]) / (self.times[i + 1] - self.times[i]), 0, 1))
+        i = int(np.clip(np.searchsorted(self.times, time_s, side='right') - 1, 0, len(self.times) - 2))
+        alpha = float(np.clip((time_s - self.times[i]) / (self.times[i + 1] - self.times[i]), 0, 1))
         pose = _interpolate_poses(self.poses[i], self.poses[i + 1], alpha)
-    if self.last_telemetry_frame is not None and t < self.last_telemetry_frame:
+    if self.last_telemetry_frame is not None and time_s < self.last_telemetry_frame:
         charts.clear(scene=scene)
     extra = {}
     if self.telemetry:
         for tid, channels in self.telemetry['turbines'].items():
-            extra[tid] = {name: dict(value=float(np.interp(t, self.times, record['values'])),
+            extra[tid] = {name: dict(value=float(np.interp(time_s, self.times, record['values'])),
                                     unit=record['unit'], source_channel=record['source_channel'],
                                     source_sha256=self.telemetry['sources'][tid]['sha256'])
                           for name, record in channels.items()}
-    charts.record_farm(t, pose, self.manifest, extra, scene=scene)
+    charts.record_farm(time_s, pose, self.manifest, extra, scene=scene)
     scene['wfrl_yaw_deg'] = pose[:, 0].tolist()
     scene['wfrl_pitch_deg'] = pose[:, 3:].mean(axis=1).tolist()
     scene['wfrl_rpm'] = pose[:, 2].tolist()
-    scene['wfrl_telemetry_time_s'] = t
-    self.last_telemetry_frame = t
+    scene['wfrl_telemetry_time_s'] = time_s
+    self.last_telemetry_frame = time_s

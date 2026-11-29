@@ -12,6 +12,7 @@ a pass may leave the straight track while the tip crosses a window centred on th
 vertical centre line: the blade, shape unchanged, moves up or down in stair
 steps or saw teeth (:func:`climb_offset`).
 """
+from bisect import bisect_left
 from dataclasses import asdict, dataclass, field
 import math
 import random
@@ -85,9 +86,18 @@ class PassSpec:
     tokens: dict = field(default_factory=dict)
 
 
-_NUMBER = r'[-+]?\d+(?:\.\d+)?'
+_NUMBER = r'[-+]?(?:\d+(?:\.\d*)?|\.\d+)'
 _TOKEN = re.compile(rf'^(?P<d0>{_NUMBER})(?:@(?P<y>{_NUMBER}))?'
                     rf'(?:/(?P<k>{_NUMBER}))?(?:[rR](?P<rpm>{_NUMBER}))?$')
+
+
+def _validate_rpm(value, label):
+    try:
+        in_range = .5 <= float(value) <= 40
+    except (TypeError, ValueError, OverflowError):
+        in_range = False
+    if not in_range:
+        raise ValueError(f'{label}须在 0.5～40 rpm 之间')
 
 
 def parse_sequence(text):
@@ -113,35 +123,42 @@ def parse_sequence(text):
             raise ValueError(f'轨迹高度须在 0～1 之间：“{item}”')
         if 'k' in values and abs(values['k']) > MAX_SLOPE + 1e-9:
             raise ValueError(f'轨迹斜率绝对值不能超过 {MAX_SLOPE:g}：“{item}”')
-        if 'rpm' in values and not .5 <= values['rpm'] <= 40:
-            raise ValueError(f'转速须在 0.5～40 rpm 之间：“{item}”')
+        if 'rpm' in values:
+            _validate_rpm(values['rpm'], f'序列项“{item}”的转速')
         specs.append(PassSpec(values['d0'], values.get('y'), values.get('k'), values.get('rpm'), values))
     if not specs:
         raise ValueError('形态序列为空')
     return specs
 
 
-def clamp_track(track_y, slope, aspect=DEFAULT_ASPECT):
-    """Keep the whole visible track below the tower and inside the frame."""
-    slope = max(-MAX_SLOPE, min(MAX_SLOPE, float(slope)))
+def clamp_track(track_y, slope, aspect=DEFAULT_ASPECT, climb=0.0):
+    """Fit the four-decimal track and its signed climb between the vertical limits."""
+    slope = round(max(-MAX_SLOPE, min(MAX_SLOPE, float(slope))), 4)
     half_rise = abs(slope) * aspect / 2
-    low, high = TRACK_MIN_V + half_rise, TRACK_MAX_V - half_rise
-    return max(low, min(high, float(track_y))), slope
+    low = math.ceil((TRACK_MIN_V + half_rise - min(0.0, climb)) * 10000) / 10000
+    high = math.floor((TRACK_MAX_V - half_rise - max(0.0, climb)) * 10000) / 10000
+    return max(low, min(high, round(float(track_y), 4))), slope
+
+
+def _rounded_uniform(rng, low, high):
+    return max(low, min(high, round(rng.uniform(low, high), 2)))
 
 
 def _random_level(rng, cfg):
     low, high = sorted((shapes.clamp_level(cfg.level_min), shapes.clamp_level(cfg.level_max)))
     if cfg.discrete_levels:
-        choices = [level for level in shapes.LEVELS if low - 1e-9 <= level <= high + 1e-9] or [low]
+        choices = [level for level in shapes.LEVELS if low <= level <= high]
+        if not choices:
+            choices = [min(shapes.LEVELS, key=lambda level: max(low - level, level - high))]
         return rng.choice(choices)
-    return round(rng.uniform(low, high), 2)
+    return _rounded_uniform(rng, low, high)
 
 
 def _pass_values(index, cfg, specs, rng):
     spec = specs[index % len(specs)] if specs else PassSpec()
     if cfg.rpm_mode == 'RANDOM':
-        low, high = sorted((cfg.rpm_min, cfg.rpm_max))
-        rpm = round(rng.uniform(low, high), 2)
+        low, high = sorted((float(cfg.rpm_min), float(cfg.rpm_max)))
+        rpm = _rounded_uniform(rng, low, high)
     else:
         rpm = float(cfg.rpm)
     if cfg.track_mode == 'RANDOM':
@@ -161,8 +178,7 @@ def _pass_values(index, cfg, specs, rng):
     rpm = spec.rpm if spec.rpm is not None else rpm
     track_y = spec.track_y if spec.track_y is not None else track_y
     slope = spec.slope if spec.slope is not None else slope
-    track_y, slope = clamp_track(track_y, slope, cfg.aspect)
-    return dict(rpm=float(rpm), level=float(level), track_y=round(track_y, 4), slope=round(slope, 4),
+    return dict(rpm=float(rpm), level=float(level), track_y=track_y, slope=slope,
                 sway_phase=round(phase, 6))
 
 
@@ -214,22 +230,29 @@ def _climb_values(cfg, rng):
     return values
 
 
-def _fit_climb(values, aspect):
-    """Move the track so the climbed tip stays below the tower and inside the frame."""
-    climb = values['climb']
-    if not climb:
-        return
-    half_rise = abs(values['slope']) * aspect / 2
-    if climb < 0:
-        values['track_y'] = round(max(values['track_y'], TRACK_MIN_V + half_rise - climb), 4)
+def _pass_bounds(entry, aspect, padding):
+    """Tip positions that clear the right edge on entry and the left edge on exit."""
+    level, slope = entry['level'], entry['slope']
+    if slope:
+        # Climb is confined to the frame. An upward-sloping track outside an edge
+        # can expose more rows, up to the reach of the entire strip on that side.
+        full_left, full_right = shapes.extents(level)
+        enter_v = track_v(entry, aspect, aspect) + min(0.0, slope) * (full_left + padding)
+        exit_v = track_v(entry, 0.0, aspect) - max(0.0, slope) * (full_right + padding)
+        left = shapes.extents(level, enter_v)[0]
+        right = shapes.extents(level, exit_v)[1]
     else:
-        values['track_y'] = round(min(values['track_y'], TRACK_MAX_V - half_rise - climb), 4)
+        left, right = shapes.extents(level, entry['track_y'])
+    return aspect + left + padding, -right - padding
 
 
 def build_plan(cfg):
     """Schedule passes and the frame count; deterministic for a given config."""
     if cfg.fps < 1:
         raise ValueError('帧率须大于 0')
+    _validate_rpm(cfg.rpm, '转速')
+    _validate_rpm(cfg.rpm_min, '最小转速')
+    _validate_rpm(cfg.rpm_max, '最大转速')
     if not 1.0 <= cfg.span_deg <= 90.0:
         raise ValueError('画面覆盖叶轮角度须在 1°～90° 之间')
     if not 0.0 <= cfg.tip_sway <= MAX_TIP_SWAY:
@@ -249,7 +272,7 @@ def build_plan(cfg):
             raise ValueError('爬升概率须在 0～1 之间')
     specs = parse_sequence(cfg.sequence) if cfg.shape_mode == 'SEQUENCE' else []
     rng = random.Random(int(cfg.seed))
-    # A separate stream keeps the schedule of a seed unchanged when the climb is switched on.
+    # Climb draws are independent of the other per-pass choices.
     climb_rng = random.Random(int(cfg.seed) * 7919 + 104729)
     aspect = float(cfg.aspect)
     limit = cfg.passes if cfg.length_mode == 'PASSES' else None
@@ -261,13 +284,11 @@ def build_plan(cfg):
     while limit is None or len(passes) < limit:
         values = _pass_values(len(passes), cfg, specs, rng)
         values.update(_climb_values(cfg, climb_rng))
-        _fit_climb(values, aspect)
-        speed = aspect * 6.0 * values['rpm'] / cfg.span_deg          # frame heights per second
-        enter_v = track_v(values, aspect, aspect)
-        exit_v = track_v(values, 0.0, aspect)
-        right = shapes.extents(values['level'], enter_v)[1] + cfg.tip_sway + _EDGE_MARGIN
-        left = shapes.extents(values['level'], exit_v)[0] + cfg.tip_sway + _EDGE_MARGIN
-        u_enter, u_exit = aspect + right, -left
+        values['track_y'], values['slope'] = clamp_track(values['track_y'], values['slope'], aspect, values['climb'])
+        speed = round(aspect * 6.0 * values['rpm'] / cfg.span_deg, 6)
+        # Both times in the tip displacement are stored to the nearest microsecond.
+        padding = cfg.tip_sway + _EDGE_MARGIN + speed * 1e-6
+        u_enter, u_exit = _pass_bounds(values, aspect, padding)
         if center is None:
             center = cfg.lead_in_s + (u_enter - aspect / 2) / speed
         else:
@@ -279,7 +300,7 @@ def build_plan(cfg):
         if limit is None and t_enter >= cfg.duration_s:
             break
         t_exit = center + (aspect / 2 - u_exit) / speed
-        values.update(index=len(passes), speed=round(speed, 6), t_center=round(center, 6),
+        values.update(index=len(passes), speed=speed, t_center=round(center, 6),
                       t_enter=round(t_enter, 6), t_exit=round(t_exit, 6), u_enter=round(u_enter, 6),
                       u_exit=round(u_exit, 6))
         passes.append(values)
@@ -295,26 +316,67 @@ def build_plan(cfg):
                 config=asdict(cfg), passes=passes)
 
 
+def _segment_frames(segments, entry):
+    """Inclusive frame limits of the original segment, including passes joined more than once."""
+    if 'segment_frames' in entry:
+        return entry['segment_frames']
+    segment = segments[entry['segment']]
+    return segment['frame_start'], segment['frame_end']
+
+
+def _segment_window(plan, entry):
+    """Half-open time range of the pass's segment, unbounded for a standalone plan."""
+    segments = plan.get('segments')
+    if not segments:
+        return -math.inf, math.inf
+    first, last = _segment_frames(segments, entry)
+    return frame_time(plan, first), last / plan['fps']
+
+
+def readout_passes(plan, start, end, segment=None):
+    """Passes overlapping a row readout, with inclusive times inside their own segment."""
+    passes = plan['passes']
+    first = bisect_left(passes, start, key=lambda entry: entry['t_exit'])
+    for index in range(first, len(passes)):
+        entry = passes[index]
+        if entry['t_enter'] > end:
+            break
+        if plan.get('segments') and segment is not None and entry['segment'] != segment:
+            continue
+        lo, hi = _segment_window(plan, entry)
+        lo = max(start, entry['t_enter'], lo)
+        hi = min(end, entry['t_exit'], math.nextafter(hi, -math.inf))
+        if lo <= hi:
+            yield entry, lo, hi
+
+
+def pass_pose(plan, entry, time_s):
+    """Tip translation, lateral sway and climb for a sample of a known pass."""
+    aspect, config = plan['aspect'], plan['config']
+    amplitude = entry.get('tip_sway', config.get('tip_sway', 0.0))
+    frequency = entry.get('tip_sway_hz', config.get('tip_sway_hz', 0.0))
+    u = aspect / 2 - entry['speed'] * (time_s - entry['t_center'])
+    sway = amplitude * math.sin(2 * math.pi * (frequency * (time_s - entry['t_enter']) + entry['sway_phase']))
+    climb = climb_offset(entry, u, aspect)
+    return u, track_v(entry, u, aspect) + climb, sway, climb
+
+
 def state_at(plan, time_s):
     """Tip position, deflection level and tip sway at a time; ``visible`` is False between passes.
 
     ``tip_sway`` is the lateral offset of the tip point (frame heights, right positive);
     the outline bends by it over ``shapes.TIP_SWAY_LENGTH`` below the tip.
     """
-    aspect = plan['aspect']
-    config = plan['config']
     for entry in plan['passes']:
         if entry['t_enter'] <= time_s <= entry['t_exit']:
-            # Joined plans carry the sway of their own segment on each pass.
-            amplitude = entry.get('tip_sway', config.get('tip_sway', 0.0))
-            frequency = entry.get('tip_sway_hz', config.get('tip_sway_hz', 0.0))
-            u = aspect / 2 - entry['speed'] * (time_s - entry['t_center'])
+            start, end = _segment_window(plan, entry)
+            if not start <= time_s < end:
+                continue
+            u, v, sway, climb = pass_pose(plan, entry, time_s)
             progress = (entry['u_enter'] - u) / (entry['u_enter'] - entry['u_exit'])
-            sway = amplitude * math.sin(2 * math.pi * (frequency * (time_s - entry['t_enter']) + entry['sway_phase']))
-            climb = climb_offset(entry, u, aspect)
-            return dict(visible=True, pass_index=entry['index'], tip_u=u, tip_v=track_v(entry, u, aspect) + climb,
+            return dict(visible=True, time_s=time_s, pass_index=entry['index'], tip_u=u, tip_v=v,
                         level=entry['level'], tip_sway=sway, climb=climb, progress=progress, rpm=entry['rpm'])
-    return dict(visible=False, pass_index=None, tip_u=None, tip_v=None, level=None, tip_sway=None, climb=None,
+    return dict(visible=False, time_s=time_s, pass_index=None, tip_u=None, tip_v=None, level=None, tip_sway=None, climb=None,
                 progress=None, rpm=None)
 
 
@@ -327,7 +389,7 @@ def pass_at_or_after(plan, time_s):
     """Index of the pass in view at ``time_s`` or the next one to enter; the last pass after the end."""
     passes = plan['passes']
     for entry in passes:
-        if time_s <= entry['t_exit']:
+        if time_s <= entry['t_exit'] and time_s < _segment_window(plan, entry)[1]:
             return entry['index']
     return passes[-1]['index'] if passes else 0
 
@@ -343,11 +405,20 @@ def background_index(pass_index, count, mode, seed=0, fixed=0):
     return min(max(int(fixed), 0), count - 1)
 
 
-def concat_plans(plans):
-    """Join plans end to end as segments; each keeps its frames, passes and tip sway.
+def _shift_time(time_s, frame_offset, fps):
+    """Keep events on exact frame boundaries when a plan moves along the frame clock."""
+    frame = round(time_s * fps)
+    if time_s == frame / fps:
+        return (frame_offset + frame) / fps
+    return frame_offset / fps + time_s
 
-    Every plan starts and ends with the blade out of view (lead-in and lead-out), so
-    segment boundaries fall between passes.
+
+def concat_plans(plans):
+    """Join plans end to end, keeping each segment's frames, passes and tip sway.
+
+    PASSES segments meet between passes. A DURATION segment cuts off any pass
+    still in progress at its exclusive end on the frame clock. Passes from an
+    already joined plan carry their original frame limits in ``segment_frames``.
     """
     if not plans:
         raise ValueError('没有可拼接的计划')
@@ -358,17 +429,25 @@ def concat_plans(plans):
         if sub['fps'] != fps or abs(sub['aspect'] - aspect) > 1e-9:
             raise ValueError('拼接的计划帧率或画面宽高比不一致')
         offset = frames / fps
+        end_frame = frames + sub['frames']
+        sub_segments = sub.get('segments')
         config = sub['config']
         first_pass = len(passes)
         for entry in sub['passes']:
             joined = dict(entry)
-            for key in ('t_center', 't_enter', 't_exit'):
-                joined[key] = round(entry[key] + offset, 6)
-            joined.update(index=len(passes), segment=index, tip_sway=config['tip_sway'],
-                          tip_sway_hz=config['tip_sway_hz'])
+            pass_end_frame = end_frame
+            if sub_segments:
+                first_frame, last_frame = _segment_frames(sub_segments, entry)
+                pass_end_frame = frames + last_frame
+                joined['segment_frames'] = [frames + first_frame, pass_end_frame]
+            for key in ('t_enter', 't_center', 't_exit'):
+                joined[key] = _shift_time(entry[key], frames, fps)
+            joined.update(t_exit=min(joined['t_exit'], pass_end_frame / fps), index=len(passes),
+                          segment=index, tip_sway=entry.get('tip_sway', config['tip_sway']),
+                          tip_sway_hz=entry.get('tip_sway_hz', config['tip_sway_hz']))
             passes.append(joined)
-        segments.append(dict(index=index, frame_start=frames + 1, frame_end=frames + sub['frames'],
-                             t_start=round(offset, 6), passes=[first_pass, len(passes) - 1]))
-        frames += sub['frames']
-    return dict(schema=SCHEMA, aspect=aspect, fps=fps, frames=frames, duration_s=round(frames / fps, 6),
+        segments.append(dict(index=index, frame_start=frames + 1, frame_end=end_frame,
+                             t_start=offset, passes=[first_pass, len(passes) - 1]))
+        frames = end_frame
+    return dict(schema=SCHEMA, aspect=aspect, fps=fps, frames=frames, duration_s=frames / fps,
                 config=dict(first['config']), passes=passes, segments=segments)

@@ -18,9 +18,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from wfrl import paths
+from wfrl.viz.fonts import use_cjk_font
 
-plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
-plt.rcParams["axes.unicode_minus"] = False
+use_cjk_font(plt.rcParams)
 
 PAT = re.compile(r"fastfarm_Dec_Turb3_Row1_(\w+?)_(gru-mappo|mappo)_s(\d+)_u([\d.]+)_hist\.json$")
 # 零偏航基线（runs/matched_inflow.json，u=8）：策略要跑赢的下限
