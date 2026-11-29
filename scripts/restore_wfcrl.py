@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 BASE_SHA256 = '26490ae4af9abaa65d594eb51a99a6101f9a909b9c984540a23936adbf07b156'
 WORKSPACE_SOURCES = ROOT / 'dependencies' / 'wfcrl-workspace-sources.tar.gz'
-WORKSPACE_SHA256 = 'd81645b849c31e5b78cd8495a67425934d45cf03b098f9292c70bf4b3163cf4c'
+WORKSPACE_SHA256 = '14922dd345248b223d9920eed39a20510d3e11e566f59fc5c6fbe6ceeac70b15'
 
 
 def unpack(archive, expected_sha256, staging):

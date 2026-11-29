@@ -281,6 +281,10 @@ def validate_resume(checkpoint, config, source_identity):
         raise ValueError("resume requires a full training checkpoint")
     previous = canonical(checkpoint["cfg"])
     target = canonical(config)
+    n_envs = target.get("n_envs", 1)
+    if previous.get("n_envs", 1) != n_envs:
+        raise ValueError(f"resume n_envs must match the checkpoint "
+                         f"(saved {previous.get('n_envs', 1)}, requested {n_envs})")
     old_budget, new_budget = previous.pop("iters", None), target.pop("iters", None)
     if (previous != target or not isinstance(old_budget, int) or new_budget < old_budget):
         raise ValueError("resume effective configuration is incompatible; only iters may increase")
@@ -299,26 +303,51 @@ def validate_resume(checkpoint, config, source_identity):
     if any(not isinstance(checkpoint["history"].get(key), list) or
            len(checkpoint["history"][key]) != iteration for key in HISTORY_FIELDS):
         raise ValueError("resume history does not match completed iteration budget")
-    steps = iteration * config["n_steps"]
+    steps = iteration * config["n_steps"] * n_envs
     if (not isinstance(checkpoint.get("obs_dim"), int) or checkpoint["obs_dim"] <= 0 or
             not isinstance(checkpoint.get("state_dim"), int) or checkpoint["state_dim"] <= 0 or
             checkpoint["state_dim"] % checkpoint["obs_dim"]):
         raise ValueError("resume observation/state dimensions are invalid")
-    if (recovery.get("control_steps") != steps or run.get("control_steps") != steps or
-            recovery.get("agent_steps") != steps * checkpoint.get("state_dim", 0) // checkpoint.get("obs_dim", 1) or
-            run.get("agent_steps") != recovery.get("agent_steps") or
-            not isinstance(recovery.get("next_episode"), int) or recovery["next_episode"] < 0 or
-            recovery.get("mode") != "new_episode_segment"):
+    agent_steps = steps * (checkpoint["state_dim"] // checkpoint["obs_dim"])
+    if (recovery.get("mode") != "new_episode_segment" or
+            any(type(record.get(field)) is not int or record[field] != expected
+                for record in (run, recovery)
+                for field, expected in (("control_steps", steps), ("agent_steps", agent_steps)))):
         raise ValueError("resume recovery counters or episode boundary are invalid")
     segment_first = run.get("segment_start_iteration", 1)
-    discarded = recovery.get("discarded_episode_steps")
+    if type(segment_first) is not int or not 1 <= segment_first <= iteration:
+        raise ValueError("resume segment start iteration is invalid")
     episodes = checkpoint["history"]["episodes"][segment_first - 1:]
-    if (not isinstance(discarded, int) or discarded < 0 or
-            any(not isinstance(count, int) or count < 0 for count in episodes) or
-            recovery["next_episode"] != run.get("start_episode", 0) + sum(episodes) + bool(discarded)):
+    if n_envs == 1:
+        environments, starts = [recovery], [run.get("start_episode", 0)]
+    else:
+        environments = recovery.get("environments")
+        starts = run.get("start_episodes", list(range(n_envs)))
+    if any(not isinstance(items, list) or len(items) != n_envs for items in (environments, starts)):
+        raise ValueError("resume requires one episode boundary per environment")
+    segment_steps = len(episodes) * config["n_steps"]
+    completed = 0
+    spawns = 0
+    for index, (item, start) in enumerate(zip(environments, starts)):
+        if not isinstance(item, dict) or "reward_shaper" not in item:
+            raise ValueError("resume requires reward shaper state for each environment")
+        discarded, following = item.get("discarded_episode_steps"), item.get("next_episode")
+        if (type(start) is not int or start < 0 or start % n_envs != index or
+                type(following) is not int or following < start or following % n_envs != index or
+                type(discarded) is not int or not 0 <= discarded <= segment_steps):
+            raise ValueError("resume recovery episode boundary is invalid")
+        finished = (following - start) // n_envs - bool(discarded)
+        if not 0 <= finished <= segment_steps - discarded:
+            raise ValueError("resume recovery episode count is invalid")
+        completed += finished
+        spawns += following // n_envs
+    if (any(type(count) is not int or not 0 <= count <= config["n_steps"] * n_envs for count in episodes)
+            or completed != sum(episodes)):
         raise ValueError("resume recovery episode index does not match segment history")
-    if not {"rng", "reward_shaper"} <= recovery.keys():
-        raise ValueError("resume recovery requires RNG and reward shaper state")
+    if n_envs > 1 and checkpoint["history"].get("n_spawns") != spawns:
+        raise ValueError("resume total sampler spawns disagree with episode indices")
+    if "rng" not in recovery:
+        raise ValueError("resume recovery requires RNG state")
     # Validate all recoverable state before the physics backend can be constructed.
     saved = capture_rng()
     try:
@@ -346,7 +375,7 @@ def find_completed_run(runs_dir, config, source_identity):
                     run.get("experiment_id") != identity or run.get("status") != "completed" or
                     run.get("recovery_mode") != "fresh" or
                     run.get("source_identity") != source_identity or
-                    run.get("control_steps") != config["iters"] * config["n_steps"] or
+                    run.get("control_steps") != config["iters"] * config["n_steps"] * config.get("n_envs", 1) or
                     any(not isinstance(hist.get(key), list) or len(hist[key]) != config["iters"]
                         for key in HISTORY_FIELDS)):
                 continue

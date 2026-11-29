@@ -1,0 +1,327 @@
+"""Parallel rollout, recovery and worker ownership contracts without a solver."""
+import copy
+import importlib.util
+import json
+import signal
+import sys
+from types import SimpleNamespace
+
+import numpy as np
+import psutil
+import pytest
+import torch
+
+from scripts.train import train_fastfarm as train
+from wfrl import fastfarm_workers as workers
+from wfrl.blender_bridge.training_progress import resume_counts
+from wfrl.training_integrity import experiment_identity, find_completed_run, validate_resume
+
+
+def test_single_environment_configuration_and_identity():
+    expected = dict(env_id="fake", iters=2, n_steps=4, n_epochs=10, mb_steps=64,
+                    gamma=.99, lam=.95, clip=.2, lr=.0003, ent_coef=.005, vf_coef=.5,
+                    max_grad=.5, recurrent=False, seed=0, wind_direction=None,
+                    episode_steps=0, warmup_steps=8, wind_sched="none", reward="level",
+                    reward_ref=None, reward_alpha=.01, load_coef=1., policy="learn",
+                    obs_duty=False, duty_penalty=0., scene=None)
+    assert train.experiment_config("fake", 2, 4) == expected
+    assert train.experiment_config("fake", 2, 4, n_envs=1) == expected
+    parallel = train.experiment_config("fake", 2, 4, n_envs=3)
+    assert parallel == dict(expected, n_envs=3)
+    assert experiment_identity(expected, "solver") != experiment_identity(parallel, "solver")
+    for invalid in (0, -1, 1.5, True):
+        with pytest.raises(ValueError, match="n_envs"):
+            train.experiment_config("fake", 2, 4, n_envs=invalid)
+
+
+def test_source_identity_tracks_learner_and_worker_code(tmp_path, monkeypatch):
+    monkeypatch.setattr(train.paths, "ROOT", tmp_path)
+    lookup = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None if name == "wfcrl" else lookup(name))
+    learner = tmp_path / "scripts" / "train" / "train_fastfarm.py"
+    worker = tmp_path / "wfrl" / "fastfarm_workers.py"
+    learner.parent.mkdir(parents=True)
+    worker.parent.mkdir()
+    learner.write_text("steps = 1\n")
+    original = train.source_input_identity()
+    worker.write_text("workers = 1\n")
+    added_worker = train.source_input_identity()
+    worker.write_text("workers = 2\n")
+    edited_worker = train.source_input_identity()
+    learner.write_text("steps = 2\n")
+    assert len({original, added_worker, edited_worker, train.source_input_identity()}) == 4
+
+
+@pytest.fixture
+def fake_farms(tmp_path, monkeypatch):
+    groups, spawns = [], []
+
+    class Driver:
+        n, act_low, act_high = 2, -5., 5.
+
+        def __init__(self, env_id, *, reward_shaper, **options):
+            self.shaper = reward_shaper
+            self.closed = False
+
+        def reset(self, wind_speed, wind_direction, env_seed, upstream_request):
+            self.u_inf = wind_speed
+            self.t = 0
+            self.horizon = 2 + int(wind_speed) % 2
+            spawns.append((wind_speed, env_seed, self))
+            return self.measure()
+
+        def measure(self):
+            return dict(yaw=np.array([self.t, -self.t]), wind_speed=np.full(2, self.u_inf),
+                        wind_direction=np.full(2, 270.), done=self.t == self.horizon,
+                        power=np.array([self.u_inf, self.t]))
+
+        def step(self, actions):
+            self.t += 1
+            return dict(self.measure(), reward=self.shaper(self.u_inf + self.t))
+
+        def close(self, *, strict, purge):
+            assert strict and purge
+            self.closed = True
+
+    class Group:
+        def __init__(self, n_envs, *, mpi, seed):
+            self.hosts = [workers.LocalSampler(train.FastFarmSampler, train.training_wind_schedule)
+                          for _ in range(n_envs)]
+            self.initial = []
+            self.steps = []
+            groups.append(self)
+
+        def exchange(self, command, requests):
+            outputs = []
+            for i, payload in requests:
+                if command == "spawn":
+                    self.initial.append(copy.deepcopy(vars(payload[1]["reward_shaper"])))
+                outputs.append(self.hosts[i].dispatch(command, payload))
+            if command == "step":
+                self.steps.append(outputs)
+            return outputs
+
+        def close(self):
+            for host in self.hosts:
+                host.close()
+
+    monkeypatch.setattr(train, "FastFarmDriver", Driver)
+    monkeypatch.setattr(train, "SamplerPool", Group)
+    monkeypatch.setattr(train, "CKPT_DIR", tmp_path / "ckpt")
+    monkeypatch.setattr(train, "RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(train, "_plot_curves", lambda *args: None)
+    monkeypatch.setattr(train, "source_input_identity", lambda *args: "fixture")
+    return groups, spawns
+
+
+@pytest.mark.parametrize("recurrent", [False, True])
+def test_parallel_rollouts_and_resume(fake_farms, tmp_path, recurrent):
+    groups, spawns = fake_farms
+    options = dict(env_id="fake", n_envs=2, iters=1, n_steps=4, episode_steps=4, warmup_steps=0,
+                   n_epochs=1, mb_steps=3, reward="centered", recurrent=recurrent, save_interval=1,
+                   wind_sched="cycle:6,7,8,9,10,11,12,13")
+    history = train.train(**options, training_progress=tmp_path / "progress")
+    assert history["episodes"] == [3] and history["n_spawns"] == 4
+    assert history["shaper_stats"]["n"] == 8
+    np.testing.assert_equal([s[0] for s in spawns], [6, 7, 8, 9])
+    assert len({s[1] for s in spawns}) == 4
+    assert all(driver.closed for _, _, driver in spawns)
+    final = torch.load(history["run"]["checkpoint"], weights_only=False)
+    assert resume_counts(final) == (8, 16)
+    assert final["obs_count"] == pytest.approx(16.0001)
+    assert final["ret_count"] == pytest.approx(8.0001)
+    step_counts = {s["step"].item() for s in final["optimizer"]["state"].values()}
+    assert step_counts == {3}  # 8 个独立风场样本，按 3、3、2 更新。
+    returns = [0., 0.]
+    discounted, power = [], []
+    for row in groups[0].steps:
+        for i, (_, reward, done, _, p, _) in enumerate(row):
+            returns[i] = .99 * returns[i] + reward
+            discounted.append(returns[i])
+            if done:
+                returns[i] = 0.
+            power.append(p)
+    assert final["ret_mean"] == pytest.approx(sum(discounted) / 8.0001)
+    assert history["power_mw"] == [np.mean(power)]
+    last_progress = json.loads((tmp_path / "progress").read_text().splitlines()[-1])
+    assert (last_progress["step"], last_progress["agent_step"]) == (8, 16)
+    assert find_completed_run(tmp_path / "runs", history["cfg"], "fixture")
+
+    periodic = next((tmp_path / "ckpt").glob("*_iter1.pt"))
+    first = torch.load(periodic, weights_only=False)
+    states = first["recovery"]["environments"]
+    assert states == final["recovery"]["environments"]
+    assert [s["next_episode"] for s in states] == [4, 5]
+    assert [s["discarded_episode_steps"] for s in states] == [0, 1]
+    assert [s["reward_shaper"]["state"]["raw"] for s in states] == [[7, 8, 9, 10], [8, 9, 10, 10]]
+    continued = dict(options, iters=2)
+    for wrong in (1, 3):
+        with pytest.raises(ValueError, match="n_envs"):
+            train.train(**dict(continued, n_envs=wrong), resume_from=periodic)
+    for damage in ("next_episode", "discarded_episode_steps", "reward_shaper"):
+        bad = copy.deepcopy(first)
+        del bad["recovery"]["environments"][1][damage]
+        with pytest.raises(ValueError, match="episode|shaper"):
+            validate_resume(bad, train.experiment_config(**continued), "fixture")
+    assert len(groups) == 1
+
+    for path in (periodic, history["run"]["checkpoint"]):
+        resumed = train.train(**continued, resume_from=path)
+        assert resumed["run"]["start_episodes"] == [4, 5]
+        assert resumed["n_spawns"] == 8
+        assert resumed["episodes"] == [3, 3]
+        assert [item[0] for item in spawns[-4:]] == [10., 11., 12., 13.]
+        assert groups[-1].initial == [s["reward_shaper"]["state"] for s in states]
+        saved = torch.load(resumed["run"]["checkpoint"], weights_only=False)
+        assert resume_counts(saved) == (16, 32)
+
+
+def test_time_limit_gae_follows_each_environment():
+    rewards = np.array([[1., 10.], [2., 20.], [3., 30.]], np.float32)
+    values = np.zeros_like(rewards)
+    next_values = np.array([[2., 4.], [4., 6.], [6., 8.]], np.float32)
+    dones = np.array([[1., 0.], [0., 1.], [0., 0.]], np.float32)
+    adv, returns = train.compute_gae_trunc(rewards, values, next_values, dones, gamma=.5, lam=1.)
+    np.testing.assert_array_equal(adv, [[2., 23.5], [7., 23.], [6., 34.]])
+    np.testing.assert_array_equal(returns, adv)
+
+
+def test_recurrent_replay_matches_batched_online_values_across_rollouts(fake_farms, monkeypatch):
+    sampled, masks, replayed = [], [], []
+
+    class RecordingCritic(train.RecurrentCritic):
+        def forward(self, states, h0=None, episode_starts=None):
+            assert states.shape[0] == 2
+            if h0 is not None:
+                assert h0.shape[1] == 2
+            value, hidden = super().forward(states, h0, episode_starts)
+            if torch.is_grad_enabled():
+                replayed.append(value.detach())
+            else:
+                sampled.append(value)
+                masks.append(np.array(episode_starts))
+            return value, hidden
+
+    monkeypatch.setattr(train, "RecurrentCritic", RecordingCritic)
+    train.train("fake", 2, 4, n_envs=2, episode_steps=4, warmup_steps=0,
+                recurrent=True, lr=0., n_epochs=1, mb_steps=8, wind_sched="cycle:6,7,8,9")
+    torch.testing.assert_close(torch.cat(replayed, dim=1), torch.cat(sampled[::2], dim=1))
+    np.testing.assert_array_equal(np.concatenate(masks[::2], axis=1),
+                                  [[1, 0, 1, 0, 1, 0, 1, 0], [1, 0, 0, 1, 0, 0, 1, 0]])
+
+
+def test_interrupt_saves_parallel_update_and_closes_both_farms(fake_farms, monkeypatch):
+    groups, spawns = fake_farms
+    real_exchange = train.SamplerPool.exchange
+
+    def interrupt(group, command, requests):
+        result = real_exchange(group, command, requests)
+        if command == "step" and len(group.steps) == 1:
+            signal.raise_signal(signal.SIGINT)
+        return result
+
+    monkeypatch.setattr(train.SamplerPool, "exchange", interrupt)
+    options = dict(env_id="fake", iters=3, n_envs=2, n_steps=2, n_epochs=1,
+                   wind_sched="cycle:6,7", warmup_steps=0)
+    hist = train.train(**options)
+    assert len(groups[0].steps) == 2 and hist["run"]["status"] == "interrupted"
+    saved = torch.load(hist["run"]["checkpoint"], weights_only=False)
+    assert resume_counts(saved) == (4, 8)
+    assert [b["discarded_episode_steps"] for b in saved["recovery"]["environments"]] == [0, 2]
+    assert all(driver.closed for _, _, driver in spawns)
+    validate_resume(saved, hist["cfg"], "fixture")
+
+
+def test_concurrent_fastfarm_case_names_preserve_directory_layout(monkeypatch):
+    from wfcrl import interface
+
+    case = SimpleNamespace(simulator="Farm", t_init=3, max_iter=7, dt=1,
+                           num_turbines=3, dict=lambda: {})
+    generated = []
+
+    class CasePath(Exception):
+        pass
+
+    def capture(parameters, output_dir):
+        generated.append(output_dir)
+        raise CasePath
+
+    monkeypatch.setattr(interface, "create_ff_case", capture)
+    monkeypatch.setattr(interface.time, "time", lambda: 1.5)
+    pids = iter((11, 12))
+    monkeypatch.setattr(interface.os, "getpid", lambda: next(pids))
+    for _ in range(2):
+        with pytest.raises(CasePath):
+            interface.FastFarmInterface.from_case(case)
+    for pid, path in zip((11, 12), generated):
+        prefix = f"__simul__/fastfarm/Farm__10s__3T_1.5_{pid}_"
+        assert path.startswith(prefix) and path.endswith("/")
+        assert path[len(prefix):-1].isdigit()
+
+
+def test_worker_launch_uses_one_mpi_rank(monkeypatch):
+    monkeypatch.setenv("WFCRL_MPIEXEC", "/fake/mpi")
+    monkeypatch.setattr(workers.shutil, "which", lambda name: name)
+    argv = workers._worker_command(True, "address", 17)
+    assert argv == ["/fake/mpi", "-n", "1", sys.executable, "-m", "wfrl.fastfarm_workers", "address", "17"]
+    assert not any("train_fastfarm.py" in part for part in argv)
+    assert workers._worker_command(False, "address", 17) == argv[3:]
+
+
+@pytest.mark.parametrize("failure", ["step", "crash", "close"])
+def test_worker_failure_closes_siblings_and_reaps_processes(tmp_path, monkeypatch, failure):
+    script = tmp_path / "worker.py"
+    script.write_text("""
+import os, signal, subprocess, sys, time
+from multiprocessing.connection import Listener
+from pathlib import Path
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+address, index, failure, folder = sys.argv[1:]
+folder = Path(folder)
+with Listener(address, authkey=os.environ['WFRL_FASTFARM_WORKER_TOKEN'].encode()) as server, server.accept() as conn:
+    try:
+        while True:
+            command, payload = conn.recv()
+            if index == '1' and failure == 'crash' and command == 'spawn':
+                child_env = os.environ.copy()
+                del child_env['WFRL_FASTFARM_WORKER_TOKEN']
+                child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'],
+                                         start_new_session=True, env=child_env)
+                (folder / 'orphan').write_text(str(child.pid))
+            if command == 'step':
+                (folder / ('step' + index)).touch()
+                deadline = time.monotonic() + 5
+                while len(list(folder.glob('step*'))) != 2:
+                    if time.monotonic() > deadline:
+                        raise RuntimeError('steps were not sent concurrently')
+                    time.sleep(.01)
+            if index == '1' and command == failure:
+                conn.send((False, 'injected ' + command + ' error'))
+                break
+            if index == '1' and failure == 'crash' and command == 'step':
+                os._exit(19)
+            conn.send((True, [os.environ['OMP_NUM_THREADS'], os.environ.get('PMIX_RANK')]))
+            if command == 'close':
+                break
+    finally:
+        (folder / ('closed' + index)).touch()
+""")
+    monkeypatch.setattr(workers, "_worker_command", lambda mpi, address, seed:
+                        [sys.executable, str(script), address, str(seed), failure, str(tmp_path)])
+    monkeypatch.delenv("OMP_NUM_THREADS", raising=False)
+    if failure == "close":
+        monkeypatch.setenv("OMP_NUM_THREADS", "3")
+    monkeypatch.setenv("PMIX_RANK", "inherited")
+    pool = workers.SamplerPool(2, mpi=True, seed=0)
+    expected_omp = "3" if failure == "close" else "1"
+    assert pool.exchange("spawn", enumerate([None, None])) == [[expected_omp, None]] * 2
+    expected_error = "disconnected|exited" if failure == "crash" else f"injected {failure} error"
+    with pytest.raises(RuntimeError, match=expected_error):
+        pool.exchange("step", enumerate([0, 1]))
+        pool.close()
+    pool.close()
+    assert (tmp_path / "closed0").is_file()
+    assert all(owner.process.poll() is not None and not owner.alive() for owner in pool.owners)
+    if failure == "crash":
+        pid = int((tmp_path / "orphan").read_text())
+        assert not psutil.pid_exists(pid) or psutil.Process(pid).status() == psutil.STATUS_ZOMBIE

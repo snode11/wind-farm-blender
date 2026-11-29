@@ -244,7 +244,7 @@ class FastFarmDriver:
 
     # ------------------------------------------------------------------
     def reset(self, wind_speed=None, wind_direction=None, *, background_bts=None,
-              bts_role="unspecified", upstream_request=None, **wind_parameters):
+              bts_role="unspecified", upstream_request=None, env_seed=None, **wind_parameters):
         """启动工况并返回包含 ``wind_conditions`` 三层记录的测量。
 
         FAST.Farm 仅 WindType=1 应用正有限风速；BTS 风速由算例实际引用文件决定。
@@ -259,6 +259,7 @@ class FastFarmDriver:
         不删除它；wind_conditions 返回独立快照，异常也带同一记录路径。
         upstream_request 保存上层原始配置及用途，不作为求解参数；实际求解请求
         仍由 wind_speed、wind_direction 和 wind_parameters 逐项验证。
+        env_seed 控制环境抽取默认风况时使用的随机数。
         """
         from wfcrl.interface import FastFarmInterface, WindRequestError, _wind_json
         marine = (getattr(self, 'physics_record', None) or {}).get('substructure')
@@ -310,7 +311,8 @@ class FastFarmDriver:
         reset_error = None
         inspection_error = None
         try:
-            self.env.reset(options=options or None)
+            reset_seed = {} if env_seed is None else {"seed": env_seed}
+            self.env.reset(options=options or None, **reset_seed)
             if marine:
                 from wfcrl.fastfarm_physics import configure_physics
                 try:

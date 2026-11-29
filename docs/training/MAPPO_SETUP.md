@@ -175,15 +175,29 @@ python -m wfrl.mappo_central --timesteps 50000 --seed 0
 mpiexec -n 1 python scripts/train/train_fastfarm.py \
   --env Dec_Turb3_Row1_Fastfarm --iters 6 --n-steps 64 \
   --episode-steps 128 --warmup-steps 8 --wind-speed 8 --seed 0
+
+# 两个独立的三机风场，每轮各采 64 步，共 128 个控制步
+python scripts/train/train_fastfarm.py --n-envs 2 \
+  --iters 6 --n-steps 64 --episode-steps 128 --warmup-steps 8 --wind-speed 8
 ```
 
 动态入口默认每回合重新启动后端，warmup 不进入训练统计；`--episode-steps 0` 使用单长回合。`--recurrent` 仅切换 GRU critic，actor 仍是前馈共享网络。源码存在不代表 GRU 优于前馈或 MAPPO 优于 IPPO 已得到对照证据。
+
+### 并行 FAST.Farm 风场
+
+`--n-envs N` 指独立风场数，最小值和默认值都是 1。`--n-steps` 是每轮**每个风场**的控制步数。一次更新使用 `n_steps × N` 个全场样本，再乘每个风场的机组数即为 agent 步数。例如上面的双环境命令每轮采集 128 个控制步、384 个 agent 步。训练历史每轮写一条，风场功率和奖励在全部样本上取均值，`episodes` 合计各环境该轮的截断次数。
+
+单环境 FAST.Farm 的 learner 由 `mpiexec -n 1` 启动，直接持有采样器。多环境时直接用 Python 启动 learner。它为每个风场分别运行 `mpiexec -n 1 <python> -m wfrl.fastfarm_workers …`，通过本机连接发完一批动作再收取结果。每个 worker 管理自己的 FAST.Farm 子进程。启动器优先取 `WFCRL_MPIEXEC`，否则从 `PATH` 查找 `mpiexec`。每个 worker 默认使用 `OMP_NUM_THREADS=1`，显式设置的值优先。每个运行中的三机算例约占 37 MB，N 个约占 `37 × N` MB。默认在回合排空并关闭后清理算例，`--no-purge` 会逐回合累积这些目录。
+
+环境从 0 编号，环境 k 的风况回合序号为 `k, k+N, k+2N, …`。每个环境独立维护奖励整形、折扣回报和 GRU 隐藏状态。GAE 沿各自时间轴计算，截断时用该风场重置前的观测自举。观测和回报的归一化统计汇集所有风场样本。
 
 ### 正式 CLI 的中断与恢复
 
 `train_fastfarm.py` 在训练主线程注册 SIGINT，并在平台提供 SIGBREAK 时注册同一协作式中断处理器（Windows 的 CTRL_BREAK 对应 SIGBREAK）。信号只标记停止请求，采样与优化继续到下一个完整更新边界，随后保存检查点并退出；`save_interval=0` 只关闭定期保存，中断和正常结束仍保存。未完成总目标时，运行记录为 `interrupted`，中断检查点在物理后端关闭之前保存；若完整目标已完成，状态为 `completed`。这不保证求解器阻塞或进程被强制终止时仍能保存。
 
 FAST.Farm MAPPO 的 `--resume-from` 使用明确的 `new_episode_segment`：从已完成训练迭代恢复模型、优化器、归一化、随机状态、奖励整形、累计控制步／agent 步及下一回合风况序号，并开始新的物理回合。恢复段记录父运行、父实验、父检查点摘要及起始计数，不冒充未中断的物理轨迹。未结束回合的物理状态不恢复，丢弃的回合内步数保留在恢复元数据中；这不支持任意控制步的 FAST.Farm 物理状态续接。
+
+单环境的规范配置省略 `n_envs`，显式传入 `--n-envs 1` 与使用默认值生成相同配置。N 大于 1 时，`n_envs` 进入配置和实验身份。每次训练都用实际运行的源码、输入和依赖版本计算 `source_identity`。续训要求风场数和摘要均匹配，修改训练代码会使已有检查点无法续训。多环境检查点按环境编号保存下一个风况回合序号、舍弃的回合内步数和奖励整形状态，各 worker 从自己的下一个物理回合开始。多环境 worker 忽略 SIGINT，由 learner 在完整更新边界保存后统一关闭。
 
 恢复前要求完整、兼容的软件检查点和有效配置／来源身份；只有总目标 `iters` 可以增加，其他有效配置须一致。`validate_resume()` 校验完整迭代数、历史及 `recovery`／`run` 中的累计控制步与 agent 步；`resume_counts()` 还将 `training_progress.step`／`agent_step` 与这两份计数交叉核对。缺少 `training_progress` 时，仅从明确的迭代数、历史配置及维度推导计数。类型非法、计数不一致或参数、模型、优化器、统计不兼容时，在创建后端前拒绝，即使本次没有启用进度输出也执行校验。
 
