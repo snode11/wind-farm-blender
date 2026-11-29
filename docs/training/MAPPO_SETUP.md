@@ -92,7 +92,7 @@ SB3 包装器在自动重置前保存各机组的完整 `terminal_observation`�
 
 `train_fastfarm.py` 使用完整有效配置和源码／实际输入的内容身份确定 `experiment_id`，每次执行另有独立 `run_id`。配置包含训练预算、预热、回合、奖励及其参数、PPO 参数、观测、风况、种子和循环 critic 设置；源码身份覆盖项目训练代码、WFCRL、求解器／模板／风文件及运行依赖。产物名由可读标签、实验摘要和运行 UUID 组成，已有检查点和历史文件不会被静默覆盖。
 
-正式 CLI 的 sampler 在初始化、预热或观测打包失败后关闭已获取的 driver；换回合须确认严格关闭成功。关闭失败保留 driver／runtime 归属并阻止下一回合，初始化清理失败的异常携带 `driver` 或 `sampler` 引用。PPO 的团队优势标准化对单元素使用零标准差，适用于单机单步和单元素尾批。
+正式 CLI 的 sampler 在初始化、预热或观测打包失败后关闭已获取的 driver；换回合须确认严格关闭成功。关闭失败保留 driver／runtime 归属并阻止下一回合，初始化清理失败的异常携带 `driver` 或 `sampler` 引用。
 
 自定义 Scene YAML 的 `dt` 使用有限正整数秒，小数步长在建例前拒绝，算例、运行时和限幅器共用同一时步。非场景 FLORIS 路径将显式 `--wind-direction` 写入调度和实验身份，省略时可由 `preset:veer` 等提供。FAST.Farm 的 `--wind-direction` 设置回合初始来向，固定输入旋转平地布局并校验实际域覆盖。陆上解析风的运行中指令使用场景或驱动 Python API，见[风况合同](FASTFarm风况.md#运行中指定风向)。Bridge Formal 仅接受 FAST.Farm。
 
@@ -105,6 +105,8 @@ Blender Bridge 停止时等待训练线程、隔离 worker 或正式进程清理
 `scripts/analysis/compare_stage3.py` 按相同来源身份及完整公共配置配对零偏航基线与学习策略，仅允许 `policy` 和迭代预算 `iters` 不同；种子、场景、观测、奖励参数和 PPO 参数均须匹配。比较要求完整完成的独立新运行、有效实验身份、匹配预算的有限功率历史和检查点摘要，不将恢复段或缺少身份的历史文件纳入统计。缺少配对或存在多个候选时停止，可重复指定 `--pair <zero_run_id>:<learn_run_id>` 明确选择；同一来源、配置和 seed 只计一对。不同来源或训练预算分别统计，图表只使用通过配对校验的运行。`--last N` 取学习策略末 N 轮，基线取其全部轮次；控制台保留来源、公共配置和双方运行标识。每组至少 2 个 seed 才给判据：增益均值大于各 seed 增益的样本标准差（ddof=1）判为通过。
 
 `--recurrent` 只作用于集中式 critic。采样逐步维护隐藏状态，rollout 边界保留并 detach，回合起点清零；训练使用该 rollout 起点的隐藏状态及逐步回合起点标记。截断的 bootstrap 使用重置前观测和同一历史条件，但不提前消耗下一控制步的隐藏状态。数值一致性不代表 GRU 对前馈网络的控制收益已得到物理训练验证。
+
+单环境 GRU 按时间顺序整批更新。其他配置在每个 PPO epoch 打乱控制步，再均分为大小相差至多一步的小批量。批数按总控制步数除以目标批大小 `mb_steps` 向上取整，恰好多出一步且已有完整批时将这一步并入已有批次。目标为 64 时，128 步分为 64＋64，129 步分为 65＋64。团队优势在各批内标准化，只有一个元素时取零标准差。策略损失、价值损失和熵的日志均按各批实际控制步数加权。
 
 观测统计在当前动作执行后纳入当前原始观测，再计算下一状态的 bootstrap；连续步的 bootstrap 与下一次决策估值使用同一份统计。截断处仍使用 reset 前观测，GAE 递推在回合边界停止。
 
@@ -181,7 +183,7 @@ python scripts/train/train_fastfarm.py --n-envs 2 \
   --iters 6 --n-steps 64 --episode-steps 128 --warmup-steps 8 --wind-speed 8
 ```
 
-动态入口默认每回合重新启动后端，warmup 不进入训练统计；`--episode-steps 0` 使用单长回合。`--recurrent` 仅切换 GRU critic，actor 仍是前馈共享网络。源码存在不代表 GRU 优于前馈或 MAPPO 优于 IPPO 已得到对照证据。
+动态入口默认每回合重新启动后端，`--episode-steps 0` 使用单长回合。零动作预热期间，奖励整形器照常更新逐步参考值或 EMA。`level`、`centered` 和 `reference` 的 `shaper_stats` 仅汇总所有风场的正式控制步，每个风场每步记一条，续训时接续检查点中的记录。`--recurrent` 仅切换 GRU critic，actor 仍是前馈共享网络。源码存在不代表 GRU 优于前馈或 MAPPO 优于 IPPO 已得到对照证据。
 
 ### 并行 FAST.Farm 风场
 

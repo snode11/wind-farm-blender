@@ -22,7 +22,7 @@ from wfrl.policy_actions import (
     PolicyActionContract, duty_headroom, load_action_contract, load_obs_duty_limit,
 )
 from wfrl.safety import control_duty_limit
-from wfrl.rewards import CHOICES as REWARD_CHOICES, make_shaper
+from wfrl.rewards import CHOICES as REWARD_CHOICES, exclude_reward_records, make_shaper
 
 from wfrl import paths, windcond
 from wfrl.fastfarm_workers import LocalSampler, SamplerPool
@@ -189,7 +189,8 @@ class FastFarmSampler:
                                     reward_shaper=self.shaper)
             if wd is not None:
                 reset_options["wind_direction"] = wd
-            self._rt.reset(**reset_options)      # 内部含 warmup
+            with exclude_reward_records(self.shaper):
+                self._rt.reset(**reset_options)      # 内部含 warmup
             self.drv = self._rt.driver
             self.n = sc.n
             m = self._rt.last_measure
@@ -201,10 +202,11 @@ class FastFarmSampler:
                                       load_coef=self.load_coef,
                                       reward_shaper=self.shaper, **kw)
             self.n = self.drv.n
-            m = (self.drv.reset(**reset_options) if self.wind_time_series is not None
-                 else self.drv.reset(wind_speed=ws, wind_direction=wd, **reset_options))
-            for _ in range(self.warmup):             # 建立瞬态：空转、丢弃
-                m = self.drv.step(np.zeros(self.n))
+            with exclude_reward_records(self.shaper):
+                m = (self.drv.reset(**reset_options) if self.wind_time_series is not None
+                     else self.drv.reset(wind_speed=ws, wind_direction=wd, **reset_options))
+                for _ in range(self.warmup):
+                    m = self.drv.step(np.zeros(self.n))
         if self.obs_duty:
             limit = control_duty_limit(m, "yaw")
             if self.obs_duty_limit is not None and self.obs_duty_limit != limit:
@@ -760,7 +762,10 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
                     minibatches = [slice(None)]
                 else:
                     idx = np.random.permutation(batch_steps)
-                    minibatches = (idx[s:s + mb_steps] for s in range(0, batch_steps, mb_steps))
+                    full_batches, remainder = divmod(batch_steps, mb_steps)
+                    # A lone extra control step shares a batch for advantage normalization.
+                    n_batches = max(1, full_batches + (remainder > 1))
+                    minibatches = np.array_split(idx, n_batches)
                 for mb in minibatches:
                     dist = actor.dist(obs_t[mb])
                     new_logp = dist.log_prob(act_t[mb]).sum(-1)
@@ -789,8 +794,7 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
                     batch_sizes.append(ratio.shape[0])
 
             ev = 1.0 - np.var(ret - B_val) / (np.var(ret) + 1e-8)
-            weights = batch_sizes if n_envs > 1 else None
-            mpg, mvl, ment = (float(np.average(log, weights=weights)) if log else float("nan")
+            mpg, mvl, ment = (float(np.average(log, weights=batch_sizes)) if log else float("nan")
                               for log in (pg_log, v_log, ent_log))
             if progress is not None:
                 progress.iteration_stats(it, B_power.mean(), B_rew.mean(),

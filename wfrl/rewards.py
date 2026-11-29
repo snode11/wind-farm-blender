@@ -32,9 +32,12 @@ r̃_t = (r_t − r_{t−1}) / r_{t−1}。定常来流下 r_t 几乎不动,信�
 若每回合把基线清零,前 1/α 步的奖励全是"相对 0 的偏差",相当于给每个回合开头
 塞一个与策略无关的巨大信号 —— 正是我们要修掉的那类污染。
 
-诊断:每个整形器都记 `raw`/`shaped` 两串,`stats()` 给出均值/标准差,
-`scripts/experiments/exp_reward_shaper.py` 用它量各整形器对来流变化的敏感度。
+`level`、`centered` 和 `reference` 记录 `raw` 与 `shaped`，由 `stats()` 汇总。
+FAST.Farm 训练仅统计正式控制步，预热奖励仍用于更新整形器的参考值。
+`scripts/experiments/exp_reward_shaper.py` 用模拟风速爬升时的折现回报增量和湍流扰动下的奖励标准差，比较各整形器对来流变化的敏感度。
 """
+from contextlib import contextmanager
+
 import numpy as np
 
 class RewardShaper:
@@ -86,6 +89,20 @@ class _Recording(RewardShaper):
                 "raw_mean": float(r.mean()), "raw_std": float(r.std()),
                 "shaped_mean": float(s.mean()), "shaped_std": float(s.std()),
                 "shaped_absmax": float(np.abs(s).max())}
+
+
+@contextmanager
+def exclude_reward_records(shaper):
+    """Discard diagnostic samples from this block while retaining the shaping state."""
+    if not isinstance(shaper, _Recording):
+        yield
+        return
+    start = len(shaper.raw)
+    try:
+        yield
+    finally:
+        del shaper.raw[start:]
+        del shaper.shaped[start:]
 
 
 class Level(_Recording):
