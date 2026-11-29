@@ -174,7 +174,7 @@ def build_plan(scene, items, passes=PASSES_PER_SNAPSHOT):
         synth.apply_settings(settings, saved)
     joined = planning.concat_plans(plans)
     for segment, snapshot in zip(joined['segments'], items):
-        segment['settings'] = snapshot
+        segment['settings'] = dict(rolling_shutter_ms=0.0) | snapshot
     return joined
 
 
@@ -208,7 +208,8 @@ def _prepare_recording(scene, joined, job, size, passes):
         renderer=export._gpu_renderer(),
         note='合成示意画面：按记录的设置分段，一次渲染输出；每段在叶片不在画面时切换设置与背景。'
              '帧率、运动模糊与快门整段沿用第一条记录。',
-        coordinates=export.COORDINATES, frame_aspect=aspect, frame_px_per_height=scale, frame_offset_y_px=offset,
+        coordinates=export.COORDINATES, rolling_shutter=export.geometry.READOUT_CONVENTION,
+        frame_aspect=aspect, frame_px_per_height=scale, frame_offset_y_px=offset,
         passes_per_snapshot=int(passes), plan={k: v for k, v in joined.items() if k != 'segments'},
         segments=segments, frames_state=export.frame_records(joined, *size, aspect))
 

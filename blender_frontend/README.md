@@ -141,10 +141,10 @@
 | --- | --- |
 | [shapes.py](wfrl_blender/down_synth/shapes.py) | 读取 `assets/down_synth/blade_outlines.json`（`wfrl.down_synth.blade_outline.v2`），按挠度等级插值参考轮廓与叶尖色带 |
 | [plan.py](wfrl_blender/down_synth/plan.py) | 解析形态序列、安排与拼接划过计划（`wfrl.down_synth.plan.v2`），`state_at()` 按时刻给出轨迹位置、挠度、摆动和爬升 |
-| [geometry.py](wfrl_blender/down_synth/geometry.py) | `blade_outline(state, aspect)` 计算渲染与标注共用的叶片轮廓，`visible_bbox_px()` 裁切输出画框内的轮廓 |
+| [geometry.py](wfrl_blender/down_synth/geometry.py) | `blade_outline()` 计算单一姿态的轮廓，`exposure_outline()` 按快门与输出尺寸生成渲染和标注共用的条带，并计算画内边界框 |
 | [textures.py](wfrl_blender/down_synth/textures.py) | 生成程序地面（斑块、划痕、车辙、盐碱斑、碎石）与塔筒污渍纹理，计算图片适配的 UV 变换 |
 | [scene.py](wfrl_blender/down_synth/scene.py) | 搭建场景与材质，按帧更新网格、背景、天气与文字 |
-| [post.py](wfrl_blender/down_synth/post.py) | 构建每个场景专属的相机合成树，处理光学模糊、暗角、调色、感测器噪声与 OSD 文字 |
+| [post.py](wfrl_blender/down_synth/post.py) | 构建每个场景专属的相机合成树，处理镜头水滴、光学模糊、暗角、调色、感测器噪声与 OSD 文字 |
 | [export.py](wfrl_blender/down_synth/export.py) | EEVEE 动画渲染、MP4／PNG 及 JSON 发布、导出状态与临时资源清理 |
 | [recorder.py](wfrl_blender/down_synth/recorder.py) | 记录设置快照，按快照分段连续导出 |
 | [ui.py](wfrl_blender/down_synth/ui.py) | `Scene.wfrl_synth` 属性组、操作器与面板 |
@@ -153,25 +153,27 @@
 
 `shapes.py`、`plan.py`、`geometry.py` 和 `textures.py` 均可在 Blender 以外使用。六种参考等级的轮廓来自相应现场帧的原始分辨率叶片掩膜。资源以原帧高度为单位，`reference_tip` 是原帧叶尖位置，`grid` 是各行距叶尖的纵向距离，`left`／`right` 是外缘相对叶尖的水平偏移。边界沿弧长高斯平滑，叶尖附近收窄平滑宽度，陡边回折用单调曲线衔接，原帧下缘以外沿末端切线外推。`tip_bands` 存储等级 1～4 的红、白、红色带下端位置。中间等级对相邻参考轮廓和色带位置做线性插值。扩展仅分发量取的数值。
 
-画面坐标 `(u, v)` 以合成画面高度为单位，原点在左上角，`u` 向右，`v` 向下。场景宽高比 `aspect` 存在 `wfrl_down_synth_aspect`。`blade_outline()` 返回每行的左缘 `u`、右缘 `u` 和行坐标 `v`，其中包含叶尖摆动和整支叶片的爬升。`scene._blade_update()` 把轮廓映射为世界坐标 `(u − aspect/2, 0.5 − v)`。条带网格按资源 `grid` 建两列，当前为 1301 行。划过时以 `foreach_set` 更新顶点及 `band`、`band_mix`、`highlight` 点属性，划过间隙将叶片和共享网格的阴影对象移出画面。
+画面坐标 `(u, v)` 以合成画面高度为单位，原点在左上角，`u` 向右，`v` 向下。场景宽高比 `aspect` 存在 `wfrl_down_synth_aspect`。全局快门按同一姿态计算资源 `grid` 上 1301 行的左右轮廓，含叶尖摆动与整支叶片的爬升。卷帘按裁切后的输出行分别计算姿态，在行内保留参考轮廓的折点。`_blade_update()` 将条带映射为世界坐标 `(u − aspect/2, 0.5 − v)`。重建卷帘拓扑时仅在 `face_starts` 指定的位置连面，使相邻行的姿态跃变保持分开。叶片和阴影共享网格，阴影用对象自己的材质。没有采到叶片时将两者移出画面。
 
-`wfrl_down_synth=True` 标识合成场景。正交相机俯视使用自发光材质的平面，采用 Standard 视图变换。从地面向相机依次为地面、叶片阴影、远雾、塔筒及底缘阴影、叶片、近雾、雨、雪、镜头水滴与光晕。场景结构版本为 `SCENE_VERSION=6`，Look 与 Lights 节点组版本为 `LOOK_VERSION=5`。旧场景、缺少所需对象或水滴材质不兼容时须在面板点“重新创建场景”。重建按默认设置创建场景，保留其他场景仍引用的资源及返回原场景的入口。
+`wfrl_down_synth=True` 标识合成场景。正交相机俯视使用自发光材质的平面，采用 Standard 视图变换。从地面向相机依次可见地面、叶片阴影、远雾、塔筒及底缘、叶片、近雾、雨雪与光晕。场景结构版本为 `SCENE_VERSION=7`，Look 与 Lights 节点组版本为 `LOOK_VERSION=5`。旧场景须在面板点“重新创建场景”。第 7 版也会检查所需对象、水滴场及其合成通道、雾材质的 `Fog U`、`Fog V`、`Time` 和合成树的 `Sensor sequence`。重建按默认设置创建场景，保留其他场景仍引用的资源及返回原场景的入口。
 
 #### 成像、照明与天气
 
-场景表面先受光，EEVEE 将表面与透明层渲染为一张图像。`scene.compositing_node_group` 随后依次执行光学高斯模糊、暗角、饱和度、对比度、色调、感测器噪声和 OSD 文字叠加。引用 `WFRL_Synth_Look` 和 `WFRL_Synth_Lights` 的材质共享表面曝光与灯光设置，每个场景有自己的相机合成树。
+场景表面先受光，EEVEE 将地面、塔筒、叶片、阴影、雾、雨雪与光晕渲染进完整图像（Combined）。`scene.compositing_node_group` 先用这张图像合成镜头水滴的折射偏移、失焦与受光边缘，再依次执行全画面光学高斯模糊、暗角、饱和度、对比度、色调、感测器噪声和 OSD 文字叠加。引用 `WFRL_Synth_Look` 和 `WFRL_Synth_Lights` 的材质共享表面曝光与灯光设置，每个场景有自己的相机合成树。
+
+地面、塔筒、塔筒底缘和叶片的不透明材质共享本场景的 `Drop field` 节点组。离相机最近的不透明表面写入两个自定义颜色通道（AOV）。`Lens optics` 携带折射偏移与覆盖率，`Lens rim` 携带边缘的受光亮度与混合权重。新增不透明材质须在 `_drop_passes()` 接入同一水滴场并写入这两个 AOV，否则其覆盖的像素会缺少水滴效果。雾、阴影和雨雪随 Combined 一起折射。
 
 `WFRL_Synth_Lights` 将世界坐标转入矩形灯的局部坐标系。以半宽和半高归一化后，到灯心的距离为 r。软边矩形乘 `max(0, 1 − fill_falloff × r²)` 得到共享遮罩 `FillMask`。遮罩乘地面照度得到 `Fill`。最多 4 处椭圆强光叠加为 `Spots`，各灯可带高斯光晕。`_emit(..., lit=...)` 和水滴材质使用下表的 Look 端口。表面颜色乘以环境增益与局部增益之和。关闭矩形补光时，`Fill`、`BladeFill` 和 `TowerFill` 均为零。
 
 | 受光端口 | 对象 | 环境增益 | 局部光照增益 |
 | --- | --- | --- | --- |
-| `Ground` | 地面、水滴内部采样的地面 | `Gain` | `Fill + Spots` |
+| `Ground` | 地面 | `Gain` | `Fill + Spots` |
 | `Blade` | 叶片 | `BladeGain` | `FillMask × BladeFill + Spots` |
 | `Tower` | 塔筒 | `Gain` | `FillMask × TowerFill + Spots` |
 | `Weather` | 雨丝、雪花、水滴边缘 | `Gain` | `WeatherLight × (FillMask × BladeFill + Spots)` |
 | `Fog` | 远雾、近雾 | `Gain` | `FogLight × (Fill + Spots)` |
 
-叶片阴影按“阴影偏移”平移，透明度取决于矩形补光占地面亮度的比例、阴影浓度和叶缘渐变。远、近雾面采样同一雾纹。地面叠加两层后得到总雾量，叶片和塔筒只叠加近雾。以下设置随录制快照保存，在普通导出 JSON 的 `imaging` 和录制导出的 `segments[i].imaging` 中可查。
+叶片阴影按“阴影偏移”平移，透明度取决于矩形补光占地面亮度的比例、阴影浓度和叶缘渐变。远、近雾面按相同的 `Fog U`、`Fog V` 与 `Time` 采样同一雾纹。地面叠加两层后得到总雾量，叶片和塔筒只叠加近雾。以下设置随录制快照保存，在普通导出 JSON 的 `imaging` 和录制导出的 `segments[i].imaging` 中可查。
 
 | `Scene.wfrl_synth` 字段 | 默认值 | 含义 |
 | --- | --- | --- |
@@ -183,14 +185,18 @@
 | `ir_red_level` | 0.85 | 红外模式下红漆亮度与白漆亮度之比，取 0～1.2。默认比值为建模假设，待现场红外画面确认。 |
 | `precip_mode` | `SCREEN` | 雨按倾角下落、雪向下飘动。`NADIR` 使雨雪沿射线汇向消失点，越近移动越慢、投影越小。 |
 | `nadir_u`、`nadir_v` | 1.34、0.21 | `NADIR` 消失点距画面左缘、上缘的距离，均以画面高度为单位，允许位于画外。默认点取参考画幅塔筒底缘中点，为建模假设，待现场降水画面确认。 |
+| `weather_seed` | 1 | 决定雨雪、水滴位置以及雾纹与感测器噪声的采样地址。同一设置、种子与输出帧可复现。不同种子独立取样，生成各自的雾纹和噪声序列。 |
+| `rolling_shutter_ms` | 0 ms | 裁切后从首行中心到末行中心的读出时间，范围 0～50 ms。0 为全局快门。默认值为假设，待现场画面及相机规格确认。 |
 
-雨雪的投影拖影按画面高度计。设 v 为投影速度（画面高度／秒），曝光秒数 t 为 `shutter / 有效帧率`，其中有效帧率为 `render.fps / render.fps_base`。雨丝全长为 `max(0.004, v × t)`。雪花保留本体直径，沿运动方向的全长为 `2 × 投影半径 + v × t`。两者在关闭叶片运动模糊时仍随快门和帧率变化。镜头水滴按天气种子确定位置、下滑速度和再出现时间。其内部从当前地面纹理向滴心收缩取样，再平均九个圆盘样本，使纹理放大、失焦。水滴和地面共用图片适配变换，水滴覆盖叶片时仅近似显示背景。
+雨雪的投影拖影按画面高度计。设 v 为投影速度（画面高度／秒），曝光秒数 t 为 `shutter / 有效帧率`，其中有效帧率为 `render.fps / render.fps_base`。雨丝全长为 `max(0.004, v × t)`。雪花保留本体直径，沿运动方向的全长为 `2 × 投影半径 + v × t`。两者在关闭叶片运动模糊时仍随快门和帧率变化。
+
+镜头水滴按 40 个固定槽生成。天气种子、槽位与下滑周期共同决定水滴位置、半径与速度。`lens_drops` 启用前 `round(40 × lens_drops)` 个槽，调节密度时，共有槽中的水滴沿原轨迹移动。`_set_drop_field()` 将活动槽的椭圆投影写入水滴场，并清除停用槽的影响。滴内取滴后景物的颜色，边缘按 `Weather` 端口受光。
 
 #### 相机合成
 
 - **光学模糊与暗角。** `blur_px` 以 2688 像素宽为基准，合成树的高斯半径为 `0.845 × blur_px × 输出宽 / 2688` 像素。EEVEE 的 `render.filter_size` 在合成场景及导出中设为 1.5 px，用于几何抗锯齿。模糊后按距光心的归一化半径施加暗角，r ≤ 0.35 保持亮度，超出后按 `vignette × ((r − 0.35) / 0.75)²` 衰减，衰减量最多为 1。
 - **全画面调色。** 在线性 RGB 中按 Rec.709 求亮度 `Y = 0.2126 R + 0.7152 G + 0.0722 B`。对每个通道 C 计算 `Y + saturation × (C − Y)`，再以线性 0.18 为枢轴、`1 + contrast` 为斜率调整对比度，最后逐通道乘 `tint`。
-- **感测器噪声。** `noise` 表示线性 18% 灰处的总标准差除以 0.18，`read_noise` 是线性绝对读出标准差。令 `s = 0.18 × noise`、`r = min(read_noise, s)`、`k = (s² − r²) / 0.18`。对调色后的各通道取 `L = max(通道值, 0)`，噪声标准差为 `√(k × L + r²)`。RGB 共用同一个零均值、单位方差的样本，灰阶保持中性。`noise=0` 时两项均为零。每个输出像素按帧采样，空网格 `WFRL_Synth_Noise` 的材质值 `Time` 跟随整帧曝光时刻。
+- **感测器噪声。** `noise` 表示线性 18% 灰处的总标准差除以 0.18，`read_noise` 是线性绝对读出标准差。令 `s = 0.18 × noise`、`r = min(read_noise, s)`、`k = (s² − r²) / 0.18`。对调色后的各通道取 `L = max(通道值, 0)`，噪声标准差为 `√(k × L + r²)`。RGB 共用同一个零均值、单位方差的样本，灰阶保持中性。`noise=0` 时两项均为零。`_prepare_noise_clock()` 按 `weather_seed` 和整帧时刻设置 `Sensor sequence` 的空间偏移与噪声时间坐标，同一帧的曝光子采样共用该时钟。
 - **OSD 与预览。** 时间戳和相机标签由 `CompositorNodeStringToImage` 在合成分辨率栅格化，最后叠到画面上。进入场景时视口切到材质预览，相机视图启用 `shading.use_compositor='CAMERA'`。视口缩放与实际显示像素的对应关系尚未实测。
 
 #### 成像预设噪声
@@ -227,15 +233,15 @@
 
 “更新背景”刷新列表选中项。程序项原位重算地面与塔筒纹理，图片项按文件路径重读。编辑、刷新或删除背景时，`prune_background_images()` 回收已无合成场景列表引用且 Blender 用户数为零的本地程序地面和塔筒图片。其他场景列表、材质引用的图片以及外部载入的图片均保留。导出期间跳过回收。
 
-`background_mode` 支持 `FIXED`、`SEQUENCE`、`RANDOM`。后两者按当前或下一次划过的索引和 `background_passes` 选择背景，导出前 `prepare_backgrounds()` 预载各项。EEVEE 在 `render_pre` 锁定输出帧，按该帧选择录制段、背景和天气。叶片按 `frame_current + frame_subframe` 的曝光采样时刻移动。`sync_weather_inputs` 在 `depsgraph_update_pre` 与 `frame_change_post` 同步水滴的背景采样和降水曝光，使同帧的背景或快门／帧率调整也能生效。这两项均由场景的 `register_handlers()` 注册，卸载时由 `unregister_handlers()` 移除。
+`background_mode` 支持 `FIXED`、`SEQUENCE`、`RANDOM`。后两者按当前或下一次划过的索引和 `background_passes` 选择背景，导出前 `prepare_backgrounds()` 预载各项。EEVEE 在 `render_pre` 锁定输出帧，按该帧选择录制段、背景与天气。水滴位置在同一帧的曝光子采样期间固定。叶片随 `frame_current + frame_subframe` 移动，启用卷帘时，各行在该子采样时刻上叠加自己的读出延迟。`sync_weather_inputs` 在 `depsgraph_update_pre` 与 `frame_change_post` 同步水滴可见性，并在同帧快门或帧率变化时更新雨雪的投影拖影。
 
-`_stage_post()` 按目标帧取该段的模糊、暗角、调色、噪声与文字。动画在 `render_init` 准备首个输出帧，在 `render_write` 准备下一输出帧，以供合成器预读。`render_pre` 按当前帧准备，时间线单帧渲染使用当前帧的时间戳与噪声种子。结束或取消后释放锁定帧，合成参数回到时间线当前帧。
+`_stage_post()` 按目标帧取该段的模糊、暗角、调色、噪声参数、`weather_seed` 与文字。动画在 `render_init` 准备首个输出帧，在 `render_write` 准备下一输出帧，以供合成器预读。`render_pre` 按当前帧准备，时间线单帧渲染使用当前帧的时间戳与噪声种子。结束或取消后释放锁定帧，合成参数回到时间线当前帧。
 
 #### 录制与导出
 
 开始记录时保存当前设置，计时器每 0.5 秒比较一次。相对上一条发生变化并稳定 2 秒的设置形成新快照，手动结束时补记最后一次不同的设置。`scene.settings_dict()` 将 RNA 集合写成字典列表，`apply_settings()` 通过 `quiet()` 抑制写回期间的 UI 回调。快照以 JSON 存在 `wfrl_down_synth_snapshots`，排除 UI 选择 `spot_index` 和导出选项 `export_format`、`export_scale`、`record_passes`。活动录制状态只在内存中，载入 `.blend` 前 `load_pre` 停止录制并注销计时器。
 
-录制面板的“每条划过次数”对应 `record_passes`，范围 1～50，默认 3。导出操作器把当前值统一传给各快照，面板按快照数乘当前值显示总划过数。`recorder.build_plan()` 将每条快照存入 `segments[i].settings`，以 `PASSES` 建段并拼接。导出格式与尺寸取导出面板当前值。录制快照中只有帧率、运动模糊开关与快门整段沿用第一条。`render_level_differences()` 比较这三项，面板和成功导出提示会列出差异。光学模糊、暗角、调色、感测器噪声和 OSD 文字按段生效。
+录制面板的“每条划过次数”对应 `record_passes`，范围 1～50，默认 3。导出操作器把当前值统一传给各快照，面板按快照数乘当前值显示总划过数。`recorder.build_plan()` 将每条快照存入 `segments[i].settings`，以 `PASSES` 建段并拼接。导出格式与尺寸取导出面板当前值。只有帧率、运动模糊开关与快门曝光时长（`shutter`）整段沿用第一条。`render_level_differences()` 比较这三项，面板和成功导出提示会列出差异。卷帘读出时间（`rolling_shutter_ms`）、天气种子、光学模糊、暗角、调色、感测器噪声和 OSD 文字按段生效。缺少卷帘字段的快照按 0 ms 读取。
 
 普通与录制导出共用一次同步的 `render.render(animation=True)` 调用，通过 `temp_override(scene=...)` 指定场景。MP4 直接编码为 H.264，PNG 序列输出至 `<名称>_frames/`。窗口等待渲染完成，`render_post` 更新进度。`EXPORT_SIZES` 提供 2688 × 1520、1280 × 720 和 1344 × 760。输出宽度覆盖整幅合成画面，垂直方向按中心对齐。
 
@@ -243,17 +249,26 @@
 
 普通导出使用 `wfrl.down_synth.export.v1`，录制导出使用 `wfrl.down_synth.recording.v1`。两种 JSON 均记录计划、成像参数、渲染器和 `frames_state`。录制 JSON 另存 `passes_per_snapshot` 以及每段的帧范围、快照与背景。输出像素原点在左上，x 向右、y 向下。`frame_px_per_height = 输出宽度 / aspect`，`frame_offset_y_px = (输出高度 − frame_px_per_height) / 2`。
 
+普通 JSON 的 `imaging.rolling_shutter_ms` 和录制 JSON 的 `segments[i].imaging.rolling_shutter_ms` 给出对应的读出时长。两者的顶层 `rolling_shutter` 对象约定如下。
+
+| 字段 | 取值与含义 |
+| --- | --- |
+| `direction`、`frame_time_reference`、`row_index` | `top_to_bottom` 自上而下读出。`first_output_row_center` 将帧时刻定义为裁切后输出首行的中心时刻。`zero_based_after_crop` 从该行起按 0 编号。 |
+| `row_time_s`、`outside_frame` | 行时刻为 `time_s + rolling_shutter_ms / 1000 × row / max(output_height − 1, 1)`。画外部分按 `nearest_output_row_time` 使用最近输出行的时刻。 |
+| `segment_boundary` | 各行只采样该输出帧所属段的划过。 |
+| `pose_reference`、`tip_px` | 姿态取采到的最上方叶片截面的读出时刻，叶尖坐标取该截面裁切前的左端点。 |
+
 | 逐帧标注 | 含义 |
 | --- | --- |
-| `visible` | 该帧时刻是否处于计划的一次划过内。划过期间叶片也可能完全在输出画框外。 |
-| `tip_px` | 划过期间，取共享轮廓首行左顶点的输出像素坐标，含横向摆动和纵向爬升，四舍五入至 0.01 px，可在画外。`climb_px` 单列纵向爬升，向下为正。 |
-| `blade_bbox_px` | 叶片轮廓与输出画框相交部分的 `[x0, y0, x1, y1]`，按轮廓边与画框的交点计算，向外取整至 0.01 px。右、下边界分别可取输出宽、高。完全出画或处于划过间隙时省略。 |
+| `visible` | 该帧的全局快门或逐行读出是否采到叶片轮廓。采到的轮廓也可能完全在输出画框外。 |
+| `tip_px` | 渲染所用轮廓最上方截面的左端点，含横向摆动与爬升，四舍五入至 0.01 px，可在画外。`climb_px` 单列该姿态的纵向爬升，向下为正。 |
+| `blade_bbox_px` | 同一渲染轮廓与输出画框相交部分的 `[x0, y0, x1, y1]`。卷帘按行裁切各条带，结果向外取整至 0.01 px。右、下边界可取输出宽、高。轮廓与画框没有交集时省略。 |
 
-主机测试覆盖轮廓与计划、像素标注与录制、灯光预设、雨雪投影速度与快门、水滴轨迹，以及各预设的 18% 灰噪声与读出底噪。[计划测试](tests/test_down_synth_plan.py) · [标注与录制测试](tests/test_down_synth_labels.py) · [预设与降水测试](tests/test_down_synth_light.py) · [天气与曝光测试](tests/test_down_synth_weather.py) · [感测器噪声测试](tests/test_down_synth_post.py)
+主机测试覆盖轮廓与计划、像素标注与录制、灯光预设、雨雪投影速度与快门、水滴轨迹、18% 灰噪声与读出底噪，并将卷帘条带与每行时刻独立求得的轮廓比对。[计划测试](tests/test_down_synth_plan.py) · [标注与录制测试](tests/test_down_synth_labels.py) · [预设与降水测试](tests/test_down_synth_light.py) · [天气与曝光测试](tests/test_down_synth_weather.py) · [感测器噪声测试](tests/test_down_synth_post.py) · [卷帘与种子测试](tests/test_down_synth_shutter.py)
 
 Blender 后台回归比对实际网格顶点与 JSON 投影，检查成像预设与补光、MP4／PNG 输出、录制分段、序列化异常收尾和载入文件停止录制。界面回归检查场景重建与共享数据、图片适配与刷新、程序纹理回收、录制面板和跨段曝光采样。[渲染与导出回归](tests/blender/down_synth_regression.py) · [界面与曝光回归](tests/blender/down_synth_ui_regression.py)
 
-成像回归读取灰阶、色块、黑白边缘与文字，核对光学模糊随输出宽度的变化、暗角、调色、噪声统计和 OSD，并比对录制第二段指定帧的动画与单帧像素。照明与天气回归测量旋转补光衰减、远近雾受光、红外色带亮度比、雨雪曝光长度以及水滴的位移、模糊和放大。[成像像素回归](tests/blender/down_synth_look_regression.py) · [照明像素回归](tests/blender/down_synth_light_regression.py) · [天气像素回归](tests/blender/down_synth_weather_regression.py)
+成像回归读取灰阶、色块、黑白边缘与文字，核对光学模糊随输出宽度的变化、暗角、调色、噪声统计和 OSD，并比对录制第二段指定帧的动画与单帧像素。照明与天气回归测量补光衰减、雾与红外受光、雨雪曝光长度及镜头水滴，并在 20 ms 卷帘下比对叶片边缘有无水滴的像素。卷帘回归测量跨行位移、叶尖与边界框、跨段读出和不同种子的噪声与雾纹。[成像像素回归](tests/blender/down_synth_look_regression.py) · [照明像素回归](tests/blender/down_synth_light_regression.py) · [天气像素回归](tests/blender/down_synth_weather_regression.py) · [卷帘与种子像素回归](tests/blender/down_synth_shutter_regression.py)
 
 ## 源码资源生命周期
 

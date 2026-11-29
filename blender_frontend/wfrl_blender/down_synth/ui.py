@@ -267,6 +267,9 @@ class WFRL_SynthSettings(bpy.types.PropertyGroup):
     motion_blur: BoolProperty(**_look(name='运动模糊', default=False))
     shutter: FloatProperty(**_look(name='快门', description='每帧曝光时长（帧）。雨丝长度与雪花拖影始终按此时长计算',
                                    default=.5, min=.05, max=2.0))
+    rolling_shutter_ms: FloatProperty(**_look(name='卷帘读出时间 (ms)', default=0.0, min=0.0, max=50.0,
+                                              description='读出时间，待现场相机规格确认。0 为全局快门。帧时刻对应裁切后输出首行中心，'
+                                                          '自上而下读至末行。录制时按段生效。默认值为假设，待现场画面确认'))
     weather_seed: IntProperty(**_look(name='天气种子', default=1, min=0))
 
     # Lights.
@@ -733,6 +736,7 @@ class WFRL_PT_DownSynthLook(_Sub):
         row = layout.row()
         row.prop(settings, 'motion_blur')
         row.prop(settings, 'shutter', text='快门')
+        layout.prop(settings, 'rolling_shutter_ms')
         layout.prop(settings, 'weather_seed')
 
 

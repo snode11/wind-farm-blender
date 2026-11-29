@@ -93,7 +93,9 @@ def _grade(n, image):
 def _sensor(n, image, coords):
     # A common unit-variance sample preserves monochrome infrared. Each channel uses its own signal level.
     random = n.node('ShaderNodeTexWhiteNoise', 'Sensor white noise', noise_dimensions='4D')
-    n.link(coords.outputs['Pixel'], random.inputs['Vector'])
+    address = n.node('ShaderNodeVectorMath', 'Sensor sequence', operation='ADD')
+    n.link(coords.outputs['Pixel'], address.inputs[0])
+    n.link(address.outputs[0], random.inputs['Vector'])
     n.link(n.value('Exposure time', 0), random.inputs['W'])
     draws = n.node('ShaderNodeSeparateXYZ')
     n.link(random.outputs['Color'], draws.inputs[0])

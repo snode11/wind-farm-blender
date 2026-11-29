@@ -128,6 +128,8 @@ REGRESSIONS = (
                      'recorded segment boundaries in EEVEE motion-blur renders.'),
     Regression('down_synth_look_regression.py', 'DOWN_SYNTH_LOOK_PASS', 'result.json',
                scope='EEVEE pixel measurements of radial falloff, sensor noise, linear desaturation and export blur.'),
+    Regression('down_synth_shutter_regression.py', 'DOWN_SYNTH_SHUTTER_PASS', 'result.json',
+               scope='Down synth EEVEE pixels for seeded noise and fog, rolling blade edges and tip labels.'),
     Regression('triple_down_rig_regression.py', 'TRIPLE_DOWN_RIG_PASS', 'result.json', timeout_s=600,
                scope='T1 three-camera Down rig and shake amplitude by rotor speed.'),
     Regression('live_stream_register.py', 'LIVE_STREAM_REGISTER_PASS', None,

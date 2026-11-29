@@ -12,6 +12,7 @@ a pass may leave the straight track while the tip crosses a window centred on th
 vertical centre line: the blade, shape unchanged, moves up or down in stair
 steps or saw teeth (:func:`climb_offset`).
 """
+from bisect import bisect_left
 from dataclasses import asdict, dataclass, field
 import math
 import random
@@ -332,29 +333,50 @@ def _segment_window(plan, entry):
     return frame_time(plan, first), last / plan['fps']
 
 
+def readout_passes(plan, start, end, segment=None):
+    """Passes overlapping a row readout, with inclusive times inside their own segment."""
+    passes = plan['passes']
+    first = bisect_left(passes, start, key=lambda entry: entry['t_exit'])
+    for index in range(first, len(passes)):
+        entry = passes[index]
+        if entry['t_enter'] > end:
+            break
+        if plan.get('segments') and segment is not None and entry['segment'] != segment:
+            continue
+        lo, hi = _segment_window(plan, entry)
+        lo = max(start, entry['t_enter'], lo)
+        hi = min(end, entry['t_exit'], math.nextafter(hi, -math.inf))
+        if lo <= hi:
+            yield entry, lo, hi
+
+
+def pass_pose(plan, entry, time_s):
+    """Tip translation, lateral sway and climb for a sample of a known pass."""
+    aspect, config = plan['aspect'], plan['config']
+    amplitude = entry.get('tip_sway', config.get('tip_sway', 0.0))
+    frequency = entry.get('tip_sway_hz', config.get('tip_sway_hz', 0.0))
+    u = aspect / 2 - entry['speed'] * (time_s - entry['t_center'])
+    sway = amplitude * math.sin(2 * math.pi * (frequency * (time_s - entry['t_enter']) + entry['sway_phase']))
+    climb = climb_offset(entry, u, aspect)
+    return u, track_v(entry, u, aspect) + climb, sway, climb
+
+
 def state_at(plan, time_s):
     """Tip position, deflection level and tip sway at a time; ``visible`` is False between passes.
 
     ``tip_sway`` is the lateral offset of the tip point (frame heights, right positive);
     the outline bends by it over ``shapes.TIP_SWAY_LENGTH`` below the tip.
     """
-    aspect = plan['aspect']
-    config = plan['config']
     for entry in plan['passes']:
         if entry['t_enter'] <= time_s <= entry['t_exit']:
             start, end = _segment_window(plan, entry)
             if not start <= time_s < end:
                 continue
-            # Joined plans carry the sway of their own segment on each pass.
-            amplitude = entry.get('tip_sway', config.get('tip_sway', 0.0))
-            frequency = entry.get('tip_sway_hz', config.get('tip_sway_hz', 0.0))
-            u = aspect / 2 - entry['speed'] * (time_s - entry['t_center'])
+            u, v, sway, climb = pass_pose(plan, entry, time_s)
             progress = (entry['u_enter'] - u) / (entry['u_enter'] - entry['u_exit'])
-            sway = amplitude * math.sin(2 * math.pi * (frequency * (time_s - entry['t_enter']) + entry['sway_phase']))
-            climb = climb_offset(entry, u, aspect)
-            return dict(visible=True, pass_index=entry['index'], tip_u=u, tip_v=track_v(entry, u, aspect) + climb,
+            return dict(visible=True, time_s=time_s, pass_index=entry['index'], tip_u=u, tip_v=v,
                         level=entry['level'], tip_sway=sway, climb=climb, progress=progress, rpm=entry['rpm'])
-    return dict(visible=False, pass_index=None, tip_u=None, tip_v=None, level=None, tip_sway=None, climb=None,
+    return dict(visible=False, time_s=time_s, pass_index=None, tip_u=None, tip_v=None, level=None, tip_sway=None, climb=None,
                 progress=None, rpm=None)
 
 

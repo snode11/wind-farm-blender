@@ -237,6 +237,38 @@ def drop_sync_ids(scene):
     return len(before)
 
 
+def subject_drop_stats(dry, wet, background, pixels):
+    dry_luma, wet_luma, background_luma = (image[pixels] @ [.2126, .7152, .0722] for image in (dry, wet, background))
+    dry_mean, wet_mean, ground_mean = (float(luma.mean()) for luma in (dry_luma, wet_luma, background_luma))
+    assert abs(wet_mean / dry_mean - 1) < .10, (dry_mean, wet_mean)
+    assert abs(wet_mean - ground_mean) > .75 * abs(dry_mean - ground_mean) > .025, (dry_mean, wet_mean, ground_mean)
+    dry_std, wet_std = float(dry_luma.std()), float(wet_luma.std())
+    assert wet_std < .80 * dry_std, (dry_std, wet_std)
+    return dict(pixels=len(dry_luma), dry_mean=dry_mean, wet_mean=wet_mean, ground_mean=ground_mean,
+                dry_std=dry_std, wet_std=wet_std)
+
+
+def rolling_blade_drop(scene):
+    blade, shadow = (synth.obj(scene, name) for name in ('Blade', 'Shadow'))
+    mesh, paint, shade = blade.data, blade.active_material, shadow.active_material
+    vertices_before = len(mesh.vertices)
+    # At the centre pass, slot 23 of seed 42 straddles the blade edge during a 20 ms readout.
+    wet = render(scene, 'rolling_blade_wet', rolling_shutter_ms=20, weather_seed=42, lens_drops=.8,
+                 motion_blur=False, rain=0)
+    pixels = drop_cores(scene, wet.shape)[23]
+    assert blade.data == shadow.data == mesh and len(mesh.vertices) != vertices_before
+    assert blade.active_material == paint and shadow.active_material == shade and paint != shade
+    field = paint.node_tree.nodes['Drop field']
+    assert field.node_tree == synth.obj(scene, 'Drops').active_material.node_tree.nodes['Drop field'].node_tree
+    for output, aov in (('Optics', synth.post.DROP_OPTICS), ('Rim', synth.post.DROP_RIM)):
+        assert any(link.to_node.type == 'OUTPUT_AOV' and link.to_node.aov_name == aov
+                   for link in field.outputs[output].links)
+
+    dry = render(scene, 'rolling_blade_dry', lens_drops=0)
+    hidden = render(scene, 'rolling_blade_hidden', hide=('Blade', 'Shadow'))
+    return dict(readout_ms=20, seed=42, slot=23, **subject_drop_stats(dry, wet, hidden, pixels))
+
+
 def scene_behind_drops(scene):
     scene.wfrl_synth.preset = 'HEAVY_RAIN'
     scene.frame_set(1)
@@ -284,14 +316,11 @@ def scene_behind_drops(scene):
         else:
             assert np.all((x > synth.TOWER_LEFT_U + synth.TOWER_CORNER_R) &
                           (y < synth.tower_bottom_v(x, synth.aspect_of(scene))))
-        reference, refracted, hidden = (image[pixels] @ [.2126, .7152, .0722] for image in (dry, wet, ground))
-        b, w, g = (float(v.mean()) for v in (reference, refracted, hidden))
-        assert abs(w / b - 1) < .10 and abs(w - g) > .75 * abs(b - g) > .025, (name, b, w, g)
-        assert refracted.std() < .80 * reference.std(), (name, refracted.std(), reference.std())
-        results[name] = dict(slot=index, pixels=len(x), dry_mean=b, wet_mean=w, ground_mean=g,
-                             dry_std=float(reference.std()), wet_std=float(refracted.std()))
+        results[name] = dict(slot=index, **subject_drop_stats(dry, wet, ground, pixels))
     results['aov_exposure_max_error'] = drop_pass_exposure(scene)
     results['ids_during_shutter_sync'] = drop_sync_ids(scene)
+    results['rolling_blade'] = rolling_blade_drop(scene)
+    configure(scene, rolling_shutter_ms=0)
     return results
 
 
@@ -314,8 +343,12 @@ def lens_drops(scene):
     later = drop_profile(render(scene, 'drop_after_2s', hide=hide), dry)
     dx, dy = np.subtract(later['center_px'], start['center_px'])
     assert abs(dx) < 2 and 12 < dy < 36, (dx, dy)
-    configure(scene, weather_seed=26)
     scene.frame_set(1)
+    other = render(scene, 'drop_other_seed', hide=hide, weather_seed=42)
+    y, x = np.nonzero(np.max(abs(other - dry), axis=2) > .012)
+    assert len(x) > 130
+    other_center = [float(x.mean()), float(y.mean())]
+    assert np.max(abs(wet[y, x] - dry[y, x])) <= .012, (start['center_px'], other_center)
     repeated = render(scene, 'drop_repeat', hide=hide, weather_seed=25)
     repeat_error = float(np.max(np.abs(wet - repeated)))
     assert repeat_error < 1e-5, repeat_error
@@ -350,7 +383,8 @@ def lens_drops(scene):
         assert np.max(np.abs(np.subtract(profile['core_rgb'], start['core_rgb']))) > .06
         backgrounds[label] = profile['core_rgb']
     return dict(start=start, after_2s=later, dx_px=float(dx), dy_px=float(dy),
-                repeat_max_error=repeat_error, exposure_subframes=sorted(samples), exposure_max_error=exposure_error,
+                other_seed_center_px=other_center, repeat_max_error=repeat_error,
+                exposure_subframes=sorted(samples), exposure_max_error=exposure_error,
                 background_rgb=backgrounds, scene=full_scene)
 
 

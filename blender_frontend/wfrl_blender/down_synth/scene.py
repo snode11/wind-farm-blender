@@ -461,9 +461,15 @@ def _overlay_material(name, color, alpha_builder, *, lit=None):
 
 def _fog_alpha(n):
     _, _, uv = n.uv()
+    offset = n.node('ShaderNodeCombineXYZ')
+    n.link(n.value('Fog U', 0.), offset.inputs['X'])
+    n.link(n.value('Fog V', 0.), offset.inputs['Y'])
+    coords = n.node('ShaderNodeVectorMath', operation='ADD')
+    n.link(uv, coords.inputs[0])
+    n.link(offset.outputs[0], coords.inputs[1])
     noise = n.node('ShaderNodeTexNoise', noise_dimensions='4D')
     _socket(noise.inputs, 'Scale').default_value = 2.5
-    n.link(uv, noise.inputs['Vector'])
+    n.link(coords.outputs[0], noise.inputs['Vector'])
     n.link(n.value('Time', 0.0), _socket(noise.inputs, 'W'))
     pattern = n.math('ADD', .8, n.math('MULTIPLY', n.math('SUBTRACT', noise.outputs['Factor'], .5), .6))
     total = n.math('MULTIPLY', pattern, n.value('Amount', 0.0), clamp=True)
@@ -996,6 +1002,9 @@ def validate(scene):
                if not isinstance(value, bpy.types.Object) or scene.objects.get(value.name) != value]
     if missing:
         return False, '场景对象缺失：' + '、'.join(missing)
+    fog = obj(scene, 'Fog').active_material
+    if not fog or not fog.node_tree or any(name not in fog.node_tree.nodes for name in ('Fog U', 'Fog V', 'Time')):
+        return False, '雾材质不兼容，请重新创建场景'
     drops = obj(scene, 'Drops').active_material
     field = drops.node_tree.nodes.get('Drop field') if drops and drops.node_tree else None
     group = getattr(field, 'node_tree', None)
@@ -1011,6 +1020,8 @@ def validate(scene):
     if (not tree or 'Drop refraction' not in tree.nodes or 'Drop defocus' not in tree.nodes or
             any(name not in scene.view_layers[0].aovs for name in (post.DROP_OPTICS, post.DROP_RIM))):
         return False, '镜头水滴合成通道不兼容，请重新创建场景'
+    if 'Sensor sequence' not in tree.nodes:
+        return False, '感测器噪声节点缺失，请重新创建场景'
     return True, ''
 
 
@@ -1092,20 +1103,42 @@ def _set_value(material, name, value):
 def _blade_update(scene, state, aspect):
     blade = obj(scene, 'Blade')
     shadow = obj(scene, 'Shadow')
-    if not state['visible']:
+    render = scene.render
+    width = max(1, render.resolution_x * render.resolution_percentage // 100)
+    height = max(1, render.resolution_y * render.resolution_percentage // 100)
+    readout = scene.wfrl_synth.rolling_shutter_ms
+    outline = geometry.exposure_outline(current_plan(scene) if readout else None, state, aspect, width, height,
+                                        readout, scene.get(SEGMENT_KEY))
+    if outline is None:
         blade.location = shadow.location = (aspect * 4, 0, 0)
         return
     blade.location = (0, 0, 0)
     offset = scene.wfrl_synth.shadow_offset
     shadow.location = (offset[0], -offset[1], _Z['shadow'] - _Z['blade'])
-    left, right, row_v = geometry.blade_outline(state, aspect)
-    xs = np.r_[left, right] - aspect / 2
-    vertex_v = np.tile(row_v, 2)
+    xs = np.r_[outline.left, outline.right] - aspect / 2
+    vertex_v = np.tile(outline.rows, 2)
     co = np.column_stack([xs, .5 - vertex_v, np.full(xs.size, _Z['blade'])]).astype(np.float32)
     mesh = blade.data
-    mesh.vertices.foreach_set('co', co.ravel())
-    level = state['level']
-    below_tip = vertex_v - state['tip_v']
+    layout_height = height if readout else 0
+    if len(mesh.vertices) != len(co) or mesh.get('_wfrl_readout_height', 0) != layout_height:
+        count = len(outline.rows)
+        starts = outline.face_starts if readout else range(count - 1)
+        faces = [(i, i + 1, count + i + 1, count + i) for i in starts]
+        mesh.clear_geometry()
+        mesh.from_pydata(co.tolist(), [], faces)
+        for name in ('s', 'lat', 'band', 'band_mix', 'highlight'):
+            if name not in mesh.attributes:
+                mesh.attributes.new(name, 'FLOAT', 'POINT')
+        mesh.attributes['lat'].data.foreach_set('value', np.repeat([0., 1.], count).astype(np.float32))
+        if not readout:
+            mesh.attributes['s'].data.foreach_set('value', np.tile(shapes.outlines()[0], 2).astype(np.float32))
+        mesh['_wfrl_readout_height'] = layout_height
+    else:
+        mesh.vertices.foreach_set('co', co.ravel())
+    level = outline.state['level']
+    below_tip = np.tile(outline.below_tip, 2)
+    if readout:
+        mesh.attributes['s'].data.foreach_set('value', below_tip.astype(np.float32))
     band = shapes.band_coordinate(level, below_tip)
     amplitude = .35 + .65 * min(level / 2.0, 1.0)
     highlight = amplitude * np.exp(-below_tip / .10)
@@ -1262,8 +1295,32 @@ def _weather_update(scene, time_s, aspect):
         centers, size, half_h = np.empty((0, 2)), np.empty(0), np.empty(0)
     _quad_update(drops, DROP_SLOTS, centers, size, half_h, 0.0, 0.0, aspect)
     _set_drop_field(drops, centers, size, aspect)
-    for key in ('Fog', 'Noise'):
-        _set_value(obj(scene, key).active_material, 'Time', time_s * (.05 if key == 'Fog' else 37.0))
+    fog = obj(scene, 'Fog').active_material
+    key = _weather_key(seed)
+    _set_value(fog, 'Fog U', key >> 20)
+    _set_value(fog, 'Fog V', (key >> 10) & 1023)
+    _set_value(fog, 'Time', time_s * .05 + (key & 1023))
+    _set_value(obj(scene, 'Noise').active_material, 'Time', _prepare_noise_clock(scene, seed, time_s))
+
+
+def _weather_key(seed):
+    """Permute the 31-bit RNA seed range, with the default seed at the texture origin."""
+    return ((int(seed) - 1) * 2654435761) & 0x7fffffff
+
+
+def _prepare_noise_clock(scene, seed, time_s):
+    """Stage the spatial address and return W for the sensor material and compositor clocks."""
+    key = _weather_key(seed)
+    block, local_s = divmod(time_s, 256.)
+    tree = getattr(scene, 'compositing_node_group', None)
+    node = tree.nodes.get('Sensor sequence') if tree else None
+    if node is not None:
+        # Z holds 21 exact integer bits. Each time block uses a disjoint tile larger than the output.
+        tile_y, tile_x = divmod(int(block), 1024)
+        address = (tile_x * 4096, tile_y * 2048, key >> 10)
+        if tuple(node.inputs[1].default_value) != address:
+            node.inputs[1].default_value = address
+    return 37.0 * local_s + (key & 1023)
 
 
 def stamp_text(settings, time_s):
@@ -1298,12 +1355,13 @@ def _stage_post(scene, frame):
     if segments and 'settings' in segments[0]:
         segment = next((s for s in segments if frame <= s['frame_end']), segments[-1])
         snapshot = segment['settings']
-        keys = ('blur_px', 'vignette', 'contrast', 'saturation', 'tint', 'noise', 'read_noise',
+        keys = ('blur_px', 'vignette', 'contrast', 'saturation', 'tint', 'noise', 'read_noise', 'weather_seed',
                 'stamp', 'stamp_start', 'camera_label')
         settings = SimpleNamespace(**{k: snapshot.get(k, getattr(settings, k)) for k in keys})
     post.configure(scene, settings)
     time_s = planning.frame_time(plan, frame)
-    post.set_overlay(scene, time_s * 37.0, stamp_text(settings, time_s) if settings.stamp else '',
+    clock = _prepare_noise_clock(scene, settings.weather_seed, time_s)
+    post.set_overlay(scene, clock, stamp_text(settings, time_s) if settings.stamp else '',
                      settings.camera_label if settings.stamp else '')
 
 

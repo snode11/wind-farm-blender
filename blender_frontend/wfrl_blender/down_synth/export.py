@@ -45,22 +45,30 @@ def frame_mapping(aspect, width, height):
     return scale, height / 2 - scale / 2
 
 
-def frame_records(plan, width, height, aspect):
+def frame_records(plan, width, height, aspect, rolling_shutter_ms=0.0):
     """Per-frame blade state, projected tip and clipped outline bounds in output pixels."""
     scale, offset = frame_mapping(aspect, width, height)
     records = []
+    segments = iter(plan.get('segments', ()))
+    segment = next(segments, None)
     for frame in range(1, plan['frames'] + 1):
+        if segment and frame > segment['frame_end']:
+            segment = next(segments, None)
+        readout = (segment['settings'].get('rolling_shutter_ms', 0.0)
+                   if segment and 'settings' in segment else rolling_shutter_ms)
         time_s = planning.frame_time(plan, frame)
         state = planning.state_at(plan, time_s)
-        record = dict(frame=frame, time_s=round(time_s, 6), visible=state['visible'])
-        if state['visible']:
-            left, right, rows = geometry.blade_outline(state, aspect)
-            left_px, right_px, y_px = left * scale, right * scale, rows * scale + offset
+        outline = geometry.exposure_outline(plan, state, aspect, width, height, readout,
+                                            segment['index'] if segment else None)
+        record = dict(frame=frame, time_s=round(time_s, 6), visible=outline is not None)
+        if outline is not None:
+            state = outline.state
             record.update(pass_index=state['pass_index'], level=round(state['level'], 4),
                           tip_sway=round(state['tip_sway'], 6), climb_px=round(state['climb'] * scale, 2),
                           progress=round(state['progress'], 4), rpm=state['rpm'],
-                          tip_px=[round(float(left_px[0]), 2), round(float(y_px[0]), 2)])
-            bbox = geometry.visible_bbox_px(left_px, right_px, y_px, width, height)
+                          tip_px=[round(float(outline.left[0]) * scale, 2),
+                                  round(float(outline.rows[0]) * scale + offset, 2)])
+            bbox = outline.bbox_px(scale, offset, width, height)
             if bbox is not None:
                 record['blade_bbox_px'] = bbox
         records.append(record)
@@ -71,7 +79,7 @@ def _settings_dict(settings):
     names = ('preset', 'gain', 'contrast', 'saturation', 'tint', 'ir_mode', 'ir_red_level', 'fog', 'fog_color',
              'fog_near', 'fog_light', 'rain', 'rain_angle_deg', 'precip_mode', 'nadir_u', 'nadir_v', 'weather_light',
              'snow', 'lens_drops', 'noise', 'read_noise', 'blur_px', 'vignette', 'motion_blur', 'shutter', 'weather_seed',
-             'blade_gain', 'background_mode', 'background_index', 'background_passes', 'background_seed',
+             'rolling_shutter_ms', 'blade_gain', 'background_mode', 'background_index', 'background_passes', 'background_seed',
              'stamp', 'stamp_start', 'camera_label',
              'fill_light', 'fill_x', 'fill_y', 'fill_width', 'fill_height', 'fill_angle_deg', 'fill_softness',
              'fill_falloff', 'fill_intensity', 'blade_light', 'tower_light', 'shadow_strength', 'shadow_offset')
@@ -99,10 +107,10 @@ def sidecar(scene, output, fmt):
         resolution=[width, height], fps=plan['fps'], frames=plan['frames'],
         engine=render.engine, renderer=_gpu_renderer(),
         note='合成示意画面：叶片形态取自 T1 Down 参考图轮廓并按挠度等级插值，与风机几何、相机参数和物理规律无关。',
-        coordinates=COORDINATES,
+        coordinates=COORDINATES, rolling_shutter=geometry.READOUT_CONVENTION,
         frame_aspect=aspect, frame_px_per_height=scale, frame_offset_y_px=offset,
         levels=list(shapes.LEVELS), plan=plan, imaging=_settings_dict(scene.wfrl_synth),
-        frames_state=frame_records(plan, width, height, aspect))
+        frames_state=frame_records(plan, width, height, aspect, scene.wfrl_synth.rolling_shutter_ms))
 
 
 def _gpu_renderer():

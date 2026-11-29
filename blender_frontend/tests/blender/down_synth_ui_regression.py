@@ -68,8 +68,9 @@ def _recreate(synth, ui):
 
     # Scene and group versions alone do not identify the drop, fog and fill interfaces.
     drops = synth.obj(scene, 'Drops').active_material.node_tree.nodes
-    drops.remove(drops['DropFit'])
-    assert not synth.validate(scene)[0]
+    drops.remove(drops['Drop field'])
+    valid, reason = synth.validate(scene)
+    assert not valid and '水滴' in reason and '重新创建' in reason
     look, lights = synth._look_group(), synth._lights_group()
     look.interface.remove(look.interface.items_tree['Fog'])
     look.nodes.remove(look.nodes['FogLight'])
@@ -78,6 +79,17 @@ def _recreate(synth, ui):
     rebuilt = window.scene
     assert synth.validate(rebuilt)[0]
     assert 'FogLight' in synth._look_group().nodes and 'Fill_Falloff' in synth._lights_group().nodes
+    for node_name, subject in (('Fog U', '雾'), ('Fog V', '雾'), ('Sensor sequence', '噪声')):
+        assert rebuilt[synth.VERSION_KEY] == synth.SCENE_VERSION
+        tree = (synth.obj(rebuilt, 'Fog').active_material.node_tree if subject == '雾'
+                else rebuilt.compositing_node_group)
+        tree.nodes.remove(tree.nodes[node_name])
+        valid, reason = synth.validate(rebuilt)
+        assert not valid and subject in reason and '重新创建' in reason, (node_name, reason)
+        uid = rebuilt.session_uid
+        assert bpy.ops.wfrl.down_synth_enter() == {'FINISHED'}
+        rebuilt = window.scene
+        assert rebuilt.session_uid != uid and synth.validate(rebuilt) == (True, '')
     return rebuilt
 
 
@@ -214,11 +226,12 @@ def _render_boundary(synth, recorder, scene, out):
     settings = scene.wfrl_synth
     with synth.quiet():
         settings.fps, settings.shutter, settings.motion_blur = 8, 1.5, True
+        settings.rolling_shutter_ms = 0
         settings.blur_px = 5.0
         settings.rain, settings.stamp, settings.camera_label = .1, True, 'A'
     first = recorder.snapshot_of(settings)
-    second = dict(first, weather_seed=11, camera_label='B', motion_blur=False, shutter=.1, blur_px=4.0, fps=16,
-                  backgrounds=[dict(first['backgrounds'][0], texture_seed=82)])
+    second = dict(first, weather_seed=11, camera_label='B', motion_blur=False, shutter=.1, rolling_shutter_ms=20,
+                  blur_px=4.0, fps=16, backgrounds=[dict(first['backgrounds'][0], texture_seed=82)])
     for snapshot in (first, second):
         synth.apply_settings(settings, snapshot)
         synth.prepare_backgrounds(scene)
@@ -246,6 +259,7 @@ def _render_boundary(synth, recorder, scene, out):
         samples[output].append(dict(time=sc.frame_current + sc.frame_subframe, segment=sc[synth.SEGMENT_KEY],
                                     ground=_image(synth, sc).name, label=synth.obj(sc, 'Label').data.body,
                                     stamp=synth.obj(sc, 'Stamp').data.body, weather=sc['_wfrl_weather_frame'],
+                                    readout=sc.wfrl_synth.rolling_shutter_ms,
                                     render=(sc.render.fps, sc.render.filter_size, sc.render.use_motion_blur,
                                             sc.render.motion_blur_shutter),
                                     rain_y=synth.obj(sc, 'Rain').data.vertices[0].co.y,
@@ -275,6 +289,7 @@ def _render_boundary(synth, recorder, scene, out):
         assert all(row['ground'] == f'{synth.PREFIX}Ground_{seed}' for row in rows), rows
         assert all(row['weather'] == whole and row['stamp'] == synth.stamp_text(settings, whole) for row in rows)
         assert all(row['render'] == (first['fps'], synth.post.AA_FILTER_PX, True, first['shutter']) for row in rows)
+        assert all(row['readout'] == (first, second)[segment]['rolling_shutter_ms'] for row in rows)
         assert len({row['rain_y'] for row in rows}) == 1
     times = [row['time'] for row in samples[boundary]]
     assert min(times) < boundary - .5 and max(times) > boundary + .5, events
@@ -297,15 +312,16 @@ def _record_panel(ui, scene):
     ui.recorder.start_recording(scene)
     with ui.synth.quiet():
         settings.shutter = .75
+        settings.rolling_shutter_ms = 20
     ui.recorder.stop_recording(scene)
     layout = Mock()
     ui.WFRL_PT_DownSynthRecord.draw(SimpleNamespace(layout=layout), bpy.context)
     layout.prop.assert_called_with(settings, 'record_passes')
     layout.label.assert_called_with(text='已记录 2 条设置，导出共 14 次划过')
-    if hasattr(ui.recorder, 'render_level_differences'):
-        alert = layout.row.return_value
-        assert alert.alert is True
-        assert alert.label.call_args.kwargs['text'] == '快门整段沿用第一条记录'
+    assert ui.recorder.render_level_differences(scene) == ['快门']
+    alert = layout.row.return_value
+    assert alert.alert is True
+    assert alert.label.call_args.kwargs['text'] == '快门整段沿用第一条记录'
 
 
 def main():
