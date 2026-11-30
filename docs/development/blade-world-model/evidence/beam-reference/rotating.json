@@ -1,0 +1,6789 @@
+{
+ "solver": "/opt/anaconda3/envs/wfrl-mac/bin/openfast",
+ "version": "OpenFAST-v3.5.3-dirty",
+ "build": "- Compiler: GCC version 12.3.0\n  - Architecture: 64 bit\n  - Precision: single\n  - OpenMP: Yes, number of threads: 1/1\n  - Date: Apr 26 2024\n  - Time: 16:41:09",
+ "solver_sha256": "95a286bcff9326973da53523268bd4f90624d4489c0f852567197259e6fe753a",
+ "archive_sha256": "b0551ea0c84acee7193f16ec1372180d629049b63289530a9d6ff4a724772b75",
+ "input_sources": {
+  "FarmInputs/FFTest_WT1.fst": "zip:inputs/rotor/FarmInputs/FFTest_WT1.fst",
+  "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "zip:inputs/rotor/FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat",
+  "5MW_Baseline/B1_geometry.dat": "zip:inputs/rotor/5MW_Baseline/B1_geometry.dat",
+  "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "zip:inputs/rotor/5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat",
+  "5MW_Baseline/B1_material.dat": "zip:inputs/rotor/5MW_Baseline/B1_material.dat",
+  "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "zip:inputs/rotor/5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat",
+  "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "zip:inputs/rotor/5MW_Baseline/NRELOffshrBsline5MW_Blade.dat",
+  "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "zip:inputs/rotor/5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat"
+ },
+ "frequency_definition": "abs(pole)/(2*pi); native material damping",
+ "blade_order": [
+  1,
+  2,
+  3
+ ],
+ "modes": [
+  "flap1",
+  "edge1",
+  "flap2",
+  "edge2"
+ ],
+ "runs": [
+  {
+   "case": "healthy",
+   "order": 11,
+   "refine": 4,
+   "rpm": 6.9,
+   "wall_seconds": 112.18707737501245,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "e5e8433879067418761db85281b322f766f1221e0cd91981e3f133e26ca558a5",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "653ba3bdd7677d4d246489ab02d712427f60038d8bc7bbd918e429a9f3b067f8",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "f5811619d0258ea8f5edf9951792bd41d29e59d3c47675205fdd2c4cd1c5ce24",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.7226,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.111624546349049,
+       -0.00832237023860216,
+       0.00415573781356215
+      ],
+      [
+       0.11162456870079,
+       -0.00832237210124731,
+       0.00415573781356215
+      ],
+      [
+       0.11162456870079,
+       -0.00832237210124731,
+       0.00415573781356215
+      ]
+     ]
+    },
+    {
+     "azimuth_rad": 0.5239,
+     "speed_rad_s": 0.7226,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       -0.256784617900848,
+       -31.4960136413574,
+       -8.43378925323486
+      ],
+      [
+       -0.256784677505493,
+       -31.4960136413574,
+       -8.43378925323486
+      ],
+      [
+       -0.256784647703171,
+       -31.4960136413574,
+       -8.43378925323486
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "inner-minus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 6.9,
+   "wall_seconds": 44.544735041912645,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "653ba3bdd7677d4d246489ab02d712427f60038d8bc7bbd918e429a9f3b067f8",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "8528dac21854750716158eded8f2c076f3180c4d590aa26e19c7c650da433e76",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.7226,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.111895091831684,
+       -0.00834889803081751,
+       0.00416163122281432
+      ],
+      [
+       0.11162456870079,
+       -0.00832237210124731,
+       0.00415573781356215
+      ],
+      [
+       0.11162456870079,
+       -0.00832237210124731,
+       0.00415573781356215
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "inner-plus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 6.9,
+   "wall_seconds": 44.50917983299587,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "653ba3bdd7677d4d246489ab02d712427f60038d8bc7bbd918e429a9f3b067f8",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "18a520111e89bfa773a4a80d874aeb7e8c266f1dac7dc698606230118e7040a7",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.7226,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.11135870218277,
+       -0.00829629879444838,
+       0.00414994871243834
+      ],
+      [
+       0.11162456870079,
+       -0.00832237210124731,
+       0.00415573781356215
+      ],
+      [
+       0.11162456870079,
+       -0.00832237210124731,
+       0.00415573781356215
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "target-minus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 6.9,
+   "wall_seconds": 44.746753917075694,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "653ba3bdd7677d4d246489ab02d712427f60038d8bc7bbd918e429a9f3b067f8",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "8ea6ef57babe5b1d8ef180b5b51c11c2bd902759fed9d6c84e754e78a34a0bd3",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.7226,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.111902840435505,
+       -0.00834695249795914,
+       0.00416369829326868
+      ],
+      [
+       0.11162456870079,
+       -0.00832237210124731,
+       0.00415573781356215
+      ],
+      [
+       0.11162456870079,
+       -0.00832237210124731,
+       0.00415573781356215
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "target-plus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 6.9,
+   "wall_seconds": 44.696134082973,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "653ba3bdd7677d4d246489ab02d712427f60038d8bc7bbd918e429a9f3b067f8",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "f82a603d22658763ac1c8feb42d0ec9ba8c8d324a7c075db0532b23e6856ea73",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.7226,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.11135096848011,
+       -0.00829820055514574,
+       0.0041479105129838
+      ],
+      [
+       0.11162456870079,
+       -0.00832237210124731,
+       0.00415573781356215
+      ],
+      [
+       0.11162456870079,
+       -0.00832237210124731,
+       0.00415573781356215
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "outer-minus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 6.9,
+   "wall_seconds": 46.74463304202072,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "653ba3bdd7677d4d246489ab02d712427f60038d8bc7bbd918e429a9f3b067f8",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "fde41ef66b5711fe3811030f674b9e29d012ac2f2fc47a7c5ff8736585046efb",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.7226,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.111914411187172,
+       -0.00834004301577806,
+       0.00416660448536277
+      ],
+      [
+       0.11162456870079,
+       -0.00832237210124731,
+       0.00415573781356215
+      ],
+      [
+       0.11162456870079,
+       -0.00832237210124731,
+       0.00415573781356215
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "outer-plus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 6.9,
+   "wall_seconds": 46.727786500006914,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "653ba3bdd7677d4d246489ab02d712427f60038d8bc7bbd918e429a9f3b067f8",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "719ee10c6545c699c6c4604d4edb01f5c02f1c23e3df63f0fe382736284a1f0d",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.7226,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.111339546740055,
+       -0.00830498710274696,
+       0.00414505321532488
+      ],
+      [
+       0.11162456870079,
+       -0.00832237210124731,
+       0.00415573781356215
+      ],
+      [
+       0.11162456870079,
+       -0.00832237210124731,
+       0.00415573781356215
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "healthy",
+   "order": 11,
+   "refine": 4,
+   "rpm": 9,
+   "wall_seconds": 104.76679879205767,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "da7b4b9768db43f3677d5f833a28c69ebfeb8ad61906829a727e5882ccd30bba",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "7860e5769575fe58e121ef6523634af68442db425c55cab50bfb1ce3b93cd47a",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "f5811619d0258ea8f5edf9951792bd41d29e59d3c47675205fdd2c4cd1c5ce24",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.9425,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.183171093463898,
+       -0.0136269638314843,
+       0.00691519491374493
+      ],
+      [
+       0.183171138167381,
+       -0.013626966625452,
+       0.00691519444808364
+      ],
+      [
+       0.183171138167381,
+       -0.0136269694194198,
+       0.00691519444808364
+      ]
+     ]
+    },
+    {
+     "azimuth_rad": 0.5231,
+     "speed_rad_s": 0.9425,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       -0.184312582015991,
+       -31.460729598999,
+       -8.40976619720459
+      ],
+      [
+       -0.18431256711483,
+       -31.460729598999,
+       -8.40976619720459
+      ],
+      [
+       -0.184312701225281,
+       -31.460729598999,
+       -8.40976619720459
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "inner-minus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 9,
+   "wall_seconds": 44.997420291998424,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "7860e5769575fe58e121ef6523634af68442db425c55cab50bfb1ce3b93cd47a",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "8528dac21854750716158eded8f2c076f3180c4d590aa26e19c7c650da433e76",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.9425,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.183604538440704,
+       -0.0136694591492414,
+       0.00692465901374817
+      ],
+      [
+       0.183171138167381,
+       -0.013626966625452,
+       0.00691519444808364
+      ],
+      [
+       0.183171138167381,
+       -0.0136269694194198,
+       0.00691519444808364
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "inner-plus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 9,
+   "wall_seconds": 44.95845387503505,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "7860e5769575fe58e121ef6523634af68442db425c55cab50bfb1ce3b93cd47a",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "18a520111e89bfa773a4a80d874aeb7e8c266f1dac7dc698606230118e7040a7",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.9425,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.182745113968849,
+       -0.0135851912200451,
+       0.00690589752048254
+      ],
+      [
+       0.183171138167381,
+       -0.013626966625452,
+       0.00691519444808364
+      ],
+      [
+       0.183171138167381,
+       -0.0136269694194198,
+       0.00691519444808364
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "target-minus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 9,
+   "wall_seconds": 41.846091000013985,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "7860e5769575fe58e121ef6523634af68442db425c55cab50bfb1ce3b93cd47a",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "8ea6ef57babe5b1d8ef180b5b51c11c2bd902759fed9d6c84e754e78a34a0bd3",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.9425,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.183610454201698,
+       -0.0136656295508146,
+       0.00692804763093591
+      ],
+      [
+       0.183171138167381,
+       -0.013626966625452,
+       0.00691519444808364
+      ],
+      [
+       0.183171138167381,
+       -0.0136269694194198,
+       0.00691519444808364
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "target-plus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 9,
+   "wall_seconds": 41.86441754200496,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "7860e5769575fe58e121ef6523634af68442db425c55cab50bfb1ce3b93cd47a",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "f82a603d22658763ac1c8feb42d0ec9ba8c8d324a7c075db0532b23e6856ea73",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.9425,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.182739093899727,
+       -0.0135889379307628,
+       0.00690255546942353
+      ],
+      [
+       0.183171138167381,
+       -0.013626966625452,
+       0.00691519444808364
+      ],
+      [
+       0.183171138167381,
+       -0.0136269694194198,
+       0.00691519444808364
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "outer-minus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 9,
+   "wall_seconds": 42.42829504201654,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "7860e5769575fe58e121ef6523634af68442db425c55cab50bfb1ce3b93cd47a",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "fde41ef66b5711fe3811030f674b9e29d012ac2f2fc47a7c5ff8736585046efb",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.9425,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.183622807264328,
+       -0.0136541649699211,
+       0.00693284254521132
+      ],
+      [
+       0.183171138167381,
+       -0.013626966625452,
+       0.00691519444808364
+      ],
+      [
+       0.183171138167381,
+       -0.0136269694194198,
+       0.00691519444808364
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "outer-plus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 9,
+   "wall_seconds": 42.47990087501239,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "7860e5769575fe58e121ef6523634af68442db425c55cab50bfb1ce3b93cd47a",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "719ee10c6545c699c6c4604d4edb01f5c02f1c23e3df63f0fe382736284a1f0d",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.9425,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.182726815342903,
+       -0.0136001966893673,
+       0.00689784158021212
+      ],
+      [
+       0.183171138167381,
+       -0.013626966625452,
+       0.00691519444808364
+      ],
+      [
+       0.183171138167381,
+       -0.0136269694194198,
+       0.00691519444808364
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "healthy",
+   "order": 11,
+   "refine": 4,
+   "rpm": 12.1,
+   "wall_seconds": 96.39888866594993,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "6c1306dfa8709d148a4f143f04df16b1b06eac5b6acc12f0427dc9b5133aeb03",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "8c13168e8af99a0ae6e4c716fb2f3483c15eb727c05759b4afa44eecd04dce60",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "f5811619d0258ea8f5edf9951792bd41d29e59d3c47675205fdd2c4cd1c5ce24",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 1.2671,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.309568971395493,
+       -0.0229288507252932,
+       0.0120669193565845
+      ],
+      [
+       0.309569031000137,
+       -0.0229288525879383,
+       0.0120669193565845
+      ],
+      [
+       0.309569031000137,
+       -0.0229288581758738,
+       0.0120669193565845
+      ]
+     ]
+    },
+    {
+     "azimuth_rad": 0.5243,
+     "speed_rad_s": 1.2671,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       -0.059818372130394,
+       -31.5390357971191,
+       -8.44816589355469
+      ],
+      [
+       -0.0598182529211044,
+       -31.5390357971191,
+       -8.44816589355469
+      ],
+      [
+       -0.0598185434937477,
+       -31.5390357971191,
+       -8.44816589355469
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "inner-minus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 12.1,
+   "wall_seconds": 42.080721249920316,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "8c13168e8af99a0ae6e4c716fb2f3483c15eb727c05759b4afa44eecd04dce60",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "8528dac21854750716158eded8f2c076f3180c4d590aa26e19c7c650da433e76",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 1.2671,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.310269713401794,
+       -0.0229974631220102,
+       0.0120826074853539
+      ],
+      [
+       0.309569031000137,
+       -0.0229288525879383,
+       0.0120669193565845
+      ],
+      [
+       0.309569031000137,
+       -0.0229288581758738,
+       0.0120669193565845
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "inner-plus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 12.1,
+   "wall_seconds": 42.15348391700536,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "8c13168e8af99a0ae6e4c716fb2f3483c15eb727c05759b4afa44eecd04dce60",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "18a520111e89bfa773a4a80d874aeb7e8c266f1dac7dc698606230118e7040a7",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 1.2671,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.308880090713501,
+       -0.0228613764047623,
+       0.0120515078306198
+      ],
+      [
+       0.309569031000137,
+       -0.0229288525879383,
+       0.0120669193565845
+      ],
+      [
+       0.309569031000137,
+       -0.0229288581758738,
+       0.0120669193565845
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "target-minus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 12.1,
+   "wall_seconds": 42.65210408391431,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "8c13168e8af99a0ae6e4c716fb2f3483c15eb727c05759b4afa44eecd04dce60",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "8ea6ef57babe5b1d8ef180b5b51c11c2bd902759fed9d6c84e754e78a34a0bd3",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 1.2671,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.310259640216827,
+       -0.0229890998452902,
+       0.0120884822681546
+      ],
+      [
+       0.309569031000137,
+       -0.0229288525879383,
+       0.0120669193565845
+      ],
+      [
+       0.309569031000137,
+       -0.0229288581758738,
+       0.0120669193565845
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "target-plus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 12.1,
+   "wall_seconds": 42.72893383295741,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "8c13168e8af99a0ae6e4c716fb2f3483c15eb727c05759b4afa44eecd04dce60",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "f82a603d22658763ac1c8feb42d0ec9ba8c8d324a7c075db0532b23e6856ea73",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 1.2671,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.308889597654343,
+       -0.0228695645928383,
+       0.0120457140728831
+      ],
+      [
+       0.309569031000137,
+       -0.0229288525879383,
+       0.0120669193565845
+      ],
+      [
+       0.309569031000137,
+       -0.0229288581758738,
+       0.0120669193565845
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "outer-minus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 12.1,
+   "wall_seconds": 42.81045145902317,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "8c13168e8af99a0ae6e4c716fb2f3483c15eb727c05759b4afa44eecd04dce60",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "fde41ef66b5711fe3811030f674b9e29d012ac2f2fc47a7c5ff8736585046efb",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 1.2671,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.310261487960815,
+       -0.0229694936424494,
+       0.0120968827977777
+      ],
+      [
+       0.309569031000137,
+       -0.0229288525879383,
+       0.0120669193565845
+      ],
+      [
+       0.309569031000137,
+       -0.0229288581758738,
+       0.0120669193565845
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "outer-plus",
+   "order": 11,
+   "refine": 4,
+   "rpm": 12.1,
+   "wall_seconds": 41.67644608404953,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "8c13168e8af99a0ae6e4c716fb2f3483c15eb727c05759b4afa44eecd04dce60",
+    "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+    "5MW_Baseline/B1_material.dat": "719ee10c6545c699c6c4604d4edb01f5c02f1c23e3df63f0fe382736284a1f0d",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 1.2671,
+     "states": 396,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.308887422084808,
+       -0.0228888262063265,
+       0.012037456035614
+      ],
+      [
+       0.309569031000137,
+       -0.0229288525879383,
+       0.0120669193565845
+      ],
+      [
+       0.309569031000137,
+       -0.0229288581758738,
+       0.0120669193565845
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "healthy",
+   "order": 5,
+   "refine": 1,
+   "rpm": 6.9,
+   "wall_seconds": 3.901054749963805,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "e5e8433879067418761db85281b322f766f1221e0cd91981e3f133e26ca558a5",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "653ba3bdd7677d4d246489ab02d712427f60038d8bc7bbd918e429a9f3b067f8",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "f5811619d0258ea8f5edf9951792bd41d29e59d3c47675205fdd2c4cd1c5ce24",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.7226,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.110368065536022,
+       -0.00820959080010653,
+       0.00411585904657841
+      ],
+      [
+       0.110368095338345,
+       -0.00820959266275167,
+       0.00411585904657841
+      ],
+      [
+       0.110368095338345,
+       -0.00820959266275167,
+       0.00411585904657841
+      ]
+     ]
+    },
+    {
+     "azimuth_rad": 0.5239,
+     "speed_rad_s": 0.7226,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       -0.258038133382797,
+       -31.4958686828613,
+       -8.43375968933105
+      ],
+      [
+       -0.258038192987442,
+       -31.4958686828613,
+       -8.43375968933105
+      ],
+      [
+       -0.25803816318512,
+       -31.4958686828613,
+       -8.43375968933105
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "inner-minus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 6.9,
+   "wall_seconds": 1.250479832990095,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "653ba3bdd7677d4d246489ab02d712427f60038d8bc7bbd918e429a9f3b067f8",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "8528dac21854750716158eded8f2c076f3180c4d590aa26e19c7c650da433e76",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.7226,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.110598742961884,
+       -0.00823250412940979,
+       0.00412347912788391
+      ],
+      [
+       0.110368095338345,
+       -0.00820959266275167,
+       0.00411585904657841
+      ],
+      [
+       0.110368095338345,
+       -0.00820959266275167,
+       0.00411585904657841
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "inner-plus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 6.9,
+   "wall_seconds": 1.2597507499158382,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "653ba3bdd7677d4d246489ab02d712427f60038d8bc7bbd918e429a9f3b067f8",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "18a520111e89bfa773a4a80d874aeb7e8c266f1dac7dc698606230118e7040a7",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.7226,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.110140070319176,
+       -0.00818690471351147,
+       0.00410833163186908
+      ],
+      [
+       0.110368095338345,
+       -0.00820959266275167,
+       0.00411585904657841
+      ],
+      [
+       0.110368095338345,
+       -0.00820959266275167,
+       0.00411585904657841
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "target-minus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 6.9,
+   "wall_seconds": 1.28185508295428,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "653ba3bdd7677d4d246489ab02d712427f60038d8bc7bbd918e429a9f3b067f8",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "8ea6ef57babe5b1d8ef180b5b51c11c2bd902759fed9d6c84e754e78a34a0bd3",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.7226,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.110713019967079,
+       -0.00824001803994179,
+       0.00412474246695638
+      ],
+      [
+       0.110368095338345,
+       -0.00820959266275167,
+       0.00411585904657841
+      ],
+      [
+       0.110368095338345,
+       -0.00820959266275167,
+       0.00411585904657841
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "target-plus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 6.9,
+   "wall_seconds": 1.2816964999074116,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "653ba3bdd7677d4d246489ab02d712427f60038d8bc7bbd918e429a9f3b067f8",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "f82a603d22658763ac1c8feb42d0ec9ba8c8d324a7c075db0532b23e6856ea73",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.7226,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.110027082264423,
+       -0.00817948393523693,
+       0.00410708505660295
+      ],
+      [
+       0.110368095338345,
+       -0.00820959266275167,
+       0.00411585904657841
+      ],
+      [
+       0.110368095338345,
+       -0.00820959266275167,
+       0.00411585904657841
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "outer-minus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 6.9,
+   "wall_seconds": 1.2852610000409186,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "653ba3bdd7677d4d246489ab02d712427f60038d8bc7bbd918e429a9f3b067f8",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "fde41ef66b5711fe3811030f674b9e29d012ac2f2fc47a7c5ff8736585046efb",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.7226,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.110597014427185,
+       -0.00822261348366737,
+       0.0041233180090785
+      ],
+      [
+       0.110368095338345,
+       -0.00820959266275167,
+       0.00411585904657841
+      ],
+      [
+       0.110368095338345,
+       -0.00820959266275167,
+       0.00411585904657841
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "outer-plus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 6.9,
+   "wall_seconds": 1.2817946670111269,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "653ba3bdd7677d4d246489ab02d712427f60038d8bc7bbd918e429a9f3b067f8",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "719ee10c6545c699c6c4604d4edb01f5c02f1c23e3df63f0fe382736284a1f0d",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.7226,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.110141202807426,
+       -0.00819667149335146,
+       0.00410849507898092
+      ],
+      [
+       0.110368095338345,
+       -0.00820959266275167,
+       0.00411585904657841
+      ],
+      [
+       0.110368095338345,
+       -0.00820959266275167,
+       0.00411585904657841
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "healthy",
+   "order": 5,
+   "refine": 1,
+   "rpm": 9,
+   "wall_seconds": 3.6209121249848977,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "da7b4b9768db43f3677d5f833a28c69ebfeb8ad61906829a727e5882ccd30bba",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "7860e5769575fe58e121ef6523634af68442db425c55cab50bfb1ce3b93cd47a",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "f5811619d0258ea8f5edf9951792bd41d29e59d3c47675205fdd2c4cd1c5ce24",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.9425,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.181282177567482,
+       -0.0134529182687402,
+       0.00684941885992885
+      ],
+      [
+       0.181282222270966,
+       -0.0134529201313853,
+       0.00684941885992885
+      ],
+      [
+       0.181282222270966,
+       -0.0134529229253531,
+       0.00684941885992885
+      ]
+     ]
+    },
+    {
+     "azimuth_rad": 0.5231,
+     "speed_rad_s": 0.9425,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       -0.186196953058243,
+       -31.460506439209,
+       -8.4097261428833
+      ],
+      [
+       -0.186196953058243,
+       -31.460506439209,
+       -8.4097261428833
+      ],
+      [
+       -0.18619704246521,
+       -31.460506439209,
+       -8.4097261428833
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "inner-minus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 9,
+   "wall_seconds": 1.26837504201103,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "7860e5769575fe58e121ef6523634af68442db425c55cab50bfb1ce3b93cd47a",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "8528dac21854750716158eded8f2c076f3180c4d590aa26e19c7c650da433e76",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.9425,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.181651413440704,
+       -0.0134895788505673,
+       0.00686196517199278
+      ],
+      [
+       0.181282222270966,
+       -0.0134529201313853,
+       0.00684941885992885
+      ],
+      [
+       0.181282222270966,
+       -0.0134529229253531,
+       0.00684941885992885
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "inner-plus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 9,
+   "wall_seconds": 1.265991042018868,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "7860e5769575fe58e121ef6523634af68442db425c55cab50bfb1ce3b93cd47a",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "18a520111e89bfa773a4a80d874aeb7e8c266f1dac7dc698606230118e7040a7",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.9425,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.180917158722878,
+       -0.0134166134521365,
+       0.00683702435344458
+      ],
+      [
+       0.181282222270966,
+       -0.0134529201313853,
+       0.00684941885992885
+      ],
+      [
+       0.181282222270966,
+       -0.0134529229253531,
+       0.00684941885992885
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "target-minus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 9,
+   "wall_seconds": 1.271775667089969,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "7860e5769575fe58e121ef6523634af68442db425c55cab50bfb1ce3b93cd47a",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "8ea6ef57babe5b1d8ef180b5b51c11c2bd902759fed9d6c84e754e78a34a0bd3",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.9425,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.181825637817383,
+       -0.0135007919743657,
+       0.00686364946886897
+      ],
+      [
+       0.181282222270966,
+       -0.0134529201313853,
+       0.00684941885992885
+      ],
+      [
+       0.181282222270966,
+       -0.0134529229253531,
+       0.00684941885992885
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "target-plus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 9,
+   "wall_seconds": 1.2705747920554131,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "7860e5769575fe58e121ef6523634af68442db425c55cab50bfb1ce3b93cd47a",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "f82a603d22658763ac1c8feb42d0ec9ba8c8d324a7c075db0532b23e6856ea73",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.9425,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.180744811892509,
+       -0.0134055316448212,
+       0.0068353614769876
+      ],
+      [
+       0.181282222270966,
+       -0.0134529201313853,
+       0.00684941885992885
+      ],
+      [
+       0.181282222270966,
+       -0.0134529229253531,
+       0.00684941885992885
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "outer-minus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 9,
+   "wall_seconds": 1.273149290936999,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "7860e5769575fe58e121ef6523634af68442db425c55cab50bfb1ce3b93cd47a",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "fde41ef66b5711fe3811030f674b9e29d012ac2f2fc47a7c5ff8736585046efb",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.9425,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.181641131639481,
+       -0.0134729966521263,
+       0.00686141941696405
+      ],
+      [
+       0.181282222270966,
+       -0.0134529201313853,
+       0.00684941885992885
+      ],
+      [
+       0.181282222270966,
+       -0.0134529229253531,
+       0.00684941885992885
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "outer-plus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 9,
+   "wall_seconds": 1.2711961249588057,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "7860e5769575fe58e121ef6523634af68442db425c55cab50bfb1ce3b93cd47a",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "719ee10c6545c699c6c4604d4edb01f5c02f1c23e3df63f0fe382736284a1f0d",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 0.9425,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.180926397442818,
+       -0.0134329926222563,
+       0.00683757243677974
+      ],
+      [
+       0.181282222270966,
+       -0.0134529201313853,
+       0.00684941885992885
+      ],
+      [
+       0.181282222270966,
+       -0.0134529229253531,
+       0.00684941885992885
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "healthy",
+   "order": 5,
+   "refine": 1,
+   "rpm": 12.1,
+   "wall_seconds": 3.3084101669956,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "6c1306dfa8709d148a4f143f04df16b1b06eac5b6acc12f0427dc9b5133aeb03",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "8c13168e8af99a0ae6e4c716fb2f3483c15eb727c05759b4afa44eecd04dce60",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "f5811619d0258ea8f5edf9951792bd41d29e59d3c47675205fdd2c4cd1c5ce24",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 1.2671,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.306875616312027,
+       -0.0226665195077658,
+       0.011951413936913
+      ],
+      [
+       0.306875675916672,
+       -0.0226665213704109,
+       0.011951413936913
+      ],
+      [
+       0.306875675916672,
+       -0.0226665269583464,
+       0.011951413936913
+      ]
+     ]
+    },
+    {
+     "azimuth_rad": 0.5243,
+     "speed_rad_s": 1.2671,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       -0.0625045821070671,
+       -31.5386924743652,
+       -8.44811916351318
+      ],
+      [
+       -0.062504455447197,
+       -31.5386924743652,
+       -8.44811916351318
+      ],
+      [
+       -0.0625047534704208,
+       -31.5386924743652,
+       -8.44811916351318
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "inner-minus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 12.1,
+   "wall_seconds": 1.2562902090139687,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "8c13168e8af99a0ae6e4c716fb2f3483c15eb727c05759b4afa44eecd04dce60",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "8528dac21854750716158eded8f2c076f3180c4d590aa26e19c7c650da433e76",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 1.2671,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.307471454143524,
+       -0.0227255467325449,
+       0.0119730615988374
+      ],
+      [
+       0.306875675916672,
+       -0.0226665213704109,
+       0.011951413936913
+      ],
+      [
+       0.306875675916672,
+       -0.0226665269583464,
+       0.011951413936913
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "inner-plus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 12.1,
+   "wall_seconds": 1.2785373330116272,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "8c13168e8af99a0ae6e4c716fb2f3483c15eb727c05759b4afa44eecd04dce60",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "18a520111e89bfa773a4a80d874aeb7e8c266f1dac7dc698606230118e7040a7",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 1.2671,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.306286424398422,
+       -0.0226080399006605,
+       0.0119300279766321
+      ],
+      [
+       0.306875675916672,
+       -0.0226665213704109,
+       0.011951413936913
+      ],
+      [
+       0.306875675916672,
+       -0.0226665269583464,
+       0.011951413936913
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "target-minus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 12.1,
+   "wall_seconds": 1.2699745419668034,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "8c13168e8af99a0ae6e4c716fb2f3483c15eb727c05759b4afa44eecd04dce60",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "8ea6ef57babe5b1d8ef180b5b51c11c2bd902759fed9d6c84e754e78a34a0bd3",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 1.2671,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.307726204395294,
+       -0.0227411780506372,
+       0.0119750173762441
+      ],
+      [
+       0.306875675916672,
+       -0.0226665213704109,
+       0.011951413936913
+      ],
+      [
+       0.306875675916672,
+       -0.0226665269583464,
+       0.011951413936913
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "target-plus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 12.1,
+   "wall_seconds": 1.2675324169686064,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "8c13168e8af99a0ae6e4c716fb2f3483c15eb727c05759b4afa44eecd04dce60",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "f82a603d22658763ac1c8feb42d0ec9ba8c8d324a7c075db0532b23e6856ea73",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 1.2671,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.30603414773941,
+       -0.0225925743579865,
+       0.0119280982762575
+      ],
+      [
+       0.306875675916672,
+       -0.0226665213704109,
+       0.011951413936913
+      ],
+      [
+       0.306875675916672,
+       -0.0226665269583464,
+       0.011951413936913
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "outer-minus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 12.1,
+   "wall_seconds": 1.2650504999328405,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "8c13168e8af99a0ae6e4c716fb2f3483c15eb727c05759b4afa44eecd04dce60",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "fde41ef66b5711fe3811030f674b9e29d012ac2f2fc47a7c5ff8736585046efb",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 1.2671,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.307432115077972,
+       -0.0226965881884098,
+       0.0119714681059122
+      ],
+      [
+       0.306875675916672,
+       -0.0226665213704109,
+       0.011951413936913
+      ],
+      [
+       0.306875675916672,
+       -0.0226665269583464,
+       0.011951413936913
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "case": "outer-plus",
+   "order": 5,
+   "refine": 1,
+   "rpm": 12.1,
+   "wall_seconds": 1.2571211670292541,
+   "input_sha256": {
+    "FarmInputs/FFTest_WT1.fst": "fd9af9404ef1bc47aa1eb3cbf4bc3e9430a2c136d86be131180a6de9b4c792e2",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "8c13168e8af99a0ae6e4c716fb2f3483c15eb727c05759b4afa44eecd04dce60",
+    "5MW_Baseline/B1_geometry.dat": "49962aad01a17505f5c6e205a3042c2f8d509abfce8250659de8f5d2a76ce8f9",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "64bb03d2bfa41360b76c1272445f7a89abe13cca25fd8a5025145ba86fa3f8d9",
+    "5MW_Baseline/B1_material.dat": "719ee10c6545c699c6c4604d4edb01f5c02f1c23e3df63f0fe382736284a1f0d",
+    "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+   },
+   "samples": [
+    {
+     "azimuth_rad": 0.0,
+     "speed_rad_s": 1.2671,
+     "states": 180,
+     "off_block_max_abs": 0.0,
+     "tip_state_xyz": [
+      [
+       0.306323796510696,
+       -0.0226366631686687,
+       0.011931624263525
+      ],
+      [
+       0.306875675916672,
+       -0.0226665213704109,
+       0.011951413936913
+      ],
+      [
+       0.306875675916672,
+       -0.0226665269583464,
+       0.011951413936913
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "groups": [
+  {
+   "order": 11,
+   "refine": 4,
+   "rpm": 6.9,
+   "exported": {
+    "healthy_Hz": [
+     [
+      0.7035889530418734,
+      1.091418126842308,
+      1.9685491438633973,
+      3.753658384379549
+     ],
+     [
+      0.703588953044125,
+      1.0914181268416119,
+      1.9685491438634388,
+      3.753658384333384
+     ],
+     [
+      0.7035889530437355,
+      1.0914181268413639,
+      1.9685491438633893,
+      3.753658384335002
+     ]
+    ],
+    "spread_mHz": [
+     2.25164331624228e-09,
+     9.441336601412331e-10,
+     4.951594689828198e-11,
+     4.616484972075341e-08
+    ],
+    "azimuth_delta_mHz": [
+     [
+      -0.0523742423002016,
+      0.0027805156241900164,
+      -0.08483725935981568,
+      -0.002385367592783183
+     ],
+     [
+      -0.052374333928462136,
+      0.0027804773925499404,
+      -0.08483744180232122,
+      -0.002385240608582251
+     ],
+     [
+      -0.05237449762807156,
+      0.0027804604869619,
+      -0.08483777328471831,
+      -0.0023854724107152947
+     ]
+    ],
+    "azimuth_min_subspace_MAC": [
+     0.9999999991416957,
+     0.9999999998870694,
+     0.9999999995299433,
+     0.9999999996907905
+    ],
+    "inner-minus": {
+     "Hz": [
+      [
+       0.7025836107876988,
+       1.0893102744506011,
+       1.9667463460055878,
+       3.7519461993408183
+      ],
+      [
+       0.703588953044125,
+       1.0914181268416119,
+       1.9685491438634388,
+       3.753658384333384
+      ],
+      [
+       0.7035889530437355,
+       1.0914181268413639,
+       1.9685491438633893,
+       3.753658384335002
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -1.0053422541745904,
+       -2.107852391706855,
+       -1.8027978578094572,
+       -1.712185038730496
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996974943577,
+      0.9999998836879578,
+      0.9999996846715964,
+      0.9999999130296312
+     ]
+    },
+    "inner-plus": {
+     "Hz": [
+      [
+       0.7045804900441478,
+       1.0935007536445105,
+       1.9703353702446267,
+       3.7553504160009084
+      ],
+      [
+       0.703588953044125,
+       1.0914181268416119,
+       1.9685491438634388,
+       3.753658384333384
+      ],
+      [
+       0.7035889530437355,
+       1.0914181268413639,
+       1.9685491438633893,
+       3.753658384335002
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.9915370022743897,
+       2.082626802202503,
+       1.7862263812293833,
+       1.6920316213595576
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999997053364842,
+      0.999999886097732,
+      0.9999996914510434,
+      0.9999999151653027
+     ]
+    },
+    "target-minus": {
+     "Hz": [
+      [
+       0.7026341412975967,
+       1.0902269131130937,
+       1.9681739942119194,
+       3.750469620643113
+      ],
+      [
+       0.703588953044125,
+       1.0914181268416119,
+       1.9685491438634388,
+       3.753658384333384
+      ],
+      [
+       0.7035889530437355,
+       1.0914181268413639,
+       1.9685491438633893,
+       3.753658384335002
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.9548117442766957,
+       -1.1912137292142688,
+       -0.3751496514778907,
+       -3.188763736435618
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999521352799,
+      0.9999999205607557,
+      0.9999999842728028,
+      0.9999994443110126
+     ]
+    },
+    "target-plus": {
+     "Hz": [
+      [
+       0.7045312453491188,
+       1.0925924781097178,
+       1.9689200391710275,
+       3.7568089828935225
+      ],
+      [
+       0.703588953044125,
+       1.0914181268416119,
+       1.9685491438634388,
+       3.753658384333384
+      ],
+      [
+       0.7035889530437355,
+       1.0914181268413639,
+       1.9685491438633893,
+       3.753658384335002
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.942292307245407,
+       1.1743512674098344,
+       0.3708953076302368,
+       3.1505985139737014
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999533080467,
+      0.9999999226045794,
+      0.9999999846363105,
+      0.9999994572409542
+     ]
+    },
+    "outer-minus": {
+     "Hz": [
+      [
+       0.7028094239339718,
+       1.0909384915857867,
+       1.9652270328155608,
+       3.7471151755281595
+      ],
+      [
+       0.703588953044125,
+       1.0914181268416119,
+       1.9685491438634388,
+       3.753658384333384
+      ],
+      [
+       0.7035889530437355,
+       1.0914181268413639,
+       1.9685491438633893,
+       3.753658384335002
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.7795291079015776,
+       -0.47963525652128247,
+       -3.322111047836529,
+       -6.5432088513892595
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996430924109,
+      0.9999998443274255,
+      0.9999993184817253,
+      0.9999981158449931
+     ]
+    },
+    "outer-plus": {
+     "Hz": [
+      [
+       0.7043573430330594,
+       1.0918900144336663,
+       1.9718467554429746,
+       3.760128087610323
+      ],
+      [
+       0.703588953044125,
+       1.0914181268416119,
+       1.9685491438634388,
+       3.753658384333384
+      ],
+      [
+       0.7035889530437355,
+       1.0914181268413639,
+       1.9685491438633893,
+       3.753658384335002
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.7683899911860026,
+       0.47188759135829983,
+       3.2976115795773087,
+       6.469703230774115
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.999999651344607,
+      0.9999998490124763,
+      0.9999993362316331,
+      0.9999981283787829
+     ]
+    },
+    "inner_e_FD": [
+     [
+      0.2838133327443158,
+      0.3839481030091791,
+      0.18231824438963015,
+      0.09069063594748898
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "target_e_FD": [
+     [
+      0.26963243855950625,
+      0.2167423225293278,
+      0.03789821358708724,
+      0.16888490110847335
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "outer_e_FD": [
+     [
+      0.22000332614594892,
+      0.08718224706717388,
+      0.3362741869081424,
+      0.34667278557673836
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ]
+   },
+   "transported": {
+    "healthy_Hz": [
+     [
+      0.7033593312191108,
+      1.0853983527060436,
+      1.9685175260669323,
+      3.751830766716982
+     ],
+     [
+      0.7033593312213895,
+      1.085398352702709,
+      1.9685175260686465,
+      3.7518307666699475
+     ],
+     [
+      0.7033593312236224,
+      1.0853983527022468,
+      1.9685175260673509,
+      3.7518307666717723
+     ]
+    ],
+    "spread_mHz": [
+     4.511613305169249e-09,
+     3.79674069961311e-09,
+     1.7141843500212417e-09,
+     4.703437639363983e-08
+    ],
+    "azimuth_delta_mHz": [
+     [
+      -0.05356367808606599,
+      0.0027793382550989065,
+      -0.08628086600137586,
+      -0.0024173710526653736
+     ],
+     [
+      -0.05356377320087091,
+      0.0027793057122416087,
+      -0.08628105132757469,
+      -0.0024172426278390446
+     ],
+     [
+      -0.05356393877975485,
+      0.002779285962262179,
+      -0.08628138143040864,
+      -0.0024174747097482907
+     ]
+    ],
+    "azimuth_min_subspace_MAC": [
+     0.9999999991338278,
+     0.9999999998636886,
+     0.9999999995168198,
+     0.9999999996829809
+    ],
+    "inner-minus": {
+     "Hz": [
+      [
+       0.702353066655556,
+       1.083279429150808,
+       1.9667146905299344,
+       3.7501175081751317
+      ],
+      [
+       0.7033593312213895,
+       1.085398352702709,
+       1.9685175260686465,
+       3.7518307666699475
+      ],
+      [
+       0.7033593312236224,
+       1.0853983527022468,
+       1.9685175260673509,
+       3.7518307666717723
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -1.0062645635547929,
+       -2.1189235552354635,
+       -1.8028355369978932,
+       -1.7132585418502266
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996910048584,
+      0.9999998761686454,
+      0.9999996846161388,
+      0.9999999130535026
+     ]
+    },
+    "inner-plus": {
+     "Hz": [
+      [
+       0.7043517752010316,
+       1.087491875956955,
+       1.970303789797437,
+       3.7535238567766447
+      ],
+      [
+       0.7033593312213895,
+       1.085398352702709,
+       1.9685175260686465,
+       3.7518307666699475
+      ],
+      [
+       0.7033593312236224,
+       1.0853983527022468,
+       1.9685175260673509,
+       3.7518307666717723
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.9924439819208875,
+       2.093523250911389,
+       1.7862637305046114,
+       1.693090059662783
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996990587618,
+      0.9999998787876411,
+      0.9999996913964864,
+      0.9999999151894678
+     ]
+    },
+    "target-minus": {
+     "Hz": [
+      [
+       0.7024042690542575,
+       1.0842003890556395,
+       1.9681423312337154,
+       3.7486406671186683
+      ],
+      [
+       0.7033593312213895,
+       1.085398352702709,
+       1.9685175260686465,
+       3.7518307666699475
+      ],
+      [
+       0.7033593312236224,
+       1.0853983527022468,
+       1.9685175260673509,
+       3.7518307666717723
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.9550621648533042,
+       -1.1979636504040325,
+       -0.3751948332169075,
+       -3.1900995983136227
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999518431327,
+      0.9999999217060458,
+      0.9999999842802746,
+      0.9999994466842047
+     ]
+    },
+    "target-plus": {
+     "Hz": [
+      [
+       0.7043018699370734,
+       1.0865793440615157,
+       1.9688884659057644,
+       3.754982681689519
+      ],
+      [
+       0.7033593312213895,
+       1.085398352702709,
+       1.9685175260686465,
+       3.7518307666699475
+      ],
+      [
+       0.7033593312236224,
+       1.0853983527022468,
+       1.9685175260673509,
+       3.7518307666717723
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.9425387179626821,
+       1.1809913554721163,
+       0.37093983883207393,
+       3.1519149725371953
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999530247238,
+      0.9999999237156297,
+      0.9999999846434909,
+      0.9999994595550423
+     ]
+    },
+    "outer-minus": {
+     "Hz": [
+      [
+       0.7025801992017175,
+       1.0849153513933028,
+       1.965195335688759,
+       3.7452841452706997
+      ],
+      [
+       0.7033593312213895,
+       1.085398352702709,
+       1.9685175260686465,
+       3.7518307666699475
+      ],
+      [
+       0.7033593312236224,
+       1.0853983527022468,
+       1.9685175260673509,
+       3.7518307666717723
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.7791320173932137,
+       -0.48300131274081615,
+       -3.322190378173273,
+       -6.546621446282153
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996413906878,
+      0.9999998426729511,
+      0.9999993183222444,
+      0.9999981256669718
+     ]
+    },
+    "outer-plus": {
+     "Hz": [
+      [
+       0.7041273282919226,
+       1.0858735514097728,
+       1.9718152157777442,
+       3.758303841910915
+      ],
+      [
+       0.7033593312213895,
+       1.085398352702709,
+       1.9685175260686465,
+       3.7518307666699475
+      ],
+      [
+       0.7033593312236224,
+       1.0853983527022468,
+       1.9685175260673509,
+       3.7518307666717723
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.7679970728118324,
+       0.47519870372925155,
+       3.297689710811902,
+       6.473075193933031
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996496760983,
+      0.9999998474015663,
+      0.9999993360770917,
+      0.9999981382094464
+     ]
+    },
+    "inner_e_FD": [
+     [
+      0.2841660665838301,
+      0.3881014556217685,
+      0.18232498415563866,
+      0.09079163782469099
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "target_e_FD": [
+     [
+      0.26979110087683544,
+      0.2191780556829753,
+      0.03790337968388562,
+      0.16903786351750513
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "outer_e_FD": [
+     [
+      0.21996283002650374,
+      0.08828095363155349,
+      0.3362875870458514,
+      0.34702249247793215
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ]
+   }
+  },
+  {
+   "order": 11,
+   "refine": 4,
+   "rpm": 9,
+   "exported": {
+    "healthy_Hz": [
+     [
+      0.7152801685031113,
+      1.0974273136303003,
+      1.9818299544971303,
+      3.7594831017319637
+     ],
+     [
+      0.7152801685048935,
+      1.0974273136252213,
+      1.9818299544996907,
+      3.759483101594425
+     ],
+     [
+      0.7152801685074623,
+      1.097427313624936,
+      1.9818299544987112,
+      3.7594831015963046
+     ]
+    ],
+    "spread_mHz": [
+     4.351075055808451e-09,
+     5.364375610383831e-09,
+     2.560396339390536e-09,
+     1.375388691826629e-07
+    ],
+    "azimuth_delta_mHz": [
+     [
+      -0.0509312864820366,
+      0.0026776505863690403,
+      -0.08395664263427527,
+      -0.0009211817366683306
+     ],
+     [
+      -0.050930266875526264,
+      0.002678036571834852,
+      -0.08395516939896375,
+      -0.0009201877029241246
+     ],
+     [
+      -0.050931827931366414,
+      0.0026774033023979626,
+      -0.08395721656917488,
+      -0.0009208145312911142
+     ]
+    ],
+    "azimuth_min_subspace_MAC": [
+     0.9999999992592166,
+     0.9999999998788109,
+     0.999999999581368,
+     0.9999999997090525
+    ],
+    "inner-minus": {
+     "Hz": [
+      [
+       0.7142773761584694,
+       1.0953305361863253,
+       1.9800426452679052,
+       3.7577733723689177
+      ],
+      [
+       0.7152801685048935,
+       1.0974273136252213,
+       1.9818299544996907,
+       3.759483101594425
+      ],
+      [
+       0.7152801685074623,
+       1.097427313624936,
+       1.9818299544987112,
+       3.7594831015963046
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -1.0027923446418452,
+       -2.096777443975073,
+       -1.787309229225098,
+       -1.7097293630459198
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996975394547,
+      0.9999998842246105,
+      0.9999996893024005,
+      0.9999999136417984
+     ]
+    },
+    "inner-plus": {
+     "Hz": [
+      [
+       0.7162692759733985,
+       1.0994990546758077,
+       1.9836008757850407,
+       3.7611726944502433
+      ],
+      [
+       0.7152801685048935,
+       1.0974273136252213,
+       1.9818299544996907,
+       3.759483101594425
+      ],
+      [
+       0.7152801685074623,
+       1.097427313624936,
+       1.9818299544987112,
+       3.7594831015963046
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.9891074702872427,
+       2.071741045507336,
+       1.7709212879104541,
+       1.68959271827962
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999997053405567,
+      0.9999998866185412,
+      0.9999996959523927,
+      0.9999999157612061
+     ]
+    },
+    "target-minus": {
+     "Hz": [
+      [
+       0.714343955482983,
+       1.0962463370677145,
+       1.9814563065223496,
+       3.7562991829926933
+      ],
+      [
+       0.7152801685048935,
+       1.0974273136252213,
+       1.9818299544996907,
+       3.759483101594425
+      ],
+      [
+       0.7152801685074623,
+       1.097427313624936,
+       1.9818299544987112,
+       3.7594831015963046
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.9362130201282515,
+       -1.180976562585867,
+       -0.37364797478067757,
+       -3.183918739270375
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999529578555,
+      0.999999921423075,
+      0.9999999839213515,
+      0.9999994591411586
+     ]
+    },
+    "target-plus": {
+     "Hz": [
+      [
+       0.7162041767920644,
+       1.098591604748588,
+       1.9821993665873685,
+       3.762628932007118
+      ],
+      [
+       0.7152801685048935,
+       1.0974273136252213,
+       1.9818299544996907,
+       3.759483101594425
+      ],
+      [
+       0.7152801685074623,
+       1.097427313624936,
+       1.9818299544987112,
+       3.7594831015963046
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.9240082889531154,
+       1.1642911182876414,
+       0.3694120902382192,
+       3.14583027515436
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999541076331,
+      0.9999999234433731,
+      0.9999999842936388,
+      0.9999994716736152
+     ]
+    },
+    "outer-minus": {
+     "Hz": [
+      [
+       0.7145307123640354,
+       1.0969529989511817,
+       1.9785295643998613,
+       3.752949841143285
+      ],
+      [
+       0.7152801685048935,
+       1.0974273136252213,
+       1.9818299544996907,
+       3.759483101594425
+      ],
+      [
+       0.7152801685074623,
+       1.097427313624936,
+       1.9818299544987112,
+       3.7594831015963046
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.7494561390758436,
+       -0.4743146791186259,
+       -3.3003900972690126,
+       -6.533260588678758
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996561176419,
+      0.9999998469223087,
+      0.99999934381675,
+      0.9999981726118994
+     ]
+    },
+    "outer-plus": {
+     "Hz": [
+      [
+       0.7160190326491961,
+       1.0978939796547151,
+       1.9851060894539911,
+       3.7659430727426906
+      ],
+      [
+       0.7152801685048935,
+       1.0974273136252213,
+       1.9818299544996907,
+       3.759483101594425
+      ],
+      [
+       0.7152801685074623,
+       1.097427313624936,
+       1.9818299544987112,
+       3.7594831015963046
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.7388641460848167,
+       0.466666024414808,
+       3.2761349568608544,
+       6.459971010726928
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996640310957,
+      0.9999998515212556,
+      0.9999993606827033,
+      0.9999981849647508
+     ]
+    },
+    "inner_e_FD": [
+     [
+      0.27847826664866127,
+      0.3798446090878592,
+      0.17954267514532637,
+      0.09041993245719071
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "target_e_FD": [
+     [
+      0.26006890600284766,
+      0.21370596956579657,
+      0.037493633766749725,
+      0.16836753466211007
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "outer_e_FD": [
+     [
+      0.20807515022754142,
+      0.0857442394449488,
+      0.3318410360690403,
+      0.34561218252104414
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ]
+   },
+   "transported": {
+    "healthy_Hz": [
+     [
+      0.7148921455493572,
+      1.0872208190389745,
+      1.9817778683153484,
+      3.7563755603549245
+     ],
+     [
+      0.714892145561279,
+      1.087220819028251,
+      1.9817778683186635,
+      3.756375560216244
+     ],
+     [
+      0.7148921455602785,
+      1.0872208190296275,
+      1.9817778683183649,
+      3.756375560217898
+     ]
+    ],
+    "spread_mHz": [
+     1.1921796883029856e-08,
+     1.0723422150249462e-08,
+     3.3151259515307174e-09,
+     1.386806225411874e-07
+    ],
+    "azimuth_delta_mHz": [
+     [
+      -0.052447064130767274,
+      0.002681053174580228,
+      -0.08582634009157708,
+      -0.0009535386937820078
+     ],
+     [
+      -0.05244605278653669,
+      0.0026814466227431666,
+      -0.08582486712938042,
+      -0.0009525430928469802
+     ],
+     [
+      -0.052447624476426036,
+      0.0026808203246186935,
+      -0.08582692037273354,
+      -0.000953167072825778
+     ]
+    ],
+    "azimuth_min_subspace_MAC": [
+     0.9999999992482012,
+     0.9999999998403504,
+     0.9999999995652482,
+     0.999999999695873
+    ],
+    "inner-minus": {
+     "Hz": [
+      [
+       0.7138877847618732,
+       1.0851054218771246,
+       1.9799905010217485,
+       3.7546640050393894
+      ],
+      [
+       0.714892145561279,
+       1.087220819028251,
+       1.9817778683186635,
+       3.756375560216244
+      ],
+      [
+       0.7148921455602785,
+       1.0872208190296275,
+       1.9817778683183649,
+       3.756375560217898
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -1.0043607874840044,
+       -2.115397161849941,
+       -1.7873672935999618,
+       -1.7115553155351293
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996858459339,
+      0.9999998709317346,
+      0.9999996892235922,
+      0.9999999136985257
+     ]
+    },
+    "inner-plus": {
+     "Hz": [
+      [
+       0.7158827954426582,
+       1.0893108868986754,
+       1.9835488471859934,
+       3.758066953409888
+      ],
+      [
+       0.714892145561279,
+       1.087220819028251,
+       1.9817778683186635,
+       3.756375560216244
+      ],
+      [
+       0.7148921455602785,
+       1.0872208190296275,
+       1.9817778683183649,
+       3.756375560217898
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.9906498933009988,
+       2.090067859700895,
+       1.7709788706450347,
+       1.6913930549633527
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996940301422,
+      0.9999998736987294,
+      0.9999996958748396,
+      0.999999915817414
+     ]
+    },
+    "target-minus": {
+     "Hz": [
+      [
+       0.7139555332020852,
+       1.086028494606286,
+       1.981404148283778,
+       3.753189365896294
+      ],
+      [
+       0.714892145561279,
+       1.087220819028251,
+       1.9817778683186635,
+       3.756375560216244
+      ],
+      [
+       0.7148921455602785,
+       1.0872208190296275,
+       1.9817778683183649,
+       3.756375560217898
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.9366123472720478,
+       -1.192324432688574,
+       -0.37372003157032374,
+       -3.1861944586304425
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.999999952433816,
+      0.9999999234238172,
+      0.9999999839307755,
+      0.9999994628030271
+     ]
+    },
+    "target-plus": {
+     "Hz": [
+      [
+       0.7158165468421389,
+       1.0883962738525932,
+       1.9821473514325196,
+       3.7595236332470603
+      ],
+      [
+       0.714892145561279,
+       1.087220819028251,
+       1.9817778683186635,
+       3.756375560216244
+      ],
+      [
+       0.7148921455602785,
+       1.0872208190296275,
+       1.9817778683183649,
+       3.756375560217898
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.9244012927817069,
+       1.1754548136186926,
+       0.36948311717122095,
+       3.1480728921358114
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999535995469,
+      0.9999999253840378,
+      0.9999999843026629,
+      0.9999994752457042
+     ]
+    },
+    "outer-minus": {
+     "Hz": [
+      [
+       0.7141433811388864,
+       1.0867408324279912,
+       1.9784773553358062,
+       3.7498365221687058
+      ],
+      [
+       0.714892145561279,
+       1.087220819028251,
+       1.9817778683186635,
+       3.756375560216244
+      ],
+      [
+       0.7148921455602785,
+       1.0872208190296275,
+       1.9817778683183649,
+       3.756375560217898
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.7487644104707813,
+       -0.4799866109832518,
+       -3.3005129795422583,
+       -6.539038186218704
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996532915926,
+      0.9999998441393144,
+      0.9999993435213013,
+      0.9999981894667674
+     ]
+    },
+    "outer-plus": {
+     "Hz": [
+      [
+       0.7156303253668536,
+       1.087693064583882,
+       1.9850541243445878,
+       3.762841239907069
+      ],
+      [
+       0.714892145561279,
+       1.087220819028251,
+       1.9817778683186635,
+       3.756375560216244
+      ],
+      [
+       0.7148921455602785,
+       1.0872208190296275,
+       1.9817778683183649,
+       3.756375560217898
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.7381798174963539,
+       0.4722455449075458,
+       3.2762560292394216,
+       6.465679552144721
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.999999661259436,
+      0.9999998488106748,
+      0.9999993603967087,
+      0.9999982018207222
+     ]
+    },
+    "inner_e_FD": [
+     [
+      0.279064568439473,
+      0.38680872808048017,
+      0.17955322950850405,
+      0.09059127118207934
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "target_e_FD": [
+     [
+      0.26032089618548865,
+      0.21778273602231185,
+      0.03750183916289872,
+      0.16862710474475975
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "outer_e_FD": [
+     [
+      0.2079956028646106,
+      0.08758406196935253,
+      0.3318620675874436,
+      0.3462038747034831
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ]
+   }
+  },
+  {
+   "order": 11,
+   "refine": 4,
+   "rpm": 12.1,
+   "exported": {
+    "healthy_Hz": [
+     [
+      0.737497236157793,
+      1.1090872552153876,
+      2.0076000880439033,
+      3.770733187569291
+     ],
+     [
+      0.7374972361685674,
+      1.109087255206478,
+      2.0076000880487603,
+      3.770733187296528
+     ],
+     [
+      0.7374972361676995,
+      1.1090872552068611,
+      2.0076000880480915,
+      3.770733187298428
+     ]
+    ],
+    "spread_mHz": [
+     1.077449240938222e-08,
+     8.909539772616881e-09,
+     4.857003688130135e-09,
+     2.7276314540358726e-07
+    ],
+    "azimuth_delta_mHz": [
+     [
+      -0.04859974509130449,
+      0.0026005005424600824,
+      -0.08280817557793085,
+      0.003859188001609226
+     ],
+     [
+      -0.04859983747385055,
+      0.0026005472730794565,
+      -0.08280861658382932,
+      0.003858448962112959
+     ],
+     [
+      -0.04860085035329753,
+      0.0026001641770800887,
+      -0.08280996707510369,
+      0.003860086724927214
+     ]
+    ],
+    "azimuth_min_subspace_MAC": [
+     0.9999999994138233,
+     0.9999999998619635,
+     0.9999999996455873,
+     0.9999999997086664
+    ],
+    "inner-minus": {
+     "Hz": [
+      [
+       0.7364988718134435,
+       1.10701166552095,
+       2.0058421805028885,
+       3.7690281495056537
+      ],
+      [
+       0.7374972361685674,
+       1.109087255206478,
+       2.0076000880487603,
+       3.770733187296528
+      ],
+      [
+       0.7374972361676995,
+       1.1090872552068611,
+       2.0076000880480915,
+       3.770733187298428
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.9983643443494117,
+       -2.075589694437552,
+       -1.7579075410147915,
+       -1.7050380636374207
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996979581268,
+      0.9999998852708007,
+      0.9999996981802691,
+      0.9999999147905978
+     ]
+    },
+    "inner-plus": {
+     "Hz": [
+      [
+       0.738482135302621,
+       1.111138168516688,
+       2.0093419524402902,
+       3.772418119991408
+      ],
+      [
+       0.7374972361685674,
+       1.109087255206478,
+       2.0076000880487603,
+       3.770733187296528
+      ],
+      [
+       0.7374972361676995,
+       1.1090872552068611,
+       2.0076000880480915,
+       3.770733187298428
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.984899144828022,
+       2.05091330130025,
+       1.7418643963869052,
+       1.6849324221168693
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999997056723785,
+      0.9999998876341045,
+      0.9999997045859784,
+      0.999999916879724
+     ]
+    },
+    "target-minus": {
+     "Hz": [
+      [
+       0.7365950661198362,
+       1.1079258253776498,
+       2.0072290558247734,
+       3.76755844543955
+      ],
+      [
+       0.7374972361685674,
+       1.109087255206478,
+       2.0076000880487603,
+       3.770733187296528
+      ],
+      [
+       0.7374972361676995,
+       1.1090872552068611,
+       2.0076000880480915,
+       3.770733187298428
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.9021700379567843,
+       -1.1614298377378152,
+       -0.3710322191299298,
+       -3.174742129741226
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999544705934,
+      0.9999999230569864,
+      0.9999999831500029,
+      0.9999994862062067
+     ]
+    },
+    "target-plus": {
+     "Hz": [
+      [
+       0.7383877705633376,
+       1.110232336188207,
+       2.007966916557328,
+       3.7738699856251894
+      ],
+      [
+       0.7374972361685674,
+       1.109087255206478,
+       2.0076000880487603,
+       3.770733187296528
+      ],
+      [
+       0.7374972361676995,
+       1.1090872552068611,
+       2.0076000880480915,
+       3.770733187298428
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.8905344055446518,
+       1.14508097281929,
+       0.36682851342462186,
+       3.136798055898282
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999555784127,
+      0.9999999250326187,
+      0.9999999835416954,
+      0.9999994980212131
+     ]
+    },
+    "outer-minus": {
+     "Hz": [
+      [
+       0.7368017623634112,
+       1.1086230292579076,
+       2.004341535344985,
+       3.764218876116594
+      ],
+      [
+       0.7374972361685674,
+       1.109087255206478,
+       2.0076000880487603,
+       3.770733187296528
+      ],
+      [
+       0.7374972361676995,
+       1.1090872552068611,
+       2.0076000880480915,
+       3.770733187298428
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.6954737943817291,
+       -0.46422595748008,
+       -3.2585526989183933,
+       -6.514311452697097
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996800610524,
+      0.9999998517409615,
+      0.999999389012915,
+      0.9999982770306809
+     ]
+    },
+    "outer-plus": {
+     "Hz": [
+      [
+       0.7381830826456145,
+       1.1095440197133153,
+       2.010834858632946,
+       3.7771746210567008
+      ],
+      [
+       0.7374972361685674,
+       1.109087255206478,
+       2.0076000880487603,
+       3.770733187296528
+      ],
+      [
+       0.7374972361676995,
+       1.1090872552068611,
+       2.0076000880480915,
+       3.770733187298428
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.6858464878215509,
+       0.45676449792764195,
+       3.234770589042757,
+       6.441433487409665
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996873544772,
+      0.9999998561804265,
+      0.9999994043201338,
+      0.9999982890368051
+     ]
+    },
+    "inner_e_FD": [
+     [
+      0.26891809107106945,
+      0.3720629712705899,
+      0.17432614982656652,
+      0.08990215740879692
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "target_e_FD": [
+     [
+      0.2430794795708053,
+      0.2079647746118203,
+      0.036753372195429776,
+      0.16738230661470072
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "outer_e_FD": [
+     [
+      0.18729836729960794,
+      0.08304039660331894,
+      0.323437089220687,
+      0.34358689134561543
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ]
+   },
+   "transported": {
+    "healthy_Hz": [
+     [
+      0.7368015728618703,
+      1.0907634446886951,
+      2.007511995619091,
+      3.7651211901206807
+     ],
+     [
+      0.7368015728839775,
+      1.0907634446663959,
+      2.007511995627184,
+      3.765121189844914
+     ],
+     [
+      0.7368015728845988,
+      1.0907634446673284,
+      2.007511995625761,
+      3.765121189846414
+     ]
+    ],
+    "spread_mHz": [
+     2.2728485760126205e-08,
+     2.229927353880612e-08,
+     8.092637671097691e-09,
+     2.7576652072980323e-07
+    ],
+    "azimuth_delta_mHz": [
+     [
+      -0.050530283668859255,
+      0.0026109669213347786,
+      -0.08527240819455884,
+      0.00382645507279733
+     ],
+     [
+      -0.05053037079028044,
+      0.002611001900909571,
+      -0.08527284330783758,
+      0.0038257108432304676
+     ],
+     [
+      -0.05053143158739726,
+      0.0026106711619178213,
+      -0.08527421335324803,
+      0.0038273672942068515
+     ]
+    ],
+    "azimuth_min_subspace_MAC": [
+     0.9999999993998285,
+     0.9999999997887694,
+     0.9999999996254989,
+     0.9999999996844382
+    ],
+    "inner-minus": {
+     "Hz": [
+      [
+       0.7358003524840352,
+       1.0886549661590708,
+       2.005753996914919,
+       3.763412864003548
+      ],
+      [
+       0.7368015728839775,
+       1.0907634446663959,
+       2.007511995627184,
+       3.765121189844914
+      ],
+      [
+       0.7368015728845988,
+       1.0907634446673284,
+       2.007511995625761,
+       3.765121189846414
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -1.0012203778351214,
+       -2.108478529624369,
+       -1.757998704172259,
+       -1.7083261171326747
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996742147973,
+      0.9999998589173918,
+      0.9999996980586353,
+      0.9999999149097669
+     ]
+    },
+    "inner-plus": {
+     "Hz": [
+      [
+       0.7377892806519679,
+       1.0928467327686717,
+       2.0092539505014324,
+       3.76680936449298
+      ],
+      [
+       0.7368015728839775,
+       1.0907634446663959,
+       2.007511995627184,
+       3.765121189844914
+      ],
+      [
+       0.7368015728845988,
+       1.0907634446673284,
+       2.007511995625761,
+       3.765121189846414
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.9877077900976028,
+       2.0832880799765974,
+       1.7419548823411901,
+       1.6881743722994003
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996827140422,
+      0.9999998620357912,
+      0.9999997044663002,
+      0.9999999169966325
+     ]
+    },
+    "target-minus": {
+     "Hz": [
+      [
+       0.7358987518834951,
+       1.089581989083734,
+       2.0071408453181134,
+       3.7619423237385163
+      ],
+      [
+       0.7368015728839775,
+       1.0907634446663959,
+       2.007511995627184,
+       3.765121189844914
+      ],
+      [
+       0.7368015728845988,
+       1.0907634446673284,
+       2.007511995625761,
+       3.765121189846414
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.9028209783752406,
+       -1.1814556049611902,
+       -0.371150300977785,
+       -3.178866382164358
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999534017453,
+      0.9999999267943951,
+      0.9999999831560528,
+      0.999999491808635
+     ]
+    },
+    "target-plus": {
+     "Hz": [
+      [
+       0.7376927480059641,
+       1.0919282280772462,
+       2.0078789405556545,
+       3.7682620523757415
+      ],
+      [
+       0.7368015728839775,
+       1.0907634446663959,
+       2.007511995627184,
+       3.765121189844914
+      ],
+      [
+       0.7368015728845988,
+       1.0907634446673284,
+       2.007511995625761,
+       3.765121189846414
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.8911751440937588,
+       1.1647833885510828,
+       0.36694493656330707,
+       3.140862255060828
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.999999954542731,
+      0.9999999286573319,
+      0.9999999835473364,
+      0.9999995034904493
+     ]
+    },
+    "outer-minus": {
+     "Hz": [
+      [
+       0.7361073846866844,
+       1.0902891710354303,
+       2.004253256910659,
+       3.7585965632142453
+      ],
+      [
+       0.7368015728839775,
+       1.0907634446663959,
+       2.007511995627184,
+       3.765121189844914
+      ],
+      [
+       0.7368015728845988,
+       1.0907634446673284,
+       2.007511995625761,
+       3.765121189846414
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.6941881751859613,
+       -0.47427365326480064,
+       -3.258738708432407,
+       -6.5246269064354045
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996752065592,
+      0.9999998468657668,
+      0.9999993883921618,
+      0.9999983060928156
+     ]
+    },
+    "outer-plus": {
+     "Hz": [
+      [
+       0.7374861476575205,
+       1.0912300938752932,
+       2.0107469496135164,
+       3.771572814832417
+      ],
+      [
+       0.7368015728839775,
+       1.0907634446663959,
+       2.007511995627184,
+       3.765121189844914
+      ],
+      [
+       0.7368015728845988,
+       1.0907634446673284,
+       2.007511995625761,
+       3.765121189846414
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.6845747956502057,
+       0.4666491865981115,
+       3.2349539944251937,
+       6.451624711736326
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996825904217,
+      0.9999998514288644,
+      0.9999994037199286,
+      0.9999983180782628
+     ]
+    },
+    "inner_e_FD": [
+     [
+      0.26994081462222835,
+      0.3842965796123925,
+      0.17434284797058497,
+      0.09020959267776475
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "target_e_FD": [
+     [
+      0.2434842959822676,
+      0.21510062561565688,
+      0.036766666358746855,
+      0.16784927544450765
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "outer_e_FD": [
+     [
+      0.1871281253487018,
+      0.08626277718093608,
+      0.3234696837193756,
+      0.3446436638539067
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ]
+   }
+  },
+  {
+   "order": 5,
+   "refine": 1,
+   "rpm": 6.9,
+   "exported": {
+    "healthy_Hz": [
+     [
+      0.7092332924871845,
+      1.0948067102596617,
+      2.055557348249184,
+      3.770392392516947
+     ],
+     [
+      0.7092332924892428,
+      1.0948067102579713,
+      2.05555734824985,
+      3.770392392477944
+     ],
+     [
+      0.7092332924889932,
+      1.0948067102581553,
+      2.0555573482495366,
+      3.770392392479226
+     ]
+    ],
+    "spread_mHz": [
+     2.0583534876550402e-09,
+     1.6904255772942633e-09,
+     6.661338147750939e-10,
+     3.900302303350145e-08
+    ],
+    "azimuth_delta_mHz": [
+     [
+      -0.05273182740095361,
+      0.0011315709389503326,
+      -0.07963044901160288,
+      -0.0015058198132855694
+     ],
+     [
+      -0.052731932958627326,
+      0.0011315261250199882,
+      -0.07963067073424313,
+      -0.0015057661584272353
+     ],
+     [
+      -0.05273208843503685,
+      0.001131513749141888,
+      -0.07963109916042654,
+      -0.0015058912303800298
+     ]
+    ],
+    "azimuth_min_subspace_MAC": [
+     0.9999999996555244,
+     0.9999999999010984,
+     0.9999999996820366,
+     0.9999999999791713
+    ],
+    "inner-minus": {
+     "Hz": [
+      [
+       0.7082810455940591,
+       1.0927735849665734,
+       2.0533349899080657,
+       3.768568995658306
+      ],
+      [
+       0.7092332924892428,
+       1.0948067102579713,
+       2.05555734824985,
+       3.770392392477944
+      ],
+      [
+       0.7092332924889932,
+       1.0948067102581553,
+       2.0555573482495366,
+       3.770392392479226
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.9522468931253414,
+       -2.0331252930883004,
+       -2.22235834111828,
+       -1.8233968586409688
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.999999693400663,
+      0.9999998842526396,
+      0.9999997622592492,
+      0.9999999015138559
+     ]
+    },
+    "inner-plus": {
+     "Hz": [
+      [
+       0.710177865043239,
+       1.0968264312196325,
+       2.0577702370767854,
+       3.7722055039314055
+      ],
+      [
+       0.7092332924892428,
+       1.0948067102579713,
+       2.05555734824985,
+       3.770392392477944
+      ],
+      [
+       0.7092332924889932,
+       1.0948067102581553,
+       2.0555573482495366,
+       3.770392392479226
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.9445725560545126,
+       2.0197209599708277,
+       2.2128888276014003,
+       1.8131114144583904
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996981168205,
+      0.9999998852712015,
+      0.9999997652249981,
+      0.9999999028392391
+     ]
+    },
+    "target-minus": {
+     "Hz": [
+      [
+       0.7080249023540519,
+       1.0935087408529078,
+       2.0549202965312636,
+       3.7670396265286215
+      ],
+      [
+       0.7092332924892428,
+       1.0948067102579713,
+       2.05555734824985,
+       3.770392392477944
+      ],
+      [
+       0.7092332924889932,
+       1.0948067102581553,
+       2.0555573482495366,
+       3.770392392479226
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -1.2083901331325642,
+       -1.2979694067538627,
+       -0.6370517179203894,
+       -3.352765988325679
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999390658805,
+      0.9999998929176728,
+      0.9999999413643441,
+      0.9999996983893841
+     ]
+    },
+    "target-plus": {
+     "Hz": [
+      [
+       0.7104339063492586,
+       1.0960941188987314,
+       2.056192337023888,
+       3.773727590684584
+      ],
+      [
+       0.7092332924892428,
+       1.0948067102579713,
+       2.05555734824985,
+       3.770392392477944
+      ],
+      [
+       0.7092332924889932,
+       1.0948067102581553,
+       2.0555573482495366,
+       3.770392392479226
+      ]
+     ],
+     "shift_mHz": [
+      [
+       1.2006138620741513,
+       1.2874086390697315,
+       0.6349887747041372,
+       3.3351981676368325
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999396636927,
+      0.9999998944589202,
+      0.9999999419754058,
+      0.9999997020514282
+     ]
+    },
+    "outer-minus": {
+     "Hz": [
+      [
+       0.7086537347276025,
+       1.0943607585029576,
+       2.053136568744863,
+       3.7639838259321023
+      ],
+      [
+       0.7092332924892428,
+       1.0948067102579713,
+       2.05555734824985,
+       3.770392392477944
+      ],
+      [
+       0.7092332924889932,
+       1.0948067102581553,
+       2.0555573482495366,
+       3.770392392479226
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.5795577595819612,
+       -0.4459517567041438,
+       -2.420779504320958,
+       -6.408566584844788
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999997929785506,
+      0.9999998782931284,
+      0.9999998479097263,
+      0.9999994005994471
+     ]
+    },
+    "outer-plus": {
+     "Hz": [
+      [
+       0.7098086475611315,
+       1.0952478287278578,
+       2.057973788450404,
+       3.776766806856354
+      ],
+      [
+       0.7092332924892428,
+       1.0948067102579713,
+       2.05555734824985,
+       3.770392392477944
+      ],
+      [
+       0.7092332924889932,
+       1.0948067102581553,
+       2.0555573482495366,
+       3.770392392479226
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.5753550739470148,
+       0.4411184681960556,
+       2.416440201220116,
+       6.374414339406886
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999997948997607,
+      0.9999998806918122,
+      0.9999998500700543,
+      0.9999993980329633
+     ]
+    },
+    "inner_e_FD": [
+     [
+      0.2674464762543742,
+      0.3701882912370797,
+      0.21576859300458784,
+      0.0964490666890983
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "target_e_FD": [
+     [
+      0.33966312928693276,
+      0.23614926923588228,
+      0.06188299702306938,
+      0.17738111739340537
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "outer_e_FD": [
+     [
+      0.1628396249531454,
+      0.08102528205091178,
+      0.23532399666013518,
+      0.3390358242187711
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ]
+   },
+   "transported": {
+    "healthy_Hz": [
+     [
+      0.708997305270455,
+      1.0888102219094637,
+      2.0555235669893364,
+      3.768553239490887
+     ],
+     [
+      0.7089973052737872,
+      1.0888102219057778,
+      2.055523566990275,
+      3.768553239451238
+     ],
+     [
+      0.7089973052740026,
+      1.0888102219063165,
+      2.0555235669900824,
+      3.7685532394524923
+     ]
+    ],
+    "spread_mHz": [
+     3.5476066528872252e-09,
+     3.6859404417555197e-09,
+     9.388045896230324e-10,
+     3.964872874462344e-08
+    ],
+    "azimuth_delta_mHz": [
+     [
+      -0.05362726916935401,
+      0.001105787601041186,
+      -0.08069942806443464,
+      -0.0015179622603334053
+     ],
+     [
+      -0.05362737863134903,
+      0.0011057476230202923,
+      -0.08069965052426298,
+      -0.0015179069103865572
+     ],
+     [
+      -0.05362753332838199,
+      0.0011057327649055537,
+      -0.0807000791311907,
+      -0.0015180329748787358
+     ]
+    ],
+    "azimuth_min_subspace_MAC": [
+     0.9999999996414144,
+     0.9999999998818871,
+     0.9999999996757585,
+     0.9999999999786517
+    ],
+    "inner-minus": {
+     "Hz": [
+      [
+       0.7080441754446114,
+       1.086766481344282,
+       2.0533011859383277,
+       3.7667286938117304
+      ],
+      [
+       0.7089973052737872,
+       1.0888102219057778,
+       2.055523566990275,
+       3.768553239451238
+      ],
+      [
+       0.7089973052740026,
+       1.0888102219063165,
+       2.0555235669900824,
+       3.7685532394524923
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.9531298258436127,
+       -2.04374056518164,
+       -2.2223810510086928,
+       -1.824545679156575
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996871494945,
+      0.9999998779692651,
+      0.9999997622426599,
+      0.9999999014848875
+     ]
+    },
+    "inner-plus": {
+     "Hz": [
+      [
+       0.7099427523366113,
+       1.0908404480015246,
+       2.0577364785064285,
+       3.770367490660085
+      ],
+      [
+       0.7089973052737872,
+       1.0888102219057778,
+       2.055523566990275,
+       3.768553239451238
+      ],
+      [
+       0.7089973052740026,
+       1.0888102219063165,
+       2.0555235669900824,
+       3.7685532394524923
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.9454470661562908,
+       2.0302260920608273,
+       2.212911517092131,
+       1.8142511691978669
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996919894703,
+      0.9999998790581458,
+      0.9999997652081656,
+      0.9999999028107299
+     ]
+    },
+    "target-minus": {
+     "Hz": [
+      [
+       0.7077887699801625,
+       1.0875048422323093,
+       2.054886465580184,
+       3.7651988965575804
+      ],
+      [
+       0.7089973052737872,
+       1.0888102219057778,
+       2.055523566990275,
+       3.768553239451238
+      ],
+      [
+       0.7089973052740026,
+       1.0888102219063165,
+       2.0555235669900824,
+       3.7685532394524923
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -1.2085352902925228,
+       -1.3053796771544945,
+       -0.6371014091524074,
+       -3.354342933306498
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999392073466,
+      0.9999998941349603,
+      0.9999999413427212,
+      0.9999996983140235
+     ]
+    },
+    "target-plus": {
+     "Hz": [
+      [
+       0.7101980631963787,
+       1.0901049630893962,
+       2.0561586050824157,
+       3.7718900022133823
+      ],
+      [
+       0.7089973052737872,
+       1.0888102219057778,
+       2.055523566990275,
+       3.768553239451238
+      ],
+      [
+       0.7089973052740026,
+       1.0888102219063165,
+       2.0555235669900824,
+       3.7685532394524923
+      ]
+     ],
+     "shift_mHz": [
+      [
+       1.2007579259236678,
+       1.294741179932446,
+       0.6350380930792987,
+       3.33676272249539
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999398005837,
+      0.9999998956497994,
+      0.9999999419539989,
+      0.9999997019782474
+     ]
+    },
+    "outer-minus": {
+     "Hz": [
+      [
+       0.7084179871315883,
+       1.0883612597232195,
+       2.0531027100247923,
+       3.7621417368939936
+      ],
+      [
+       0.7089973052737872,
+       1.0888102219057778,
+       2.055523566990275,
+       3.768553239451238
+      ],
+      [
+       0.7089973052740026,
+       1.0888102219063165,
+       2.0555235669900824,
+       3.7685532394524923
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.5793181388666913,
+       -0.44896218624423945,
+       -2.4208569645440825,
+       -6.411502596893381
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.999999792388569,
+      0.9999998777588783,
+      0.9999998477620438,
+      0.9999994019013274
+     ]
+    },
+    "outer-plus": {
+     "Hz": [
+      [
+       0.7095724214848964,
+       1.0892543175921319,
+       2.057940083849274,
+       3.774930566117569
+      ],
+      [
+       0.7089973052737872,
+       1.0888102219057778,
+       2.055523566990275,
+       3.768553239451238
+      ],
+      [
+       0.7089973052740026,
+       1.0888102219063165,
+       2.0555235669900824,
+       3.7685532394524923
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.5751162144413957,
+       0.44409568266812194,
+       2.416516859937712,
+       6.377326626682223
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999997943098308,
+      0.9999998801623555,
+      0.9999998499253105,
+      0.9999993993560501
+     ]
+    },
+    "inner_e_FD": [
+     [
+      0.26778337207863856,
+      0.3741668268045727,
+      0.2157743476810175,
+      0.09655686458727131
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "target_e_FD": [
+     [
+      0.3398169779075731,
+      0.23880386175352644,
+      0.06188883079044288,
+      0.1775510449390871
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "outer_e_FD": [
+     [
+      0.16282633865127527,
+      0.0820214442280117,
+      0.23533536185950668,
+      0.3393564694684614
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ]
+   }
+  },
+  {
+   "order": 5,
+   "refine": 1,
+   "rpm": 9,
+   "exported": {
+    "healthy_Hz": [
+     [
+      0.7206796190253236,
+      1.100800315210727,
+      2.0676156608822494,
+      3.776093728730761
+     ],
+     [
+      0.72067961902998,
+      1.1008003152064285,
+      2.067615660885367,
+      3.7760937286148355
+     ],
+     [
+      0.7206796190304058,
+      1.1008003152066896,
+      2.067615660884861,
+      3.77609372861552
+     ]
+    ],
+    "spread_mHz": [
+     5.0821569175241166e-09,
+     4.298561506743681e-09,
+     3.1175062531474396e-09,
+     1.159254914284702e-07
+    ],
+    "azimuth_delta_mHz": [
+     [
+      -0.05128233075357702,
+      0.0010547129327687088,
+      -0.07889542558769946,
+      -0.00048710732292178704
+     ],
+     [
+      -0.05128137190335558,
+      0.0010550858347002645,
+      -0.07889418214501731,
+      -0.0004860550206764458
+     ],
+     [
+      -0.05128287174849255,
+      0.0010544487865082885,
+      -0.07889599345567433,
+      -0.00048686887366145015
+     ]
+    ],
+    "azimuth_min_subspace_MAC": [
+     0.9999999996540185,
+     0.999999999893546,
+     0.9999999997039715,
+     0.9999999999817084
+    ],
+    "inner-minus": {
+     "Hz": [
+      [
+       0.7197294894183164,
+       1.0987776703210421,
+       2.0654209972007713,
+       3.774271741958616
+      ],
+      [
+       0.72067961902998,
+       1.1008003152064285,
+       2.067615660885367,
+       3.7760937286148355
+      ],
+      [
+       0.7206796190304058,
+       1.1008003152066896,
+       2.067615660884861,
+       3.77609372861552
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.950129607007244,
+       -2.0226448896849547,
+       -2.1946636814780263,
+       -1.8219867721449567
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996916116107,
+      0.9999998849969844,
+      0.9999997620437429,
+      0.9999999010072547
+     ]
+    },
+    "inner-plus": {
+     "Hz": [
+      [
+       0.7216221617906875,
+       1.1028096860181478,
+       2.069801044827729,
+       3.7779053987824227
+      ],
+      [
+       0.72067961902998,
+       1.1008003152064285,
+       2.067615660885367,
+       3.7760937286148355
+      ],
+      [
+       0.7206796190304058,
+       1.1008003152066896,
+       2.067615660884861,
+       3.77609372861552
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.942542765363874,
+       2.009370807420696,
+       2.1853839454797352,
+       1.811670051661718
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996963036935,
+      0.9999998860078566,
+      0.9999997649999288,
+      0.9999999023463234
+     ]
+    },
+    "target-minus": {
+     "Hz": [
+      [
+       0.7194981472486379,
+       1.0995132793086952,
+       2.0669724226253536,
+       3.772744699127915
+      ],
+      [
+       0.72067961902998,
+       1.1008003152064285,
+       2.067615660885367,
+       3.7760937286148355
+      ],
+      [
+       0.7206796190304058,
+       1.1008003152066896,
+       2.067615660884861,
+       3.77609372861552
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -1.1814717766857052,
+       -1.28703590203183,
+       -0.6432382568957173,
+       -3.3490296028459987
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999399560777,
+      0.9999998947882346,
+      0.9999999416967933,
+      0.9999997009103389
+     ]
+    },
+    "target-plus": {
+     "Hz": [
+      [
+       0.7218535981943487,
+       1.1020769121541332,
+       2.068256765957293,
+       3.7794252230770606
+      ],
+      [
+       0.72067961902998,
+       1.1008003152064285,
+       2.067615660885367,
+       3.7760937286148355
+      ],
+      [
+       0.7206796190304058,
+       1.1008003152066896,
+       2.067615660884861,
+       3.77609372861552
+      ]
+     ],
+     "shift_mHz": [
+      [
+       1.1739791690250634,
+       1.2765969434060942,
+       0.6411050750436686,
+       3.331494346299646
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999405388231,
+      0.9999998962971184,
+      0.9999999422983877,
+      0.9999997045399128
+     ]
+    },
+    "outer-minus": {
+     "Hz": [
+      [
+       0.7201211705444241,
+       1.100359264214712,
+       2.0652054112926357,
+       3.7696996701861254
+      ],
+      [
+       0.72067961902998,
+       1.1008003152064285,
+       2.067615660885367,
+       3.7760937286148355
+      ],
+      [
+       0.7206796190304058,
+       1.1008003152066896,
+       2.067615660884861,
+       3.77609372861552
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.5584484808994761,
+       -0.4410509960151021,
+       -2.4102495896136666,
+       -6.394058544635595
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999997991627755,
+      0.9999998800163106,
+      0.9999998551149764,
+      0.9999994180714064
+     ]
+    },
+    "outer-plus": {
+     "Hz": [
+      [
+       0.7212340774851761,
+       1.1012365981306014,
+       2.0700216239534037,
+       3.7824538180522587
+      ],
+      [
+       0.72067961902998,
+       1.1008003152064285,
+       2.067615660885367,
+       3.7760937286148355
+      ],
+      [
+       0.7206796190304058,
+       1.1008003152066896,
+       2.067615660884861,
+       3.77609372861552
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.5544584598524693,
+       0.4362829198742979,
+       2.405963071154371,
+       6.360089321497675
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999998010182772,
+      0.9999998823750865,
+      0.9999998571436128,
+      0.9999994156826039
+     ]
+    },
+    "inner_e_FD": [
+     [
+      0.26262326870445496,
+      0.3662803908567012,
+      0.21184051319715774,
+      0.09622792983552443
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "target_e_FD": [
+     [
+      0.32683745780078755,
+      0.23288809151069018,
+      0.062117121486270716,
+      0.17691626397714272
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "outer_e_FD": [
+     [
+      0.15442464465098735,
+      0.0796996425025052,
+      0.23293558623525637,
+      0.3377603624902673
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ]
+   },
+   "transported": {
+    "healthy_Hz": [
+     [
+      0.720280867346289,
+      1.0906331632519741,
+      2.067559726701963,
+      3.772967241648003
+     ],
+     [
+      0.7202808673556527,
+      1.0906331632417048,
+      2.06755972670655,
+      3.772967241530285
+     ],
+     [
+      0.7202808673556556,
+      1.090633163242,
+      2.0675597267061274,
+      3.772967241531008
+     ]
+    ],
+    "spread_mHz": [
+     9.366507569552596e-09,
+     1.0269340933177773e-08,
+     4.586997448541297e-09,
+     1.1771783547942505e-07
+    ],
+    "azimuth_delta_mHz": [
+     [
+      -0.052411796777729336,
+      0.001013650278380851,
+      -0.08027889780803932,
+      -0.0004977941854278356
+     ],
+     [
+      -0.052410841718697476,
+      0.0010140311395012702,
+      -0.08027765570384204,
+      -0.0004967382061238368
+     ],
+     [
+      -0.05241235324859872,
+      0.0010134018262331068,
+      -0.08027946958311105,
+      -0.0004975515066618641
+     ]
+    ],
+    "azimuth_min_subspace_MAC": [
+     0.9999999996299482,
+     0.9999999998612934,
+     0.9999999996960893,
+     0.9999999999807105
+    ],
+    "inner-minus": {
+     "Hz": [
+      [
+       0.7193292369352371,
+       1.0885926622972253,
+       2.0653650290945467,
+       3.7711433009476316
+      ],
+      [
+       0.7202808673556527,
+       1.0906331632417048,
+       2.06755972670655,
+       3.772967241530285
+      ],
+      [
+       0.7202808673556556,
+       1.090633163242,
+       2.0675597267061274,
+       3.772967241531008
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.9516304110519513,
+       -2.040500954748836,
+       -2.194697607416529,
+       -1.8239407003712849
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996803613125,
+      0.9999998739757996,
+      0.999999762025549,
+      0.9999999009812741
+     ]
+    },
+    "inner-plus": {
+     "Hz": [
+      [
+       0.721224896667229,
+       1.0926602057329466,
+       2.0697451445803043,
+       3.7747808501846163
+      ],
+      [
+       0.7202808673556527,
+       1.0906331632417048,
+       2.06755972670655,
+       3.772967241530285
+      ],
+      [
+       0.7202808673556556,
+       1.090633163242,
+       2.0675597267061274,
+       3.772967241531008
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.9440293209399542,
+       2.0270424809725185,
+       2.185417878341145,
+       1.813608536613387
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996852774337,
+      0.9999998751121842,
+      0.9999997649812498,
+      0.9999999023205787
+     ]
+    },
+    "target-minus": {
+     "Hz": [
+      [
+       0.7190991807627642,
+       1.0893336618828577,
+       2.0669164108642013,
+       3.7696155338485817
+      ],
+      [
+       0.7202808673556527,
+       1.0906331632417048,
+       2.06755972670655,
+       3.772967241530285
+      ],
+      [
+       0.7202808673556556,
+       1.090633163242,
+       2.0675597267061274,
+       3.772967241531008
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -1.1816865835247992,
+       -1.2995013691163848,
+       -0.643315837761893,
+       -3.3517077994211775
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999401942714,
+      0.9999998969335204,
+      0.999999941655886,
+      0.9999997007813779
+     ]
+    },
+    "target-plus": {
+     "Hz": [
+      [
+       0.7214550598453685,
+       1.091922095408441,
+       2.068200908814649,
+       3.7763013931544136
+      ],
+      [
+       0.7202808673556527,
+       1.0906331632417048,
+       2.06755972670655,
+       3.772967241530285
+      ],
+      [
+       0.7202808673556556,
+       1.090633163242,
+       2.0675597267061274,
+       3.772967241531008
+      ]
+     ],
+     "shift_mHz": [
+      [
+       1.1741924990794628,
+       1.2889321564668599,
+       0.641182112685712,
+       3.3341515064106986
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999407692128,
+      0.9999998983952235,
+      0.9999999422579067,
+      0.9999997044137642
+     ]
+    },
+    "outer-minus": {
+     "Hz": [
+      [
+       0.7197228387371668,
+       1.0901870446481026,
+       2.0651493545764734,
+       3.76656820151798
+      ],
+      [
+       0.7202808673556527,
+       1.0906331632417048,
+       2.06755972670655,
+       3.772967241530285
+      ],
+      [
+       0.7202808673556556,
+       1.090633163242,
+       2.0675597267061274,
+       3.772967241531008
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.5580286091222408,
+       -0.4461186038715592,
+       -2.410372125489779,
+       -6.399040130022904
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999997982052793,
+      0.9999998791360339,
+      0.9999998548676844,
+      0.9999994207225664
+     ]
+    },
+    "outer-plus": {
+     "Hz": [
+      [
+       0.7208349073462816,
+       1.091074458058337,
+       2.06996581105748,
+       3.77933227240763
+      ],
+      [
+       0.7202808673556527,
+       1.0906331632417048,
+       2.06755972670655,
+       3.772967241530285
+      ],
+      [
+       0.7202808673556556,
+       1.090633163242,
+       2.0675597267061274,
+       3.772967241531008
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.5540399999925949,
+       0.44129480636279084,
+       2.4060843555169242,
+       6.365030759627022
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999998000600416,
+      0.9999998815020583,
+      0.9999998569012398,
+      0.9999994183671201
+     ]
+    },
+    "inner_e_FD": [
+     [
+      0.26318340774148735,
+      0.3729524805199428,
+      0.21184952624050912,
+      0.09641083539850238
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "target_e_FD": [
+     [
+      0.3270778371892568,
+      0.2373331027148701,
+      0.06212628026453933,
+      0.17720427657123108
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "outer_e_FD": [
+     [
+      0.1543937454859796,
+      0.08136680967854695,
+      0.23295368055410914,
+      0.3383032523779527
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ]
+   }
+  },
+  {
+   "order": 5,
+   "refine": 1,
+   "rpm": 12.1,
+   "exported": {
+    "healthy_Hz": [
+     [
+      0.7424655012718883,
+      1.1124318597012706,
+      2.0910615938539747,
+      3.787130428106042
+     ],
+     [
+      0.7424655012824664,
+      1.1124318596930645,
+      2.0910615938616437,
+      3.787130427873853
+     ],
+     [
+      0.7424655012829492,
+      1.1124318596934348,
+      2.0910615938609918,
+      3.7871304278744398
+     ]
+    ],
+    "spread_mHz": [
+     1.106092994973551e-08,
+     8.206102464214382e-09,
+     7.668976564900731e-09,
+     2.321889347456363e-07
+    ],
+    "azimuth_delta_mHz": [
+     [
+      -0.04893026956798163,
+      0.0010062093067642053,
+      -0.07798147188342597,
+      0.002954671566968159
+     ],
+     [
+      -0.04893035442632421,
+      0.0010062711768288324,
+      -0.07798191798746856,
+      0.002953925930970769
+     ],
+     [
+      -0.04893138390860141,
+      0.0010058582042837827,
+      -0.0779835351765179,
+      0.0029552908111796228
+     ]
+    ],
+    "azimuth_min_subspace_MAC": [
+     0.9999999996245426,
+     0.999999999878348,
+     0.9999999997238576,
+     0.9999999999807816
+    ],
+    "inner-minus": {
+     "Hz": [
+      [
+       0.7415189773185489,
+       1.110429276778489,
+       2.088919776483155,
+       3.785311330213862
+      ],
+      [
+       0.7424655012824664,
+       1.1124318596930645,
+       2.0910615938616437,
+       3.787130427873853
+      ],
+      [
+       0.7424655012829492,
+       1.1124318596934348,
+       2.0910615938609918,
+       3.7871304278744398
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.9465239533393843,
+       -2.0025829227816594,
+       -2.141817370819865,
+       -1.8190978921799328
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996886270279,
+      0.9999998864206457,
+      0.9999997615848306,
+      0.9999999000071426
+     ]
+    },
+    "inner-plus": {
+     "Hz": [
+      [
+       0.7434046011861581,
+       1.1144214163038346,
+       2.0931944828555165,
+       3.788939147465969
+      ],
+      [
+       0.7424655012824664,
+       1.1124318596930645,
+       2.0910615938616437,
+       3.787130427873853
+      ],
+      [
+       0.7424655012829492,
+       1.1124318596934348,
+       2.0910615938609918,
+       3.7871304278744398
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.9390999142698808,
+       1.9895566025640576,
+       2.132889001541738,
+       1.8087193599267692
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996932632236,
+      0.9999998874169634,
+      0.999999764527503,
+      0.99999990137319
+     ]
+    },
+    "target-minus": {
+     "Hz": [
+      [
+       0.7413332086956026,
+       1.1111656806941186,
+       2.090406655776699,
+       3.783788052202868
+      ],
+      [
+       0.7424655012824664,
+       1.1124318596930645,
+       2.0910615938616437,
+       3.787130427873853
+      ],
+      [
+       0.7424655012829492,
+       1.1124318596934348,
+       2.0910615938609918,
+       3.7871304278744398
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -1.132292576285665,
+       -1.2661790071519796,
+       -0.6549380772757907,
+       -3.3423759031738776
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999416046621,
+      0.9999998983149324,
+      0.999999942311134,
+      0.9999997057116773
+     ]
+    },
+    "target-plus": {
+     "Hz": [
+      [
+       0.7435908073360884,
+       1.1136878302035078,
+       2.091714270437199,
+       3.790455322257354
+      ],
+      [
+       0.7424655012824664,
+       1.1124318596930645,
+       2.0910615938616437,
+       3.787130427873853
+      ],
+      [
+       0.7424655012829492,
+       1.1124318596934348,
+       2.0910615938609918,
+       3.7871304278744398
+      ]
+     ],
+     "shift_mHz": [
+      [
+       1.1253060642001378,
+       1.255970502237247,
+       0.6526765832242098,
+       3.3248941513117636
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999421601498,
+      0.9999998997625555,
+      0.999999942894983,
+      0.9999997092796449
+     ]
+    },
+    "outer-minus": {
+     "Hz": [
+      [
+       0.7419451515946869,
+       1.1120001241821553,
+       2.088671979439401,
+       3.780764491950431
+      ],
+      [
+       0.7424655012824664,
+       1.1124318596930645,
+       2.0910615938616437,
+       3.787130427873853
+      ],
+      [
+       0.7424655012829492,
+       1.1124318596934348,
+       2.0910615938609918,
+       3.7871304278744398
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.5203496772013816,
+       -0.43173551911523944,
+       -2.3896144145738596,
+       -6.365936155610985
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999998107083933,
+      0.9999998832629114,
+      0.9999998678844567,
+      0.9999994507623172
+     ]
+    },
+    "outer-plus": {
+     "Hz": [
+      [
+       0.7429822364900325,
+       1.1128589507649842,
+       2.09344702388128,
+       3.793462750829551
+      ],
+      [
+       0.7424655012824664,
+       1.1124318596930645,
+       2.0910615938616437,
+       3.787130427873853
+      ],
+      [
+       0.7424655012829492,
+       1.1124318596934348,
+       2.0910615938609918,
+       3.7871304278744398
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.5167352181442153,
+       0.42709106371363603,
+       2.38543002730518,
+       6.33232272350881
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.999999812441429,
+      0.9999998855466662,
+      0.9999998696837635,
+      0.9999994486932193
+     ]
+    },
+    "inner_e_FD": [
+     [
+      0.2539678765382469,
+      0.35886598271446085,
+      0.2044275685099747,
+      0.09579330104880986
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "target_e_FD": [
+     [
+      0.30406781683706513,
+      0.22672395503545878,
+      0.06253353150109625,
+      0.17605071124576946
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "outer_e_FD": [
+     [
+      0.13968122337926916,
+      0.07720262372380295,
+      0.22835503535208135,
+      0.3353002786722147
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ]
+   },
+   "transported": {
+    "healthy_Hz": [
+     [
+      0.7417509187284673,
+      1.0941781231325163,
+      2.0909661895106466,
+      3.781487381747857
+     ],
+     [
+      0.7417509187496073,
+      1.0941781231114311,
+      2.090966189521242,
+      3.781487381512035
+     ],
+     [
+      0.7417509187497826,
+      1.0941781231118297,
+      2.0909661895208553,
+      3.7814873815125547
+     ]
+    ],
+    "spread_mHz": [
+     2.1315282872080843e-08,
+     2.1085133639076048e-08,
+     1.0595524457812644e-08,
+     2.3582202857141965e-07
+    ],
+    "azimuth_delta_mHz": [
+     [
+      -0.05034233889955608,
+      0.0009311322590743742,
+      -0.0798047228758314,
+      0.0029442328779438753
+     ],
+     [
+      -0.05034241529910943,
+      0.0009311845892145953,
+      -0.0798051635921837,
+      0.002943481055339703
+     ],
+     [
+      -0.050343491283189046,
+      0.000930821296707407,
+      -0.07980680084429537,
+      0.002944868283449864
+     ]
+    ],
+    "azimuth_min_subspace_MAC": [
+     0.9999999995728137,
+     0.9999999998156981,
+     0.9999999997131808,
+     0.9999999999795126
+    ],
+    "inner-minus": {
+     "Hz": [
+      [
+       0.7408016656454004,
+       1.0921439887000028,
+       2.0888243198653873,
+       3.779664762486426
+      ],
+      [
+       0.7417509187496073,
+       1.0941781231114311,
+       2.090966189521242,
+       3.781487381512035
+      ],
+      [
+       0.7417509187497826,
+       1.0941781231118297,
+       2.0909661895208553,
+       3.7814873815125547
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.9492530830669255,
+       -2.0341344325134347,
+       -2.141869645259309,
+       -1.8226192614312353
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996658465214,
+      0.9999998648351583,
+      0.9999997615660359,
+      0.9999999000026155
+     ]
+    },
+    "inner-plus": {
+     "Hz": [
+      [
+       0.7426927219592838,
+       1.0961989085073367,
+       2.0930991308711095,
+       3.783299594546568
+      ],
+      [
+       0.7417509187496073,
+       1.0941781231114311,
+       2.090966189521242,
+       3.781487381512035
+      ],
+      [
+       0.7417509187497826,
+       1.0941781231118297,
+       2.0909661895208553,
+       3.7814873815125547
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.9418032308164959,
+       2.020785374820422,
+       2.1329413604629366,
+       1.8122127987107994
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999996709424188,
+      0.9999998660910754,
+      0.9999997645078013,
+      0.9999999013681604
+     ]
+    },
+    "target-minus": {
+     "Hz": [
+      [
+       0.7406183222989963,
+       1.0928899221704822,
+       2.0903111314277987,
+       3.7781401899234583
+      ],
+      [
+       0.7417509187496073,
+       1.0941781231114311,
+       2.090966189521242,
+       3.781487381512035
+      ],
+      [
+       0.7417509187497826,
+       1.0941781231118297,
+       2.0909661895208553,
+       3.7814873815125547
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -1.1325964294710555,
+       -1.2882009620340806,
+       -0.6550580828479369,
+       -3.3471918243987986
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999420099914,
+      0.9999999024218643,
+      0.9999999422265076,
+      0.9999997054937472
+     ]
+    },
+    "target-plus": {
+     "Hz": [
+      [
+       0.742876526861298,
+       1.0954558872834874,
+       2.091618985367328,
+       3.7848170541316395
+      ],
+      [
+       0.7417509187496073,
+       1.0941781231114311,
+       2.090966189521242,
+       3.781487381512035
+      ],
+      [
+       0.7417509187497826,
+       1.0941781231118297,
+       2.0909661895208553,
+       3.7814873815125547
+      ]
+     ],
+     "shift_mHz": [
+      [
+       1.125608132830691,
+       1.277764150971139,
+       0.6527958566815428,
+       3.329672383782345
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999999425517628,
+      0.9999999037776738,
+      0.9999999428112886,
+      0.9999997090648546
+     ]
+    },
+    "outer-minus": {
+     "Hz": [
+      [
+       0.7412313547062974,
+       1.0937374258360049,
+       2.0885763827383994,
+       3.775112506176144
+      ],
+      [
+       0.7417509187496073,
+       1.0941781231114311,
+       2.090966189521242,
+       3.781487381512035
+      ],
+      [
+       0.7417509187497826,
+       1.0941781231118297,
+       2.0909661895208553,
+       3.7814873815125547
+      ]
+     ],
+     "shift_mHz": [
+      [
+       -0.5195640221699049,
+       -0.4406972965114164,
+       -2.389806772247205,
+       -6.374875571713012
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.9999998091480784,
+      0.9999998817865224,
+      0.9999998674406829,
+      0.9999994559701317
+     ]
+    },
+    "outer-plus": {
+     "Hz": [
+      [
+       0.7422668710353553,
+       1.0946140781341718,
+       2.093351809969868,
+       3.7878285721257483
+      ],
+      [
+       0.7417509187496073,
+       1.0941781231114311,
+       2.090966189521242,
+       3.781487381512035
+      ],
+      [
+       0.7417509187497826,
+       1.0941781231118297,
+       2.0909661895208553,
+       3.7814873815125547
+      ]
+     ],
+     "shift_mHz": [
+      [
+       0.5159523068879457,
+       0.43595500165549694,
+       2.385620459221194,
+       6.341190377891159
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "triplet_min_subspace_MAC": [
+      0.999999810876706,
+      0.9999998840800963,
+      0.9999998692487557,
+      0.9999994539530727
+     ]
+    },
+    "inner_e_FD": [
+     [
+      0.25494492371174,
+      0.3705904661779427,
+      0.20444189997747828,
+      0.09612175562680217
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "target_e_FD": [
+     [
+      0.3044424354974621,
+      0.23451073081767826,
+      0.06254782818059625,
+      0.17656714234743798
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "outer_e_FD": [
+     [
+      0.1396043203873566,
+      0.0801197062556095,
+      0.2283837613168677,
+      0.3362715425411952
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ]
+   }
+  }
+ ]
+}
