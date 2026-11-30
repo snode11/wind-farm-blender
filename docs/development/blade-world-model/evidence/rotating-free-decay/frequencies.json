@@ -1,0 +1,3053 @@
+{
+  "solver": {
+    "path": "/opt/anaconda3/envs/wfrl-mac/bin/openfast",
+    "sha256": "95a286bcff9326973da53523268bd4f90624d4489c0f852567197259e6fe753a",
+    "version": "OpenFAST-v3.5.3-dirty",
+    "build": "- Compiler: GCC version 12.3.0\n  - Architecture: 64 bit\n  - Precision: single\n  - OpenMP: Yes, number of threads: 1/1\n  - Date: Apr 26 2024\n  - Time: 16:41:09"
+  },
+  "runtime": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.11.16",
+    "numpy": "1.26.4",
+    "scipy": "1.17.1",
+    "native_omp_threads": 1
+  },
+  "archive": "/Users/eason/Desktop/wfcrl/风电叶片健康项目申报/模态核验数据/停机模态复算.zip",
+  "archive_sha256": "b0551ea0c84acee7193f16ec1372180d629049b63289530a9d6ff4a724772b75",
+  "servo_template_archive": "/Users/eason/Desktop/wfcrl/openfast/glue-codes/fast-farm/world_model/examples/nrel5mw/reference-data.zip",
+  "servo_template_member": "fixed/case/FarmInputs/NRELOffshrBsline5MW_Onshore_ServoDyn_WT1.dat",
+  "servo_template_archive_sha256": "17ae01dbb9cd04849a32f66f5c39104561ecaa0c444c32eaa5ead40a9d8cd67d",
+  "reference_sha256": {
+    "docs/development/blade-world-model/evidence/modal-convergence/single.json": "2ef58471515537a268e33e0172be72cc2ccc7fd1016fb93f0d023816f991a540",
+    "docs/development/blade-world-model/evidence/beam-reference/beam.json": "0612e1b0924cb72a753ebeabe720c09647fb3b930945595bce86ea134a3e59a6",
+    "docs/development/blade-world-model/evidence/beam-reference/rotating.json": "5e0770795bd60ce5eb3d433705c955b3f1b28e243482c409ba0a876fd6dd2094",
+    "docs/development/blade-world-model/evidence/beam-reference/azimuth.json": "21a7390f98d6a874c6df5c90a5a19321f28f6ae360950e8eca7dd9ac83498ced"
+  },
+  "native_job_limit": 4,
+  "rotating_batch_wall_s": 1243.8622155420016,
+  "modes": [
+    "flap1",
+    "edge1",
+    "flap2",
+    "edge2"
+  ],
+  "blade": 1,
+  "acquisition": {
+    "duration_s": 65,
+    "fs_Hz": 50,
+    "step_s": 0.0025,
+    "rhoinf": 0.8,
+    "QSI": true,
+    "hub_radius_m": 1.5,
+    "precone_deg": -2.5,
+    "shaft_tilt_deg": -5,
+    "attachment_from_root_m": [
+      0,
+      0,
+      61.5
+    ],
+    "local_force_peak_N": [
+      750.0,
+      1100.0,
+      0
+    ],
+    "pulse_times_s": [
+      1.0,
+      1.06,
+      1.12
+    ],
+    "gravity": 0,
+    "aerodynamic_loads": false
+  },
+  "records_sha256": "47e1912f4aa945d257f88f518acde7a1c996618a5778d8d1f71948821bce590c",
+  "runs": [
+    {
+      "order": 11,
+      "refine": 4,
+      "rpm": 0,
+      "case": "healthy",
+      "native_wall_s": 1227.7527002498973,
+      "input_sha256": {
+        "FarmInputs/FFTest_WT1.fst": "6d1064249a87e2d5598c9ec0d7934ca51c57d77e41f05a65879040584ac7e3a2",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "dc3ddde6d37456aff4dc6ca1805211c137808208fd82f322259cf2c8eddb6867",
+        "5MW_Baseline/B1_geometry.dat": "7544d983e5c3ecb343036e745c43bbbac2424803fe050a0ba023df075edfb1fe",
+        "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "ec586ec9b0d47ac5db26e8c70b3545f93e327be69342ed73a53ee829a0633613",
+        "5MW_Baseline/B1_material.dat": "f5811619d0258ea8f5edf9951792bd41d29e59d3c47675205fdd2c4cd1c5ce24",
+        "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+        "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+        "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ServoDyn_WT1.dat": "2b00ccdfe0de0126933807aa10e9cfbabcc79753a1a52693b5310319d1bca1ef",
+        "FarmInputs/pulse.stc": "d3b3e5f539b240711fa088740bd9927d110097bc8aa11ef989a7e1c8c2cd8458",
+        "FarmInputs/pulse.dat": "85f6045f81349779125abb1590dc7d5dbd0927ad7f21bc55e2d75ec0691aa9f8"
+      },
+      "native_output_sha256": "91ef5756772c06cdeb81b3f2d1398a296d0aed3dac112ac1c768a07f93b676fc",
+      "samples": 3251,
+      "record_span_s": [
+        0.0,
+        65.0
+      ],
+      "fs_Hz": 50,
+      "dt_integrator_s": 0.0025,
+      "force_peak_N": [
+        750.000059604645,
+        1100.00002384186
+      ],
+      "force_max_after_release_N": 0.0,
+      "rpm_minmax": [
+        0.0,
+        0.0
+      ],
+      "pitch_max_abs_deg": 0.0,
+      "gen_torque_max_abs_kNm": 0.0,
+      "prepulse_equilibrium_tip_m": [
+        -1.6927970136748595e-07,
+        -7.441349702389248e-17,
+        5.973228780931091e-06
+      ],
+      "prepulse_tip_ptp_m": [
+        0.0,
+        1.144687132615907e-16,
+        0.0
+      ],
+      "max_tip_excursion_m": 0.014143408296104722,
+      "identification": {
+        "window_s": [
+          1.4,
+          65.0
+        ],
+        "observables": [
+          "B1TipTDxr",
+          "B1TipTDyr",
+          "B1RootMxr",
+          "B1RootMyr"
+        ],
+        "era_order": 20,
+        "era_rows": 40,
+        "modes": [
+          {
+            "fn_Hz": 0.6864867284732502,
+            "fd_Hz": 0.6864791803947242,
+            "zeta": 0.004689385498156151,
+            "filtered_channel_amplitudes": [
+              0.003408442869985898,
+              0.0003882896622180995,
+              733.0353424023992,
+              5384.337306381517
+            ],
+            "lambda_per_s": [
+              -0.020226835853413404,
+              4.313275899940816
+            ],
+            "tip_x_fraction": 0.9871885080176187,
+            "window_minmax_Hz": [
+              0.686486705541249,
+              0.6864867446526195
+            ],
+            "window_span_pct": 5.697323612157021e-06,
+            "max_window_deviation_pct": 3.340487186864749e-06,
+            "ssi": {
+              "fn_Hz": 0.686477741275047,
+              "zeta": 0.0017791807091044084,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          },
+          {
+            "fn_Hz": 1.0827660257383893,
+            "fd_Hz": 1.0827539099331613,
+            "zeta": 0.0047306695698274065,
+            "filtered_channel_amplitudes": [
+              0.0008064829375759582,
+              0.004040706758261838,
+              21955.211046668883,
+              2519.3258039739712
+            ],
+            "lambda_per_s": [
+              -0.032183783863037274,
+              6.803143458183289
+            ],
+            "tip_x_fraction": 0.03830988525362506,
+            "window_minmax_Hz": [
+              1.0827660202773624,
+              1.082766037572197
+            ],
+            "window_span_pct": 1.5972827244650803e-06,
+            "max_window_deviation_pct": 1.0929238181134338e-06,
+            "ssi": {
+              "fn_Hz": 1.0826457631487119,
+              "zeta": 0.002606834766680166,
+              "orders": [
+                20,
+                24
+              ],
+              "max_streak": 4
+            }
+          },
+          {
+            "fn_Hz": 1.9493392916375594,
+            "fd_Hz": 1.9491737445901727,
+            "zeta": 0.013032351301909908,
+            "filtered_channel_amplitudes": [
+              0.004635561613839667,
+              0.00035806747423229563,
+              64.91909748647663,
+              22437.051519184042
+            ],
+            "lambda_per_s": [
+              -0.15962102063376352,
+              12.247019833149189
+            ],
+            "tip_x_fraction": 0.9940688148753374,
+            "window_minmax_Hz": [
+              1.9493390141684663,
+              1.9493393405747983
+            ],
+            "window_span_pct": 1.6744459692740993e-05,
+            "max_window_deviation_pct": 1.4234007095215162e-05,
+            "ssi": {
+              "fn_Hz": 1.949157011004458,
+              "zeta": 0.011544325913416045,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          },
+          {
+            "fn_Hz": 3.7441256334621524,
+            "fd_Hz": 3.7436381530370966,
+            "zeta": 0.016136310618328795,
+            "filtered_channel_amplitudes": [
+              0.0011476214032683798,
+              0.004305188964026988,
+              62358.19598003923,
+              1968.8849838417357
+            ],
+            "lambda_per_s": [
+              -0.37960727478447354,
+              23.52197223855961
+            ],
+            "tip_x_fraction": 0.06634372644466713,
+            "window_minmax_Hz": [
+              3.7441247354125293,
+              3.7441258106274375
+            ],
+            "window_span_pct": 2.8717383268604157e-05,
+            "max_window_deviation_pct": 2.3985563279982358e-05,
+            "ssi": {
+              "fn_Hz": 3.74553052655726,
+              "zeta": 0.013898081263194806,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          }
+        ],
+        "windows": [
+          {
+            "start_s": 1.4,
+            "end_s": 12.4,
+            "modes": [
+              {
+                "fn_Hz": 0.686486705541249,
+                "fd_Hz": 0.6864791574455711,
+                "zeta": 0.004689390904428416,
+                "filtered_channel_amplitudes": [
+                  0.003408443126002492,
+                  0.00038828968047937223,
+                  733.0349188112754,
+                  5384.3364287778295
+                ],
+                "lambda_per_s": [
+                  -0.020226858496738033,
+                  4.313275755747034
+                ]
+              },
+              {
+                "fn_Hz": 1.0827660202973486,
+                "fd_Hz": 1.0827539044708694,
+                "zeta": 0.004730673730483459,
+                "filtered_channel_amplitudes": [
+                  0.0008064832144132818,
+                  0.004040706348253715,
+                  21955.209999101695,
+                  2519.324195383255
+                ],
+                "lambda_per_s": [
+                  -0.03218381200716615,
+                  6.803143423862696
+                ]
+              },
+              {
+                "fn_Hz": 1.9493393405747983,
+                "fd_Hz": 1.9491737931973054,
+                "zeta": 0.013032364131222164,
+                "filtered_channel_amplitudes": [
+                  0.0046355724810228935,
+                  0.0003580681676522267,
+                  64.9113208474255,
+                  22437.103592735508
+                ],
+                "lambda_per_s": [
+                  -0.15962118177516374,
+                  12.247020138556811
+                ]
+              },
+              {
+                "fn_Hz": 3.7441258106274375,
+                "fd_Hz": 3.7436383324249523,
+                "zeta": 0.016136273453787025,
+                "filtered_channel_amplitudes": [
+                  0.0011476199578769803,
+                  0.004305184257522724,
+                  62358.13904670454,
+                  1968.885479444326
+                ],
+                "lambda_per_s": [
+                  -0.37960641844961285,
+                  23.521973365686748
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 3.4,
+            "end_s": 14.4,
+            "modes": [
+              {
+                "fn_Hz": 0.686486724854749,
+                "fd_Hz": 0.6864791767824034,
+                "zeta": 0.004689383590683599,
+                "filtered_channel_amplitudes": [
+                  0.00327330995461355,
+                  0.00037289533108896737,
+                  703.9730525591303,
+                  5170.866677209982
+                ],
+                "lambda_per_s": [
+                  -0.020226827519251072,
+                  4.313275877243935
+                ]
+              },
+              {
+                "fn_Hz": 1.0827660202773624,
+                "fd_Hz": 1.0827539044782908,
+                "zeta": 0.004730668379843195,
+                "filtered_channel_amplitudes": [
+                  0.0007562065106141646,
+                  0.003788809204607326,
+                  20586.524132293176,
+                  2362.2717945211125
+                ],
+                "lambda_per_s": [
+                  -0.03218377560499164,
+                  6.803143423909326
+                ]
+              },
+              {
+                "fn_Hz": 1.949339128968301,
+                "fd_Hz": 1.949173574850755,
+                "zeta": 0.013032630122748143,
+                "filtered_channel_amplitudes": [
+                  0.0033687325850164334,
+                  0.0002602128943732598,
+                  47.180834775828096,
+                  16305.343830660286
+                ],
+                "lambda_per_s": [
+                  -0.15962442232771348,
+                  12.247018766644974
+                ]
+              },
+              {
+                "fn_Hz": 3.7441247354125293,
+                "fd_Hz": 3.7436372881057354,
+                "zeta": 0.016135764448393628,
+                "filtered_channel_amplitudes": [
+                  0.0005371199382750437,
+                  0.0020149559086099886,
+                  29185.462667582244,
+                  921.4944672340388
+                ],
+                "lambda_per_s": [
+                  -0.37959433506967943,
+                  23.52196680403559
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 5.4,
+            "end_s": 16.4,
+            "modes": [
+              {
+                "fn_Hz": 0.6864867293259359,
+                "fd_Hz": 0.6864791812471435,
+                "zeta": 0.004689385578005316,
+                "filtered_channel_amplitudes": [
+                  0.003143535221098197,
+                  0.0003581113732439487,
+                  676.063334947461,
+                  4965.861382046077
+                ],
+                "lambda_per_s": [
+                  -0.02022683622295244,
+                  4.313275905296724
+                ]
+              },
+              {
+                "fn_Hz": 1.0827660230399099,
+                "fd_Hz": 1.0827539072488523,
+                "zeta": 0.004730666809291991,
+                "filtered_channel_amplitudes": [
+                  0.0007090649315127728,
+                  0.0035526158738323032,
+                  19303.16515988826,
+                  2215.00837081935
+                ],
+                "lambda_per_s": [
+                  -0.0321837650023,
+                  6.803143441317277
+                ]
+              },
+              {
+                "fn_Hz": 1.9493390141684663,
+                "fd_Hz": 1.9491734623593329,
+                "zeta": 0.013032539649445535,
+                "filtered_channel_amplitudes": [
+                  0.002448034613142339,
+                  0.00018909488438693036,
+                  34.28516944342482,
+                  11848.979878889964
+                ],
+                "lambda_per_s": [
+                  -0.15962330480488418,
+                  12.247018059840522
+                ]
+              },
+              {
+                "fn_Hz": 3.7441248769854294,
+                "fd_Hz": 3.7436374490706794,
+                "zeta": 0.016135443197703058,
+                "filtered_channel_amplitudes": [
+                  0.0002513942247865499,
+                  0.0009430819752584286,
+                  13659.990467896567,
+                  431.2958365667452
+                ],
+                "lambda_per_s": [
+                  -0.37958679199063955,
+                  23.52196781540816
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 1.4,
+            "end_s": 21.4,
+            "modes": [
+              {
+                "fn_Hz": 0.686486717494597,
+                "fd_Hz": 0.6864791694099253,
+                "zeta": 0.00468938744475737,
+                "filtered_channel_amplitudes": [
+                  0.0034084427463171208,
+                  0.0003882896396293219,
+                  733.0354155122538,
+                  5384.337191580217
+                ],
+                "lambda_per_s": [
+                  -0.020226843926255626,
+                  4.313275830921288
+                ]
+              },
+              {
+                "fn_Hz": 1.0827660225023767,
+                "fd_Hz": 1.0827539066897913,
+                "zeta": 0.004730671013258214,
+                "filtered_channel_amplitudes": [
+                  0.000806482834193355,
+                  0.004040706396898041,
+                  21955.209048508394,
+                  2519.3255653364763
+                ],
+                "lambda_per_s": [
+                  -0.0321837935868278,
+                  6.803143437804593
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 21.42,
+            "end_s": 41.42,
+            "modes": [
+              {
+                "fn_Hz": 0.6864867415561775,
+                "fd_Hz": 0.6864791934878104,
+                "zeta": 0.004689382297801941,
+                "filtered_channel_amplitudes": [
+                  0.002273485735846082,
+                  0.0002589954103396495,
+                  488.94639332462685,
+                  3591.4390914845194
+                ],
+                "lambda_per_s": [
+                  -0.020226822434729685,
+                  4.313275982207102
+                ]
+              },
+              {
+                "fn_Hz": 1.082766033809372,
+                "fd_Hz": 1.082753918025503,
+                "zeta": 0.004730665382412568,
+                "filtered_channel_amplitudes": [
+                  0.00042341946504888565,
+                  0.002121451111058402,
+                  11526.921462056938,
+                  1322.6962723392764
+                ],
+                "lambda_per_s": [
+                  -0.032183755615033685,
+                  6.8031435090289705
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 41.44,
+            "end_s": 61.44,
+            "modes": [
+              {
+                "fn_Hz": 0.6864867446526195,
+                "fd_Hz": 0.6864791965849241,
+                "zeta": 0.004689382078566561,
+                "filtered_channel_amplitudes": [
+                  0.001516451726324619,
+                  0.00017275413101898665,
+                  326.1351483288125,
+                  2395.5479471711915
+                ],
+                "lambda_per_s": [
+                  -0.02022682158033095,
+                  4.313276001666842
+                ]
+              },
+              {
+                "fn_Hz": 1.082766037572197,
+                "fd_Hz": 1.0827539217885773,
+                "zeta": 0.004730665325465859,
+                "filtered_channel_amplitudes": [
+                  0.0002223037166757853,
+                  0.0011138043943105852,
+                  6051.865116101588,
+                  694.442107043856
+                ],
+                "lambda_per_s": [
+                  -0.032183755339457595,
+                  6.803143532673064
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "record_key": "p11_0_healthy"
+    },
+    {
+      "order": 11,
+      "refine": 4,
+      "rpm": 6.9,
+      "case": "healthy",
+      "native_wall_s": 1243.2159387089778,
+      "input_sha256": {
+        "FarmInputs/FFTest_WT1.fst": "6d1064249a87e2d5598c9ec0d7934ca51c57d77e41f05a65879040584ac7e3a2",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "8c0c3bbe458d32536e5457f73f930c43144ab74a04f3f1ff1b9bcfe2cb8e19de",
+        "5MW_Baseline/B1_geometry.dat": "7544d983e5c3ecb343036e745c43bbbac2424803fe050a0ba023df075edfb1fe",
+        "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "ec586ec9b0d47ac5db26e8c70b3545f93e327be69342ed73a53ee829a0633613",
+        "5MW_Baseline/B1_material.dat": "f5811619d0258ea8f5edf9951792bd41d29e59d3c47675205fdd2c4cd1c5ce24",
+        "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+        "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+        "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ServoDyn_WT1.dat": "2b00ccdfe0de0126933807aa10e9cfbabcc79753a1a52693b5310319d1bca1ef",
+        "FarmInputs/pulse.stc": "d3b3e5f539b240711fa088740bd9927d110097bc8aa11ef989a7e1c8c2cd8458",
+        "FarmInputs/pulse.dat": "85f6045f81349779125abb1590dc7d5dbd0927ad7f21bc55e2d75ec0691aa9f8"
+      },
+      "native_output_sha256": "30c01f32dc75a371cc80616088a99716bb003b629f7619082b7fadd34a069022",
+      "samples": 3251,
+      "record_span_s": [
+        0.0,
+        65.0
+      ],
+      "fs_Hz": 50,
+      "dt_integrator_s": 0.0025,
+      "force_peak_N": [
+        750.000059604645,
+        1100.00002384186
+      ],
+      "force_max_after_release_N": 0.0,
+      "rpm_minmax": [
+        6.90000057220459,
+        6.90000057220459
+      ],
+      "pitch_max_abs_deg": 0.0,
+      "gen_torque_max_abs_kNm": 0.0,
+      "prepulse_equilibrium_tip_m": [
+        0.11162433475255973,
+        -0.008323841616511346,
+        0.0041617128252983086
+      ],
+      "prepulse_tip_ptp_m": [
+        1.7434358590001642e-06,
+        3.701075911520177e-06,
+        9.778887029993077e-09
+      ],
+      "max_tip_excursion_m": 0.014199992765017393,
+      "identification": {
+        "window_s": [
+          1.4,
+          65.0
+        ],
+        "observables": [
+          "B1TipTDxr",
+          "B1TipTDyr",
+          "B1RootMxr",
+          "B1RootMyr"
+        ],
+        "era_order": 20,
+        "era_rows": 40,
+        "modes": [
+          {
+            "fn_Hz": 0.703372641921355,
+            "fd_Hz": 0.7033652768973014,
+            "zeta": 0.004576233854382871,
+            "filtered_channel_amplitudes": [
+              0.003346304763636932,
+              0.0003921548093213308,
+              792.7210053392004,
+              5441.647183964774
+            ],
+            "lambda_per_s": [
+              -0.020224302391592737,
+              4.419374373381426
+            ],
+            "tip_x_fraction": 0.986452465357813,
+            "window_minmax_Hz": [
+              0.7033722752025392,
+              0.7033731334316856
+            ],
+            "window_span_pct": 0.00012201628201975098,
+            "max_window_deviation_pct": 6.987907992250797e-05,
+            "ssi": {
+              "fn_Hz": 0.7033512787947267,
+              "zeta": 0.0017320625423483571,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          },
+          {
+            "fn_Hz": 1.0853840481754908,
+            "fd_Hz": 1.0853719756798148,
+            "zeta": 0.004716508290954525,
+            "filtered_channel_amplitudes": [
+              0.000821352534120596,
+              0.004036809603364179,
+              22058.410186945224,
+              2587.4540643880982
+            ],
+            "lambda_per_s": [
+              -0.032165025871258496,
+              6.819593250415891
+            ],
+            "tip_x_fraction": 0.03975262384772977,
+            "window_minmax_Hz": [
+              1.0853835156981968,
+              1.085384488903945
+            ],
+            "window_span_pct": 8.96646444958731e-05,
+            "max_window_deviation_pct": 4.905888334461039e-05,
+            "ssi": {
+              "fn_Hz": 1.0853381482700546,
+              "zeta": 0.002620271696300791,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          },
+          {
+            "fn_Hz": 1.9683958611506926,
+            "fd_Hz": 1.9682319995912794,
+            "zeta": 0.012902928167156809,
+            "filtered_channel_amplitudes": [
+              0.004653313470407938,
+              0.00035786328923394624,
+              85.31231981953984,
+              22609.015567469905
+            ],
+            "lambda_per_s": [
+              -0.15958078277400045,
+              12.366766380952624
+            ],
+            "tip_x_fraction": 0.9941203881045784,
+            "window_minmax_Hz": [
+              1.9683900282231714,
+              1.9683958656989433
+            ],
+            "window_span_pct": 0.00029656005110996237,
+            "max_window_deviation_pct": 0.0002963289872925934,
+            "ssi": {
+              "fn_Hz": 1.9682141676568194,
+              "zeta": 0.011487065512760415,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          },
+          {
+            "fn_Hz": 3.7507397151485113,
+            "fd_Hz": 3.750254112265713,
+            "zeta": 0.016091002603714457,
+            "filtered_channel_amplitudes": [
+              0.0011292207205945027,
+              0.004299227760538189,
+              62308.661039980834,
+              1789.3127408628902
+            ],
+            "lambda_per_s": [
+              -0.37921010400199934,
+              23.563541536377752
+            ],
+            "tip_x_fraction": 0.06453625098153781,
+            "window_minmax_Hz": [
+              3.750739708358425,
+              3.7507470887649585
+            ],
+            "window_span_pct": 0.0001967720261597144,
+            "max_window_deviation_pct": 0.00019659099290691984,
+            "ssi": {
+              "fn_Hz": 3.7694155197731116,
+              "zeta": 0.013899813376298203,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          }
+        ],
+        "windows": [
+          {
+            "start_s": 1.4,
+            "end_s": 12.4,
+            "modes": [
+              {
+                "fn_Hz": 0.7033731334316856,
+                "fd_Hz": 0.7033657670493996,
+                "zeta": 0.0045766542003851255,
+                "filtered_channel_amplitudes": [
+                  0.003346271504931314,
+                  0.00039215503549613315,
+                  792.739286067601,
+                  5441.624282728576
+                ],
+                "lambda_per_s": [
+                  -0.020226174211249476,
+                  4.419377453097887
+                ]
+              },
+              {
+                "fn_Hz": 1.085384488903945,
+                "fd_Hz": 1.085372417359326,
+                "zeta": 0.004716321550290015,
+                "filtered_channel_amplitudes": [
+                  0.0008213654214394745,
+                  0.004036849508689094,
+                  22058.637041854454,
+                  2587.489635273325
+                ],
+                "lambda_per_s": [
+                  -0.032163765422054715,
+                  6.819596025570107
+                ]
+              },
+              {
+                "fn_Hz": 1.9683958656989433,
+                "fd_Hz": 1.9682319992503203,
+                "zeta": 0.012903120637978457,
+                "filtered_channel_amplitudes": [
+                  0.004653337269074264,
+                  0.0003578685198874609,
+                  85.26682701036857,
+                  22609.126005206464
+                ],
+                "lambda_per_s": [
+                  -0.15958316358258856,
+                  12.366766378810315
+                ]
+              },
+              {
+                "fn_Hz": 3.750739708358425,
+                "fd_Hz": 3.7502541061722585,
+                "zeta": 0.0160909910771803,
+                "filtered_channel_amplitudes": [
+                  0.0011292253124185571,
+                  0.004299228155015007,
+                  62308.63176109355,
+                  1789.2781409013235
+                ],
+                "lambda_per_s": [
+                  -0.37920983167436806,
+                  23.563541498091446
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 3.4,
+            "end_s": 14.4,
+            "modes": [
+              {
+                "fn_Hz": 0.7033722752025392,
+                "fd_Hz": 0.7033649107743228,
+                "zeta": 0.00457604993378019,
+                "filtered_channel_amplitudes": [
+                  0.0032135737892110806,
+                  0.0003766008161349984,
+                  761.2843607439776,
+                  5225.808775438349
+                ],
+                "lambda_per_s": [
+                  -0.02022347902512181,
+                  4.419372072962906
+                ]
+              },
+              {
+                "fn_Hz": 1.0853835156981968,
+                "fd_Hz": 1.0853714412988744,
+                "zeta": 0.00471688129151635,
+                "filtered_channel_amplitudes": [
+                  0.0007701895894194033,
+                  0.0037853821742172052,
+                  20684.525231757594,
+                  2426.272891157894
+                ],
+                "lambda_per_s": [
+                  -0.032167553830615356,
+                  6.819589892801418
+                ]
+              },
+              {
+                "fn_Hz": 1.9683900282231714,
+                "fd_Hz": 1.9682261939994106,
+                "zeta": 0.012901871038510232,
+                "filtered_channel_amplitudes": [
+                  0.0033817397922858696,
+                  0.00026007171840860475,
+                  61.98592716575906,
+                  16431.09915711583
+                ],
+                "lambda_per_s": [
+                  -0.1595672355772286,
+                  12.366729903343094
+                ]
+              },
+              {
+                "fn_Hz": 3.750744233208017,
+                "fd_Hz": 3.750258736253822,
+                "zeta": 0.016089237899618317,
+                "filtered_channel_amplitudes": [
+                  0.0005289306092905541,
+                  0.0020137441201162846,
+                  29185.201682918374,
+                  838.0760639726253
+                ],
+                "lambda_per_s": [
+                  -0.3791689726775335,
+                  23.563570589751897
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 5.4,
+            "end_s": 16.4,
+            "modes": [
+              {
+                "fn_Hz": 0.7033727476317646,
+                "fd_Hz": 0.7033653850600033,
+                "zeta": 0.0045754715892038465,
+                "filtered_channel_amplitudes": [
+                  0.0030861572582279112,
+                  0.00036166717128293627,
+                  731.0799438534721,
+                  5018.588691623361
+                ],
+                "lambda_per_s": [
+                  -0.020220936660139903,
+                  4.419375052987725
+                ]
+              },
+              {
+                "fn_Hz": 1.0853839500069138,
+                "fd_Hz": 1.0853718761275812,
+                "zeta": 0.0047167787799476495,
+                "filtered_channel_amplitudes": [
+                  0.000722204502543588,
+                  0.003549515098897152,
+                  19395.67207775977,
+                  2275.1369300923097
+                ],
+                "lambda_per_s": [
+                  -0.032166867607325185,
+                  6.81959262491076
+                ]
+              },
+              {
+                "fn_Hz": 1.9683939989296126,
+                "fd_Hz": 1.9682301399287983,
+                "zeta": 0.012902833538415658,
+                "filtered_channel_amplitudes": [
+                  0.0024577383781402423,
+                  0.00018900620107832196,
+                  45.149077896045625,
+                  11941.457554309014
+                ],
+                "lambda_per_s": [
+                  -0.15957946145311058,
+                  12.366754696348647
+                ]
+              },
+              {
+                "fn_Hz": 3.7507470887649585,
+                "fd_Hz": 3.7502614804649084,
+                "zeta": 0.01609107653527752,
+                "filtered_channel_amplitudes": [
+                  0.0002477968088682203,
+                  0.000943367735697355,
+                  13672.293626793276,
+                  392.59396182017156
+                ],
+                "lambda_per_s": [
+                  -0.3792125918133653,
+                  23.563587832138676
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 1.4,
+            "end_s": 21.4,
+            "modes": [
+              {
+                "fn_Hz": 0.7033727636499967,
+                "fd_Hz": 0.7033653977088455,
+                "zeta": 0.0045765183658333765,
+                "filtered_channel_amplitudes": [
+                  0.0033462894392271183,
+                  0.00039215304492434236,
+                  792.7199933567016,
+                  5441.6294913467245
+                ],
+                "lambda_per_s": [
+                  -0.020225563267692877,
+                  4.419375132462744
+                ]
+              },
+              {
+                "fn_Hz": 1.0853842010260268,
+                "fd_Hz": 1.085372128896128,
+                "zeta": 0.004716436507423539,
+                "filtered_channel_amplitudes": [
+                  0.0008213575453327161,
+                  0.0040368410575071356,
+                  22058.588784177293,
+                  2587.4779205174837
+                ],
+                "lambda_per_s": [
+                  -0.03216454086094021,
+                  6.819594213102379
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 21.42,
+            "end_s": 41.42,
+            "modes": [
+              {
+                "fn_Hz": 0.7033727152034294,
+                "fd_Hz": 0.7033653516683466,
+                "zeta": 0.004575771011479167,
+                "filtered_channel_amplitudes": [
+                  0.002232137297152462,
+                  0.0002615844998052069,
+                  528.7793502430665,
+                  3629.822224469341
+                ],
+                "lambda_per_s": [
+                  -0.020222259000996987,
+                  4.419374843181758
+                ]
+              },
+              {
+                "fn_Hz": 1.0853838869824122,
+                "fd_Hz": 1.0853718134112114,
+                "zeta": 0.0047167187295369725,
+                "filtered_channel_amplitudes": [
+                  0.00043138125451174544,
+                  0.002120181334243181,
+                  11585.34161169802,
+                  1358.9567658567396
+                ],
+                "lambda_per_s": [
+                  -0.03216645621563659,
+                  6.819592230852186
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 41.44,
+            "end_s": 61.44,
+            "modes": [
+              {
+                "fn_Hz": 0.7033725825397658,
+                "fd_Hz": 0.7033652184089256,
+                "zeta": 0.004575956542923893,
+                "filtered_channel_amplitudes": [
+                  0.0014890010590621972,
+                  0.00017449614128325528,
+                  352.73325617596487,
+                  2421.3596405177414
+                ],
+                "lambda_per_s": [
+                  -0.02022307512828999,
+                  4.419374005888122
+                ]
+              },
+              {
+                "fn_Hz": 1.085383905204741,
+                "fd_Hz": 1.085371831593381,
+                "zeta": 0.004716726534237683,
+                "filtered_channel_amplitudes": [
+                  0.00022656268526903897,
+                  0.0011135221255473607,
+                  6084.63687369569,
+                  713.7250366804884
+                ],
+                "lambda_per_s": [
+                  -0.032166509981143135,
+                  6.819592345094128
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "record_key": "p11_6p9_healthy"
+    },
+    {
+      "order": 11,
+      "refine": 4,
+      "rpm": 9,
+      "case": "healthy",
+      "native_wall_s": 1243.7420330420136,
+      "input_sha256": {
+        "FarmInputs/FFTest_WT1.fst": "6d1064249a87e2d5598c9ec0d7934ca51c57d77e41f05a65879040584ac7e3a2",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "c81732c7c1468565a18081fbf26588303a8e380cd66a2f472d68939464396a7d",
+        "5MW_Baseline/B1_geometry.dat": "7544d983e5c3ecb343036e745c43bbbac2424803fe050a0ba023df075edfb1fe",
+        "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "ec586ec9b0d47ac5db26e8c70b3545f93e327be69342ed73a53ee829a0633613",
+        "5MW_Baseline/B1_material.dat": "f5811619d0258ea8f5edf9951792bd41d29e59d3c47675205fdd2c4cd1c5ce24",
+        "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+        "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+        "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ServoDyn_WT1.dat": "2b00ccdfe0de0126933807aa10e9cfbabcc79753a1a52693b5310319d1bca1ef",
+        "FarmInputs/pulse.stc": "d3b3e5f539b240711fa088740bd9927d110097bc8aa11ef989a7e1c8c2cd8458",
+        "FarmInputs/pulse.dat": "85f6045f81349779125abb1590dc7d5dbd0927ad7f21bc55e2d75ec0691aa9f8"
+      },
+      "native_output_sha256": "93f032071f8894da65ff79227b062f5ebea840e980ea8527057a40f7dc7fdde9",
+      "samples": 3251,
+      "record_span_s": [
+        0.0,
+        65.0
+      ],
+      "fs_Hz": 50,
+      "dt_integrator_s": 0.0025,
+      "force_peak_N": [
+        750.000059604645,
+        1100.00002384186
+      ],
+      "force_max_after_release_N": 0.0,
+      "rpm_minmax": [
+        9.0,
+        9.0
+      ],
+      "pitch_max_abs_deg": 0.0,
+      "gen_torque_max_abs_kNm": 0.0,
+      "prepulse_equilibrium_tip_m": [
+        0.18317095816135404,
+        -0.013630440086126325,
+        0.006921173129230737
+      ],
+      "prepulse_tip_ptp_m": [
+        4.127621651001112e-06,
+        8.844770491098913e-06,
+        3.399327396999552e-08
+      ],
+      "max_tip_excursion_m": 0.014158065712671114,
+      "identification": {
+        "window_s": [
+          1.4,
+          65.0
+        ],
+        "observables": [
+          "B1TipTDxr",
+          "B1TipTDyr",
+          "B1RootMxr",
+          "B1RootMyr"
+        ],
+        "era_order": 20,
+        "era_rows": 40,
+        "modes": [
+          {
+            "fn_Hz": 0.7149074072836866,
+            "fd_Hz": 0.7149001596081154,
+            "zeta": 0.004502859239619044,
+            "filtered_channel_amplitudes": [
+              0.0033031004285029738,
+              0.00039491837249561943,
+              834.4177596240493,
+              5478.442703186929
+            ],
+            "lambda_per_s": [
+              -0.02022637413467412,
+              4.491850178950052
+            ],
+            "tip_x_fraction": 0.9859068842260014,
+            "window_minmax_Hz": [
+              0.714907159307549,
+              0.7149077113692646
+            ],
+            "window_span_pct": 7.722142894863498e-05,
+            "max_window_deviation_pct": 4.253495975437005e-05,
+            "ssi": {
+              "fn_Hz": 0.7149089379550364,
+              "zeta": 0.0017010064983760992,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          },
+          {
+            "fn_Hz": 1.0872055202956132,
+            "fd_Hz": 1.0871934774833685,
+            "zeta": 0.004706758639862828,
+            "filtered_channel_amplitudes": [
+              0.0008323336545217549,
+              0.004034833009264254,
+              22134.43435314967,
+              2636.7331081869215
+            ],
+            "lambda_per_s": [
+              -0.03215240366743295,
+              6.831038083784981
+            ],
+            "tip_x_fraction": 0.04081737606965835,
+            "window_minmax_Hz": [
+              1.0872048981220002,
+              1.0872058552219415
+            ],
+            "window_span_pct": 8.803302811053352e-05,
+            "max_window_deviation_pct": 5.7226862948400736e-05,
+            "ssi": {
+              "fn_Hz": 1.0870821376645325,
+              "zeta": 0.0024939273089705106,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          },
+          {
+            "fn_Hz": 1.981655072383393,
+            "fd_Hz": 1.9814923673012543,
+            "zeta": 0.012814232830986243,
+            "filtered_channel_amplitudes": [
+              0.004665090220000966,
+              0.00035772611904018195,
+              110.76247246578045,
+              22727.964067612847
+            ],
+            "lambda_per_s": [
+              -0.15955137173190825,
+              12.450083728515738
+            ],
+            "tip_x_fraction": 0.9941543203516412,
+            "window_minmax_Hz": [
+              1.9816387502439725,
+              1.981655322037286
+            ],
+            "window_span_pct": 0.0008362602323848845,
+            "max_window_deviation_pct": 0.0008236619807311385,
+            "ssi": {
+              "fn_Hz": 1.9814499870254787,
+              "zeta": 0.011512731006697727,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          },
+          {
+            "fn_Hz": 3.7552748205756155,
+            "fd_Hz": 3.7547905378207433,
+            "zeta": 0.016059411821987096,
+            "filtered_channel_amplitudes": [
+              0.0011169257690154329,
+              0.004295053251139048,
+              62272.00052532834,
+              1666.3441319769067
+            ],
+            "lambda_per_s": [
+              -0.378923228375893,
+              23.59204473877223
+            ],
+            "tip_x_fraction": 0.06334210807546047,
+            "window_minmax_Hz": [
+              3.755274862678987,
+              3.7552824376499645
+            ],
+            "window_span_pct": 0.0002017154892654487,
+            "max_window_deviation_pct": 0.00020283666877229933,
+            "ssi": {
+              "fn_Hz": 3.7553512934012616,
+              "zeta": 0.015358327387767698,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          }
+        ],
+        "windows": [
+          {
+            "start_s": 1.4,
+            "end_s": 12.4,
+            "modes": [
+              {
+                "fn_Hz": 0.7149077113692646,
+                "fd_Hz": 0.7149004628135719,
+                "zeta": 0.0045031316745829985,
+                "filtered_channel_amplitudes": [
+                  0.0033030546377290576,
+                  0.00039491637952393033,
+                  834.4207474803396,
+                  5478.38269984684
+                ],
+                "lambda_per_s": [
+                  -0.020227606487922607,
+                  4.491852084046121
+                ]
+              },
+              {
+                "fn_Hz": 1.0872058552219415,
+                "fd_Hz": 1.0871938128203231,
+                "zeta": 0.004706677670905362,
+                "filtered_channel_amplitudes": [
+                  0.0008323509051627358,
+                  0.004034896642671375,
+                  22134.781368883738,
+                  2636.8157032427207
+                ],
+                "lambda_per_s": [
+                  -0.03215186046402639,
+                  6.831040190769208
+                ]
+              },
+              {
+                "fn_Hz": 1.981655322037286,
+                "fd_Hz": 1.9814926155122263,
+                "zeta": 0.012814288841739295,
+                "filtered_channel_amplitudes": [
+                  0.004665078124077094,
+                  0.00035773193244401455,
+                  110.76180260630781,
+                  22727.89980064161
+                ],
+                "lambda_per_s": [
+                  -0.15955208922850475,
+                  12.45008528807127
+                ]
+              },
+              {
+                "fn_Hz": 3.755274862678987,
+                "fd_Hz": 3.754790580569872,
+                "zeta": 0.01605940102559548,
+                "filtered_channel_amplitudes": [
+                  0.001116926133419567,
+                  0.004295056282281652,
+                  62271.89822041927,
+                  1666.3924464179318
+                ],
+                "lambda_per_s": [
+                  -0.378922977882494,
+                  23.592045007372928
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 3.4,
+            "end_s": 14.4,
+            "modes": [
+              {
+                "fn_Hz": 0.714907159307549,
+                "fd_Hz": 0.7148999123673746,
+                "zeta": 0.004502631570996054,
+                "filtered_channel_amplitudes": [
+                  0.0031720601970165164,
+                  0.0003792511632144432,
+                  801.3089796028511,
+                  5261.107403401495
+                ],
+                "lambda_per_s": [
+                  -0.020225344455501205,
+                  4.491848625490662
+                ]
+              },
+              {
+                "fn_Hz": 1.0872048981220002,
+                "fd_Hz": 1.0871928508839184,
+                "zeta": 0.004707624789712649,
+                "filtered_channel_amplitudes": [
+                  0.0007805208565057973,
+                  0.003783693332301795,
+                  20756.725849105627,
+                  2472.603198225139
+                ],
+                "lambda_per_s": [
+                  -0.03215830203238453,
+                  6.831034146744523
+                ]
+              },
+              {
+                "fn_Hz": 1.9816387502439725,
+                "fd_Hz": 1.9814760730445544,
+                "zeta": 0.012813187610050202,
+                "filtered_channel_amplitudes": [
+                  0.003390382913473651,
+                  0.000259964577037651,
+                  80.70088902201404,
+                  16518.120821109682
+                ],
+                "lambda_per_s": [
+                  -0.15953704351840786,
+                  12.44998134868145
+                ]
+              },
+              {
+                "fn_Hz": 3.7552824376499645,
+                "fd_Hz": 3.7547982356208074,
+                "zeta": 0.01605805708574771,
+                "filtered_channel_amplitudes": [
+                  0.000523492866794451,
+                  0.0020129857404532488,
+                  29185.32892197153,
+                  780.9951159382827
+                ],
+                "lambda_per_s": [
+                  -0.3788920317860975,
+                  23.59209310547649
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 5.4,
+            "end_s": 16.4,
+            "modes": [
+              {
+                "fn_Hz": 0.7149074791815586,
+                "fd_Hz": 0.7149002343727737,
+                "zeta": 0.004501968386500112,
+                "filtered_channel_amplitudes": [
+                  0.0030462603143861125,
+                  0.0003642131759486798,
+                  769.5386458514531,
+                  5052.436796946461
+                ],
+                "lambda_per_s": [
+                  -0.02022237454911797,
+                  4.491850648710255
+                ]
+              },
+              {
+                "fn_Hz": 1.0872050872906998,
+                "fd_Hz": 1.0871930428792567,
+                "zeta": 0.004707072076842067,
+                "filtered_channel_amplitudes": [
+                  0.0007318975350213129,
+                  0.0035479739064318504,
+                  19463.595361468797,
+                  2318.6066619132457
+                ],
+                "lambda_per_s": [
+                  -0.032154531984795745,
+                  6.831035353086811
+                ]
+              },
+              {
+                "fn_Hz": 1.9816529385571051,
+                "fd_Hz": 1.9814902448554268,
+                "zeta": 0.012813791592284518,
+                "filtered_channel_amplitudes": [
+                  0.002464226831669886,
+                  0.00018895603669553496,
+                  58.58340549673076,
+                  12005.58443397443
+                ],
+                "lambda_per_s": [
+                  -0.1595457060246469,
+                  12.450070392795299
+                ]
+              },
+              {
+                "fn_Hz": 3.755278798963321,
+                "fd_Hz": 3.7547944612310746,
+                "zeta": 0.01606031478930272,
+                "filtered_channel_amplitudes": [
+                  0.00024537281559526976,
+                  0.0009435273243600435,
+                  13679.811951055628,
+                  366.04122973901553
+                ],
+                "lambda_per_s": [
+                  -0.37894493542762475,
+                  23.59206939028638
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 1.4,
+            "end_s": 21.4,
+            "modes": [
+              {
+                "fn_Hz": 0.7149073734283569,
+                "fd_Hz": 0.7149001250282788,
+                "zeta": 0.004503084401419151,
+                "filtered_channel_amplitudes": [
+                  0.003303073316971782,
+                  0.00039491514157796167,
+                  834.408610165685,
+                  5478.406184928652
+                ],
+                "lambda_per_s": [
+                  -0.02022738458010674,
+                  4.491849961678531
+                ]
+              },
+              {
+                "fn_Hz": 1.087205572437341,
+                "fd_Hz": 1.0871935299812776,
+                "zeta": 0.0047066889227140255,
+                "filtered_channel_amplitudes": [
+                  0.0008323435366463122,
+                  0.0040348681948222526,
+                  22134.62892757218,
+                  2636.7538431881203
+                ],
+                "lambda_per_s": [
+                  -0.03215192896364634,
+                  6.831038413639072
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 21.42,
+            "end_s": 41.42,
+            "modes": [
+              {
+                "fn_Hz": 0.7149072096714022,
+                "fd_Hz": 0.7148999631586431,
+                "zeta": 0.00450249863137034,
+                "filtered_channel_amplitudes": [
+                  0.002203241553742753,
+                  0.0002634191312697863,
+                  556.5765019337002,
+                  3654.2357017166555
+                ],
+                "lambda_per_s": [
+                  -0.020224748729567997,
+                  4.491848944621614
+                ]
+              },
+              {
+                "fn_Hz": 1.08720522051714,
+                "fd_Hz": 1.0871931762921234,
+                "zeta": 0.00470703535987382,
+                "filtered_channel_amplitudes": [
+                  0.00043725980431898317,
+                  0.0021196770626034154,
+                  11628.198113782893,
+                  1385.178707202762
+                ],
+                "lambda_per_s": [
+                  -0.032154285107304295,
+                  6.831036191344575
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 41.44,
+            "end_s": 61.44,
+            "modes": [
+              {
+                "fn_Hz": 0.7149073028254095,
+                "fd_Hz": 0.7149000563944353,
+                "zeta": 0.004502472930272202,
+                "filtered_channel_amplitudes": [
+                  0.0014696570238177246,
+                  0.00017571202452901333,
+                  371.2613698236784,
+                  2437.5347592001403
+                ],
+                "lambda_per_s": [
+                  -0.02022463591826217,
+                  4.4918495304393735
+                ]
+              },
+              {
+                "fn_Hz": 1.0872052377668837,
+                "fd_Hz": 1.087193193525534,
+                "zeta": 0.004707038514087262,
+                "filtered_channel_amplitudes": [
+                  0.00022970634378514397,
+                  0.0011135304413440593,
+                  6108.64465414163,
+                  727.6793150655345
+                ],
+                "lambda_per_s": [
+                  -0.0321543071642537,
+                  6.831036299625287
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "record_key": "p11_9_healthy"
+    },
+    {
+      "order": 11,
+      "refine": 4,
+      "rpm": 12.1,
+      "case": "healthy",
+      "native_wall_s": 1243.5824100000318,
+      "input_sha256": {
+        "FarmInputs/FFTest_WT1.fst": "6d1064249a87e2d5598c9ec0d7934ca51c57d77e41f05a65879040584ac7e3a2",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "c1d73fa47d9376b97a7736e4dd2c387386dea575fef8ce79cce0082b324d8a24",
+        "5MW_Baseline/B1_geometry.dat": "7544d983e5c3ecb343036e745c43bbbac2424803fe050a0ba023df075edfb1fe",
+        "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "ec586ec9b0d47ac5db26e8c70b3545f93e327be69342ed73a53ee829a0633613",
+        "5MW_Baseline/B1_material.dat": "f5811619d0258ea8f5edf9951792bd41d29e59d3c47675205fdd2c4cd1c5ce24",
+        "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+        "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+        "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ServoDyn_WT1.dat": "2b00ccdfe0de0126933807aa10e9cfbabcc79753a1a52693b5310319d1bca1ef",
+        "FarmInputs/pulse.stc": "d3b3e5f539b240711fa088740bd9927d110097bc8aa11ef989a7e1c8c2cd8458",
+        "FarmInputs/pulse.dat": "85f6045f81349779125abb1590dc7d5dbd0927ad7f21bc55e2d75ec0691aa9f8"
+      },
+      "native_output_sha256": "f7d8d89e82ff4747f52eb36069892fdc73797d5b1fb1b1b95542b5a8488fd6b6",
+      "samples": 3251,
+      "record_span_s": [
+        0.0,
+        65.0
+      ],
+      "fs_Hz": 50,
+      "dt_integrator_s": 0.0025,
+      "force_peak_N": [
+        750.000059604645,
+        1100.00002384186
+      ],
+      "force_max_after_release_N": 0.0,
+      "rpm_minmax": [
+        12.100001335144,
+        12.100001335144
+      ],
+      "pitch_max_abs_deg": 0.0,
+      "gen_torque_max_abs_kNm": 0.0,
+      "prepulse_equilibrium_tip_m": [
+        0.30956930160522467,
+        -0.02293633684515953,
+        0.012072903364896788
+      ],
+      "prepulse_tip_ptp_m": [
+        8.851289748978974e-06,
+        1.9431114196701016e-05,
+        1.1269003160133129e-07
+      ],
+      "max_tip_excursion_m": 0.01392682535517875,
+      "identification": {
+        "window_s": [
+          1.4,
+          65.0
+        ],
+        "observables": [
+          "B1TipTDxr",
+          "B1TipTDyr",
+          "B1RootMxr",
+          "B1RootMyr"
+        ],
+        "era_order": 20,
+        "era_rows": 40,
+        "modes": [
+          {
+            "fn_Hz": 0.7368205202547031,
+            "fd_Hz": 0.7368134783634309,
+            "zeta": 0.004371975923459108,
+            "filtered_channel_amplitudes": [
+              0.003219218366752357,
+              0.0004005218183329919,
+              916.1584590696665,
+              5542.3435730474575
+            ],
+            "lambda_per_s": [
+              -0.02024041171378621,
+              4.629535621384993
+            ],
+            "tip_x_fraction": 0.9847566505058455,
+            "window_minmax_Hz": [
+              0.736818832627558,
+              0.7368211839464337
+            ],
+            "window_span_pct": 0.0003191169098958261,
+            "max_window_deviation_pct": 0.00022904182209737556,
+            "ssi": {
+              "fn_Hz": 0.7368184035774404,
+              "zeta": 0.0016352863987460693,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          },
+          {
+            "fn_Hz": 1.0907460677984113,
+            "fd_Hz": 1.0907340824677534,
+            "zeta": 0.004687885404952227,
+            "filtered_channel_amplitudes": [
+              0.0008548402143998359,
+              0.00403133027057758,
+              22284.750528518092,
+              2736.051972349852
+            ],
+            "lambda_per_s": [
+              -0.032127764758074856,
+              6.853284361001395
+            ],
+            "tip_x_fraction": 0.043030010160873954,
+            "window_minmax_Hz": [
+              1.0907446025417546,
+              1.0907467662815065
+            ],
+            "window_span_pct": 0.00019837245493647994,
+            "max_window_deviation_pct": 0.0001343352682980914,
+            "ssi": {
+              "fn_Hz": 1.0906454504905216,
+              "zeta": 0.002458154016533924,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          },
+          {
+            "fn_Hz": 2.0073877801456885,
+            "fd_Hz": 2.0072272939641023,
+            "zeta": 0.012644728283891429,
+            "filtered_channel_amplitudes": [
+              0.004686262272028954,
+              0.00035748128302095334,
+              156.04461043078385,
+              22955.119740300026
+            ],
+            "lambda_per_s": [
+              -0.1594852949411082,
+              12.611781041605088
+            ],
+            "tip_x_fraction": 0.9942145976202447,
+            "window_minmax_Hz": [
+              2.0073825230486375,
+              2.0073880282460426
+            ],
+            "window_span_pct": 0.00027424683260022446,
+            "max_window_deviation_pct": 0.0002618874690329953,
+            "ssi": {
+              "fn_Hz": 2.0072428391087853,
+              "zeta": 0.01134189992811377,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          },
+          {
+            "fn_Hz": 3.764002243377451,
+            "fd_Hz": 3.7635204964886793,
+            "zeta": 0.015998734221477327,
+            "filtered_channel_amplitudes": [
+              0.0010937159946399146,
+              0.004286899575979178,
+              62197.69226762297,
+              1433.385262275871
+            ],
+            "lambda_per_s": [
+              -0.3783688419031379,
+              23.64689668680689
+            ],
+            "tip_x_fraction": 0.0611132945036315,
+            "window_minmax_Hz": [
+              3.7640009514442636,
+              3.7640109895409335
+            ],
+            "window_span_pct": 0.0002666867876485933,
+            "max_window_deviation_pct": 0.00023236339716792287,
+            "ssi": {
+              "fn_Hz": 3.7638945629406964,
+              "zeta": 0.015256194973412506,
+              "orders": [
+                20
+              ],
+              "max_streak": 3
+            }
+          }
+        ],
+        "windows": [
+          {
+            "start_s": 1.4,
+            "end_s": 12.4,
+            "modes": [
+              {
+                "fn_Hz": 0.7368211839464337,
+                "fd_Hz": 0.736814137634262,
+                "zeta": 0.004373346095206963,
+                "filtered_channel_amplitudes": [
+                  0.003219236329578875,
+                  0.0004005242927207318,
+                  916.1527980084679,
+                  5542.413162872529
+                ],
+                "lambda_per_s": [
+                  -0.02024677327060664,
+                  4.629539763705792
+                ]
+              },
+              {
+                "fn_Hz": 1.0907467662815065,
+                "fd_Hz": 1.0907347835692882,
+                "zeta": 0.004687371796963186,
+                "filtered_channel_amplitudes": [
+                  0.000854841606912398,
+                  0.00403135651559028,
+                  22284.895284737846,
+                  2736.1726531400504
+                ],
+                "lambda_per_s": [
+                  -0.03212426538926069,
+                  6.853288766152257
+                ]
+              },
+              {
+                "fn_Hz": 2.0073880282460426,
+                "fd_Hz": 2.0072275494646705,
+                "zeta": 0.012644435978875752,
+                "filtered_channel_amplitudes": [
+                  0.004686239187327698,
+                  0.00035748318874423917,
+                  156.0259348881545,
+                  22955.083288851853
+                ],
+                "lambda_per_s": [
+                  -0.1594816278704149,
+                  12.611782646962505
+                ]
+              },
+              {
+                "fn_Hz": 3.764002215746445,
+                "fd_Hz": 3.7635204694628115,
+                "zeta": 0.015998724232544455,
+                "filtered_channel_amplitudes": [
+                  0.0010937160043089252,
+                  0.004286899953161009,
+                  62197.66667639898,
+                  1433.3891711296776
+                ],
+                "lambda_per_s": [
+                  -0.3783686028880885,
+                  23.646896516998357
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 3.4,
+            "end_s": 14.4,
+            "modes": [
+              {
+                "fn_Hz": 0.736818832627558,
+                "fd_Hz": 0.7368117893001259,
+                "zeta": 0.0043724267276369225,
+                "filtered_channel_amplitudes": [
+                  0.0030914589628598067,
+                  0.0003846250467006445,
+                  879.7951479751722,
+                  5322.428795271145
+                ],
+                "lambda_per_s": [
+                  -0.020242452383943763,
+                  4.629525008687252
+                ]
+              },
+              {
+                "fn_Hz": 1.0907446025417546,
+                "fd_Hz": 1.0907326144071146,
+                "zeta": 0.00468843688712314,
+                "filtered_channel_amplitudes": [
+                  0.0008016645178603802,
+                  0.0037805529255861446,
+                  20898.50065408306,
+                  2565.7932605332285
+                ],
+                "lambda_per_s": [
+                  -0.0321315010997459,
+                  6.853275136904359
+                ]
+              },
+              {
+                "fn_Hz": 2.0073825230486375,
+                "fd_Hz": 2.0072220608050335,
+                "zeta": 0.01264380180357712,
+                "filtered_channel_amplitudes": [
+                  0.0034063609137479378,
+                  0.0002598274558139229,
+                  113.35436420029984,
+                  16686.018711916357
+                ],
+                "lambda_per_s": [
+                  -0.15947319179861544,
+                  12.611748160696918
+                ]
+              },
+              {
+                "fn_Hz": 3.7640109895409335,
+                "fd_Hz": 3.763529204955066,
+                "zeta": 0.015999341539198086,
+                "filtered_channel_amplitudes": [
+                  0.0005132077592427301,
+                  0.0020115124900853733,
+                  29184.38522777927,
+                  672.5628123942623
+                ],
+                "lambda_per_s": [
+                  -0.37838408414489905,
+                  23.64695140371494
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 5.4,
+            "end_s": 16.4,
+            "modes": [
+              {
+                "fn_Hz": 0.7368200211535321,
+                "fd_Hz": 0.7368129856854815,
+                "zeta": 0.0043699830214155135,
+                "filtered_channel_amplitudes": [
+                  0.002968658370630124,
+                  0.0003693484272874219,
+                  844.861172800577,
+                  5110.956856591772
+                ],
+                "lambda_per_s": [
+                  -0.020231171710581454,
+                  4.62953252579814
+                ]
+              },
+              {
+                "fn_Hz": 1.090744938910638,
+                "fd_Hz": 1.0907329524770688,
+                "zeta": 0.0046881035185798925,
+                "filtered_channel_amplitudes": [
+                  0.0007517560061268133,
+                  0.0035452261243442123,
+                  19597.612961249826,
+                  2406.1031578810275
+                ],
+                "lambda_per_s": [
+                  -0.032129226316443375,
+                  6.853277261060529
+                ]
+              },
+              {
+                "fn_Hz": 2.0073835591201314,
+                "fd_Hz": 2.0072230802963653,
+                "zeta": 0.012644451723840508,
+                "filtered_channel_amplitudes": [
+                  0.0024760359801992223,
+                  0.0001888802515413072,
+                  82.35304579033092,
+                  12128.662063276875
+                ],
+                "lambda_per_s": [
+                  -0.15948147139778143,
+                  12.611754566349873
+                ]
+              },
+              {
+                "fn_Hz": 3.7640009514442636,
+                "fd_Hz": 3.763519216163663,
+                "zeta": 0.01599854422536925,
+                "filtered_channel_amplitudes": [
+                  0.00024077826541865467,
+                  0.000943721263979794,
+                  13692.241920793704,
+                  315.5336502974133
+                ],
+                "lambda_per_s": [
+                  -0.37836421864222636,
+                  23.64688864228756
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 1.4,
+            "end_s": 21.4,
+            "modes": [
+              {
+                "fn_Hz": 0.736820811835687,
+                "fd_Hz": 0.7368137693818579,
+                "zeta": 0.004372149686430864,
+                "filtered_channel_amplitudes": [
+                  0.0032191789637568374,
+                  0.00040052104524039816,
+                  916.1677136663152,
+                  5542.283760372714
+                ],
+                "lambda_per_s": [
+                  -0.020241224173370848,
+                  4.629537449907698
+                ]
+              },
+              {
+                "fn_Hz": 1.0907463285601708,
+                "fd_Hz": 1.0907343434846217,
+                "zeta": 0.004687834953643208,
+                "filtered_channel_amplitudes": [
+                  0.0008548522086711812,
+                  0.004031376634503105,
+                  22285.007399893548,
+                  2736.108009412439
+                ],
+                "lambda_per_s": [
+                  -0.03212742667772503,
+                  6.853286001018747
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 21.42,
+            "end_s": 41.42,
+            "modes": [
+              {
+                "fn_Hz": 0.7368202190400042,
+                "fd_Hz": 0.7368131786692746,
+                "zeta": 0.004371504777357082,
+                "filtered_channel_amplitudes": [
+                  0.002146677046337198,
+                  0.000267080396700492,
+                  610.9267418208168,
+                  3695.809019401787
+                ],
+                "lambda_per_s": [
+                  -0.020238222231821427,
+                  4.629533738351074
+                ]
+              },
+              {
+                "fn_Hz": 1.090745589673637,
+                "fd_Hz": 1.09073360283457,
+                "zeta": 0.004688181417631201,
+                "filtered_channel_amplitudes": [
+                  0.00044930644832190977,
+                  0.0021188764197211623,
+                  11712.914036087073,
+                  1438.049878809444
+                ],
+                "lambda_per_s": [
+                  -0.032129779355445816,
+                  6.853281347377224
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 41.44,
+            "end_s": 61.44,
+            "modes": [
+              {
+                "fn_Hz": 0.736820337085379,
+                "fd_Hz": 0.736813296329507,
+                "zeta": 0.004371623996265054,
+                "filtered_channel_amplitudes": [
+                  0.0014315381914071377,
+                  0.0001781061173112463,
+                  407.4051390003451,
+                  2464.597083879923
+                ],
+                "lambda_per_s": [
+                  -0.020238777407489625,
+                  4.629534477632117
+                ]
+              },
+              {
+                "fn_Hz": 1.0907455877862289,
+                "fd_Hz": 1.0907336006234796,
+                "zeta": 0.004688244718726468,
+                "filtered_channel_amplitudes": [
+                  0.00023615043944543576,
+                  0.0011136583228425136,
+                  6156.1799113037705,
+                  755.8246417179759
+                ],
+                "lambda_per_s": [
+                  -0.03213021312483125,
+                  6.853281333484533
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "record_key": "p11_12p1_healthy"
+    },
+    {
+      "order": 11,
+      "refine": 4,
+      "rpm": 9,
+      "case": "target-minus",
+      "native_wall_s": 1243.649658957962,
+      "input_sha256": {
+        "FarmInputs/FFTest_WT1.fst": "6d1064249a87e2d5598c9ec0d7934ca51c57d77e41f05a65879040584ac7e3a2",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "c81732c7c1468565a18081fbf26588303a8e380cd66a2f472d68939464396a7d",
+        "5MW_Baseline/B1_geometry.dat": "7544d983e5c3ecb343036e745c43bbbac2424803fe050a0ba023df075edfb1fe",
+        "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "ec586ec9b0d47ac5db26e8c70b3545f93e327be69342ed73a53ee829a0633613",
+        "5MW_Baseline/B1_material.dat": "8ea6ef57babe5b1d8ef180b5b51c11c2bd902759fed9d6c84e754e78a34a0bd3",
+        "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+        "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+        "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ServoDyn_WT1.dat": "2b00ccdfe0de0126933807aa10e9cfbabcc79753a1a52693b5310319d1bca1ef",
+        "FarmInputs/pulse.stc": "d3b3e5f539b240711fa088740bd9927d110097bc8aa11ef989a7e1c8c2cd8458",
+        "FarmInputs/pulse.dat": "85f6045f81349779125abb1590dc7d5dbd0927ad7f21bc55e2d75ec0691aa9f8"
+      },
+      "native_output_sha256": "90ef8d65ea0748a96a891e664a4dc9f5a5244a3bae8bdb5adf3793040c5f300d",
+      "samples": 3251,
+      "record_span_s": [
+        0.0,
+        65.0
+      ],
+      "fs_Hz": 50,
+      "dt_integrator_s": 0.0025,
+      "force_peak_N": [
+        750.000059604645,
+        1100.00002384186
+      ],
+      "force_max_after_release_N": 0.0,
+      "rpm_minmax": [
+        9.0,
+        9.0
+      ],
+      "pitch_max_abs_deg": 0.0,
+      "gen_torque_max_abs_kNm": 0.0,
+      "prepulse_equilibrium_tip_m": [
+        0.18361031055450433,
+        -0.013669120371341704,
+        0.006934026181697845
+      ],
+      "prepulse_tip_ptp_m": [
+        4.127621651001112e-06,
+        8.805654942999758e-06,
+        3.39932739795365e-08
+      ],
+      "max_tip_excursion_m": 0.01414098104672095,
+      "identification": {
+        "window_s": [
+          1.4,
+          65.0
+        ],
+        "observables": [
+          "B1TipTDxr",
+          "B1TipTDyr",
+          "B1RootMxr",
+          "B1RootMyr"
+        ],
+        "era_order": 20,
+        "era_rows": 40,
+        "modes": [
+          {
+            "fn_Hz": 0.7139708145900112,
+            "fd_Hz": 0.7139635988102037,
+            "zeta": 0.004495886170162599,
+            "filtered_channel_amplitudes": [
+              0.003301250721527593,
+              0.00039485352508684463,
+              831.8747708046152,
+              5461.2764144510575
+            ],
+            "lambda_per_s": [
+              -0.02016859450831858,
+              4.485965593905332
+            ],
+            "tip_x_fraction": 0.9858958774950081,
+            "window_minmax_Hz": [
+              0.7139705642382874,
+              0.7139711157594568
+            ],
+            "window_span_pct": 7.724701880390154e-05,
+            "max_window_deviation_pct": 4.2182318860106705e-05,
+            "ssi": {
+              "fn_Hz": 0.7139731666571367,
+              "zeta": 0.001691705728543844,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          },
+          {
+            "fn_Hz": 1.0860132745332935,
+            "fd_Hz": 1.0860012728621253,
+            "zeta": 0.0047012905548298916,
+            "filtered_channel_amplitudes": [
+              0.0008320352823327834,
+              0.004037359401545693,
+              22089.120308795063,
+              2631.959108851143
+            ],
+            "lambda_per_s": [
+              -0.03207983271393128,
+              6.823547241225635
+            ],
+            "tip_x_fraction": 0.040740357533961144,
+            "window_minmax_Hz": [
+              1.086012639430232,
+              1.0860136167694665
+            ],
+            "window_span_pct": 8.999330462617455e-05,
+            "max_window_deviation_pct": 5.84802300696019e-05,
+            "ssi": {
+              "fn_Hz": 1.085919869664724,
+              "zeta": 0.0024934603527111783,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          },
+          {
+            "fn_Hz": 1.9812813751047205,
+            "fd_Hz": 1.9811187808832067,
+            "zeta": 0.01281107467092144,
+            "filtered_channel_amplitudes": [
+              0.004663550364892641,
+              0.0003575984585078741,
+              116.39346650034794,
+              22718.008276527078
+            ],
+            "lambda_per_s": [
+              -0.15948196862422825,
+              12.447736415822899
+            ],
+            "tip_x_fraction": 0.9941546317870515,
+            "window_minmax_Hz": [
+              1.9812648319639246,
+              1.9812816124615158
+            ],
+            "window_span_pct": 0.0008469517657658834,
+            "max_window_deviation_pct": 0.0008349718017774954,
+            "ssi": {
+              "fn_Hz": 1.9810668462474503,
+              "zeta": 0.011502866680304466,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          },
+          {
+            "fn_Hz": 3.7520916235766104,
+            "fd_Hz": 3.751608451446854,
+            "zeta": 0.016047790131300074,
+            "filtered_channel_amplitudes": [
+              0.0011185809118646989,
+              0.00429107973290919,
+              62286.27986398791,
+              1680.3234367178861
+            ],
+            "lambda_per_s": [
+              -0.378328047868421,
+              23.572051100421636
+            ],
+            "tip_x_fraction": 0.06362824497663983,
+            "window_minmax_Hz": [
+              3.752091669143648,
+              3.7520992782239397
+            ],
+            "window_span_pct": 0.00020279569517476232,
+            "max_window_deviation_pct": 0.00020401013880455565,
+            "ssi": {
+              "fn_Hz": 3.752144066206829,
+              "zeta": 0.015344667815884233,
+              "orders": [
+                20,
+                24,
+                28
+              ],
+              "max_streak": 5
+            }
+          }
+        ],
+        "windows": [
+          {
+            "start_s": 1.4,
+            "end_s": 12.4,
+            "modes": [
+              {
+                "fn_Hz": 0.7139711157594568,
+                "fd_Hz": 0.7139638990385326,
+                "zeta": 0.00449617839836314,
+                "filtered_channel_amplitudes": [
+                  0.0033012048102786205,
+                  0.0003948514817373648,
+                  831.8784927819323,
+                  5461.217803730131
+                ],
+                "lambda_per_s": [
+                  -0.020169913955354675,
+                  4.485967480295558
+                ]
+              },
+              {
+                "fn_Hz": 1.0860136167694665,
+                "fd_Hz": 1.086001615431669,
+                "zeta": 0.0047012245200841315,
+                "filtered_channel_amplitudes": [
+                  0.0008320526789902275,
+                  0.004037422376211264,
+                  22089.462744624652,
+                  2632.0420511955026
+                ],
+                "lambda_per_s": [
+                  -0.03207939222694403,
+                  6.823549393653558
+                ]
+              },
+              {
+                "fn_Hz": 1.9812816124615158,
+                "fd_Hz": 1.9811190174482074,
+                "zeta": 0.012811105095681804,
+                "filtered_channel_amplitudes": [
+                  0.004663536758027988,
+                  0.0003576036756253223,
+                  116.38253314324723,
+                  22717.937696296467
+                ],
+                "lambda_per_s": [
+                  -0.1594823664806358,
+                  12.447737902204635
+                ]
+              },
+              {
+                "fn_Hz": 3.752091669143648,
+                "fd_Hz": 3.7516084978465227,
+                "zeta": 0.01604777620750288,
+                "filtered_channel_amplitudes": [
+                  0.0011185810604309285,
+                  0.004291082599677361,
+                  62286.195897815924,
+                  1680.3729141748377
+                ],
+                "lambda_per_s": [
+                  -0.3783277242082682,
+                  23.57205139195935
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 3.4,
+            "end_s": 14.4,
+            "modes": [
+              {
+                "fn_Hz": 0.7139705642382874,
+                "fd_Hz": 0.7139633492644791,
+                "zeta": 0.004495635858393704,
+                "filtered_channel_amplitudes": [
+                  0.0031706466190270233,
+                  0.0003792324023124371,
+                  798.9576934777161,
+                  5245.227886104444
+                ],
+                "lambda_per_s": [
+                  -0.020167464535323504,
+                  4.485964025963303
+                ]
+              },
+              {
+                "fn_Hz": 1.086012639430232,
+                "fd_Hz": 1.0860006335988954,
+                "zeta": 0.004702106664502967,
+                "filtered_channel_amplitudes": [
+                  0.000780352346533952,
+                  0.003786604373637758,
+                  20717.198316383674,
+                  2468.4844935224232
+                ],
+                "lambda_per_s": [
+                  -0.03208538277476468,
+                  6.8235432246163015
+                ]
+              },
+              {
+                "fn_Hz": 1.9812648319639246,
+                "fd_Hz": 1.9811022335733985,
+                "zeta": 0.0128112923881719,
+                "filtered_channel_amplitudes": [
+                  0.003390042279207369,
+                  0.0002599344210400748,
+                  84.74506332114065,
+                  16514.673663859197
+                ],
+                "lambda_per_s": [
+                  -0.15948334728149993,
+                  12.447632446009038
+                ]
+              },
+              {
+                "fn_Hz": 3.7520992782239397,
+                "fd_Hz": 3.751616178692556,
+                "zeta": 0.01604656817692309,
+                "filtered_channel_amplitudes": [
+                  0.0005248960815245497,
+                  0.0020135267686219667,
+                  29226.898146388925,
+                  788.485089837768
+                ],
+                "lambda_per_s": [
+                  -0.3783000119565269,
+                  23.572099652138295
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 5.4,
+            "end_s": 16.4,
+            "modes": [
+              {
+                "fn_Hz": 0.7139709081800933,
+                "fd_Hz": 0.713963695282262,
+                "zeta": 0.004494987963899726,
+                "filtered_channel_amplitudes": [
+                  0.0030452575930121724,
+                  0.00036423745821418394,
+                  767.371331585336,
+                  5037.769725637283
+                ],
+                "lambda_per_s": [
+                  -0.020164567788454088,
+                  4.485966200057152
+                ]
+              },
+              {
+                "fn_Hz": 1.0860128594605385,
+                "fd_Hz": 1.0860008562997017,
+                "zeta": 0.004701583208907401,
+                "filtered_channel_amplitudes": [
+                  0.0007318464334981075,
+                  0.0035512233490678,
+                  19429.37168786259,
+                  2315.0783506753046
+                ],
+                "lambda_per_s": [
+                  -0.03208181741329273,
+                  6.823544623886734
+                ]
+              },
+              {
+                "fn_Hz": 1.9812791183940182,
+                "fd_Hz": 1.981116535476419,
+                "zeta": 0.012810636649602997,
+                "filtered_channel_amplitudes": [
+                  0.002464088098449995,
+                  0.00018893887393285147,
+                  61.565147341341444,
+                  12003.609759427673
+                ],
+                "lambda_per_s": [
+                  -0.15947633415656082,
+                  12.447722307515962
+                ]
+              },
+              {
+                "fn_Hz": 3.7520949550461418,
+                "fd_Hz": 3.751611730983077,
+                "zeta": 0.01604864536920856,
+                "filtered_channel_amplitudes": [
+                  0.00024632011352516064,
+                  0.0009448928213951109,
+                  13715.452397201867,
+                  369.98696288444086
+                ],
+                "lambda_per_s": [
+                  -0.37834854611058855,
+                  23.572071706355445
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 1.4,
+            "end_s": 21.4,
+            "modes": [
+              {
+                "fn_Hz": 0.7139707768361182,
+                "fd_Hz": 0.7139635603717135,
+                "zeta": 0.00449609955651524,
+                "filtered_channel_amplitudes": [
+                  0.003301221449803186,
+                  0.0003948498067174719,
+                  831.8641797085182,
+                  5461.235892024651
+                ],
+                "lambda_per_s": [
+                  -0.020169550695288332,
+                  4.485965352389176
+                ]
+              },
+              {
+                "fn_Hz": 1.0860133381147523,
+                "fd_Hz": 1.0860013367215657,
+                "zeta": 0.004701235971792972,
+                "filtered_channel_amplitudes": [
+                  0.0008320454384339878,
+                  0.00403739636256375,
+                  22089.324809213587,
+                  2631.9828400338783
+                ],
+                "lambda_per_s": [
+                  -0.032079462138000225,
+                  6.823547642466332
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 21.42,
+            "end_s": 41.42,
+            "modes": [
+              {
+                "fn_Hz": 0.7139706517675444,
+                "fd_Hz": 0.7139634370897316,
+                "zeta": 0.004495543365225901,
+                "filtered_channel_amplitudes": [
+                  0.002204557540175938,
+                  0.00026368096058071867,
+                  555.5232991791737,
+                  3647.0069435703695
+                ],
+                "lambda_per_s": [
+                  -0.020167052082487556,
+                  4.485964577785639
+                ]
+              },
+              {
+                "fn_Hz": 1.0860129764200201,
+                "fd_Hz": 1.0860009733839047,
+                "zeta": 0.004701558529419056,
+                "filtered_channel_amplitudes": [
+                  0.00043773834904166207,
+                  0.0021240887330156275,
+                  11621.267688377216,
+                  1384.6834484128256
+                ],
+                "lambda_per_s": [
+                  -0.03208165246491382,
+                  6.823545359548479
+                ]
+              }
+            ]
+          },
+          {
+            "start_s": 41.44,
+            "end_s": 61.44,
+            "modes": [
+              {
+                "fn_Hz": 0.7139707048849505,
+                "fd_Hz": 0.7139634904235133,
+                "zeta": 0.004495475784916526,
+                "filtered_channel_amplitudes": [
+                  0.001472235349570648,
+                  0.00017609000109009457,
+                  370.9872449653261,
+                  2435.523696080782
+                ],
+                "lambda_per_s": [
+                  -0.020166750416899387,
+                  4.485964912891672
+                ]
+              },
+              {
+                "fn_Hz": 1.0860130015879503,
+                "fd_Hz": 1.0860009985444126,
+                "zeta": 0.004701559928526774,
+                "filtered_channel_amplitudes": [
+                  0.0002302923302568992,
+                  0.0011174716296650526,
+                  6113.887143344009,
+                  728.4754129773881
+                ],
+                "lambda_per_s": [
+                  -0.0320816627553744,
+                  6.823545517636613
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "record_key": "p11_9_target-minus"
+    }
+  ],
+  "parked_gate": [
+    {
+      "order": 11,
+      "KM_Hz": [
+        0.6864935762985082,
+        1.0827930818941442,
+        1.9494903279653175,
+        3.7451344306078953
+      ],
+      "vs_KM_pct": [
+        -0.0009975075505930242,
+        -0.002498737404899032,
+        -0.007747477665909219,
+        -0.026936206548378028
+      ],
+      "vs_A_pct": [
+        0.0015467576442773634,
+        -0.0012256663959431258,
+        -0.00630204921870936,
+        -0.028763913494034288
+      ]
+    }
+  ],
+  "fine_grid_timing": {
+    "order": 37,
+    "refine": 17,
+    "rpm": 0,
+    "dt_s": 0.0025,
+    "driver": "/opt/anaconda3/envs/wfrl-mac/bin/beamdyn_driver",
+    "driver_sha256": "618383ff05b344e2fd69dd9ab2a91881819d972fbad40f68d81a45c0905d7808",
+    "banner": "Running BeamDyn Driver a part of OpenFAST - v3.5.3-dirty",
+    "input_sha256": {
+      "NRELOffshrBsline5MW_BeamDyn.dat": "8e72c162efeb2cb68d9608e0f0dead5a5f48070caf38157857e106962427a2e3",
+      "NRELOffshrBsline5MW_BeamDyn_Blade.dat": "f5811619d0258ea8f5edf9951792bd41d29e59d3c47675205fdd2c4cd1c5ce24",
+      "case.dvr": "dd1ccb791f4c1715029f8978bc925e09fc43d887e65b92f9f815ab2f4eb035e2"
+    },
+    "wall_s": 231.34002829203382,
+    "march_cpu_s": 228.078,
+    "simulated_s": 1.1225,
+    "steps": 449,
+    "tip_ptp_m": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "planned_record_s": 65,
+    "projected_single_process_s": 13207.189309576837,
+    "projected_by_total_wall_s": 13396.08181646521,
+    "budget_s": 1800,
+    "within_budget": false
+  },
+  "linearizations": [
+    {
+      "order": 11,
+      "rpm": 0,
+      "wall_s": 41.58895816607401,
+      "input_sha256": {
+        "FarmInputs/FFTest_WT1.fst": "e3a5d2081458de7fa3dad5f2588ffca993f1fc35a93ec5846983177966be9db5",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "409ffc431e5fe8bd0cfd39dffdbd777ef0bd5200a24f8456923f9f728c11ebd2",
+        "5MW_Baseline/B1_geometry.dat": "19606a7371ba6bd8890ae2e9166e93f3b29c5f116b9d4f3340fad4e03ecd22a9",
+        "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn.dat": "b79d45dc5939f2e9fb6e7530d5ec3aadbf90a438f495236288d25296f1f6bf76",
+        "5MW_Baseline/B1_material.dat": "f5811619d0258ea8f5edf9951792bd41d29e59d3c47675205fdd2c4cd1c5ce24",
+        "5MW_Baseline/NRELOffshrBsline5MW_BeamDyn_Blade.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+        "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+        "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f"
+      },
+      "azimuth_rad": 0.0,
+      "speed_rad_s": 0.0,
+      "states": 396,
+      "off_block_max_abs": 0.0,
+      "tip_state_xyz": [
+        [
+          3.41574572484218e-17,
+          2.46492506205848e-29,
+          6.70218062062966e-17
+        ],
+        [
+          3.99576384392208e-16,
+          -1.27674091408852e-15,
+          -2.81237173103293e-17
+        ],
+        [
+          4.13556504367962e-16,
+          -2.88056931823169e-15,
+          1.30320399683598e-16
+        ]
+      ],
+      "exported_Hz": [
+        0.6864761103515372,
+        1.082779297000375,
+        1.9494621477016076,
+        3.7452029003845952
+      ],
+      "diagnostic_Hz": [
+        0.6864761103515372,
+        1.082779297000375,
+        1.9494621477016076,
+        3.7452029003845952
+      ]
+    }
+  ],
+  "comparison": {
+    "rows": [
+      {
+        "order": 11,
+        "rpm": 0,
+        "Hz": {
+          "time": [
+            0.6864867284732502,
+            1.0827660257383893,
+            1.9493392916375594,
+            3.7441256334621524
+          ],
+          "exported": [
+            0.6864761103515372,
+            1.082779297000375,
+            1.9494621477016076,
+            3.7452029003845952
+          ],
+          "diagnostic": [
+            0.6864761103515372,
+            1.082779297000375,
+            1.9494621477016076,
+            3.7452029003845952
+          ],
+          "beam": [
+            0.6858226929789565,
+            1.080549959717057,
+            1.946801384861096,
+            3.74019957730548
+          ]
+        },
+        "ref_minus_time_pct": {
+          "exported": [
+            -0.0015467337200592013,
+            0.001225681418715041,
+            0.006302446401984518,
+            0.02877218950174676
+          ],
+          "diagnostic": [
+            -0.0015467337200592013,
+            0.001225681418715041,
+            0.006302446401984518,
+            0.02877218950174676
+          ],
+          "beam": [
+            -0.09672954578022752,
+            -0.20466711816351513,
+            -0.1301931781373611,
+            -0.10485909237618607
+          ]
+        },
+        "southwell": null
+      },
+      {
+        "order": 11,
+        "rpm": 6.9,
+        "Hz": {
+          "time": [
+            0.703372641921355,
+            1.0853840481754908,
+            1.9683958611506926,
+            3.7507397151485113
+          ],
+          "exported": [
+            0.7035889530418734,
+            1.091418126842308,
+            1.9685491438633973,
+            3.753658384379549
+          ],
+          "diagnostic": [
+            0.7033628461295377,
+            1.0853993967956326,
+            1.9685206739499805,
+            3.7518338030113667
+          ],
+          "beam": [
+            0.7027634567817082,
+            1.0832845661347168,
+            1.9660559588102613,
+            3.747394577761633
+          ]
+        },
+        "ref_minus_time_pct": {
+          "exported": [
+            0.030753416841400316,
+            0.5559395015027446,
+            0.007787189341845746,
+            0.07781582974817347
+          ],
+          "diagnostic": [
+            -0.0013926887731274817,
+            0.0014141188243499414,
+            0.006340838331930776,
+            0.02916992236055016
+          ],
+          "beam": [
+            -0.08660916039935351,
+            -0.1934321813834683,
+            -0.11887356535404958,
+            -0.08918607104001497
+          ]
+        },
+        "southwell": {
+          "time": [
+            1.7745969779599777,
+            0.42920722423514684,
+            5.645262175663883,
+            3.7483290468032373
+          ],
+          "exported": [
+            1.7987118910535844,
+            1.4202284754137073,
+            5.65467421428733,
+            4.794442463039729
+          ],
+          "diagnostic": [
+            1.774657333237645,
+            0.4295534632663084,
+            5.646198748364529,
+            3.7589505005331043
+          ],
+          "beam": [
+            1.7787304334871674,
+            0.4474280363817097,
+            5.696816716540958,
+            4.073591180430794
+          ]
+        }
+      },
+      {
+        "order": 11,
+        "rpm": 9,
+        "Hz": {
+          "time": [
+            0.7149074072836866,
+            1.0872055202956132,
+            1.981655072383393,
+            3.7552748205756155
+          ],
+          "exported": [
+            0.7152801685031113,
+            1.0974273136303003,
+            1.9818299544971303,
+            3.7594831017319637
+          ],
+          "diagnostic": [
+            0.7148980927716174,
+            1.0872223680283906,
+            1.9817837164371344,
+            3.7563793575864395
+          ],
+          "beam": [
+            0.7143256109129694,
+            1.0851996774221553,
+            1.979452024335328,
+            3.752424619148086
+          ]
+        },
+        "ref_minus_time_pct": {
+          "exported": [
+            0.05214118858285488,
+            0.9401896094040962,
+            0.008825053167660357,
+            0.11206320062890907
+          ],
+          "diagnostic": [
+            -0.001302897686372706,
+            0.0015496364268674512,
+            0.0064917480107506975,
+            0.02941294748315393
+          ],
+          "beam": [
+            -0.08138066059879545,
+            -0.18449528042431274,
+            -0.11117212469349269,
+            -0.07589861098614703
+          ]
+        },
+        "southwell": {
+          "time": [
+            1.7701587830745331,
+            0.4281589719088332,
+            5.645917865813724,
+            3.7160986178158675
+          ],
+          "exported": [
+            1.7945008609094846,
+            1.4193645639640688,
+            5.655435698699228,
+            4.7630412070667205
+          ],
+          "diagnostic": [
+            1.7702147984497898,
+            0.42850984571711276,
+            5.64729037395624,
+            3.7262716912145777
+          ],
+          "beam": [
+            1.7737027645012862,
+            0.44756108589406474,
+            5.69754153547315,
+            4.071006413891906
+          ]
+        }
+      },
+      {
+        "order": 11,
+        "rpm": 12.1,
+        "Hz": {
+          "time": [
+            0.7368205202547031,
+            1.0907460677984113,
+            2.0073877801456885,
+            3.764002243377451
+          ],
+          "exported": [
+            0.737497236157793,
+            1.1090872552153876,
+            2.0076000880439033,
+            3.770733187569291
+          ],
+          "diagnostic": [
+            0.7368120671093191,
+            1.0907660038704639,
+            2.007523271890722,
+            3.7651261623746257
+          ],
+          "beam": [
+            0.7362708152308152,
+            1.0889462792727518,
+            2.0054431235263275,
+            3.7622414577466317
+          ]
+        },
+        "ref_minus_time_pct": {
+          "exported": [
+            0.09184270585405052,
+            1.6815267969745307,
+            0.010576327120981333,
+            0.17882412805896308
+          ],
+          "diagnostic": [
+            -0.001147246195187801,
+            0.0018277464059801574,
+            0.006749654768922753,
+            0.02985967925901445
+          ],
+          "beam": [
+            -0.07460501014520116,
+            -0.16500527288558775,
+            -0.09687498542110262,
+            -0.046779611619984784
+          ]
+        },
+        "southwell": {
+          "time": [
+            1.7615301039178979,
+            0.4264803259873279,
+            5.647532910609719,
+            3.6694902288616635
+          ],
+          "exported": [
+            1.7864203519242337,
+            1.4178588976632422,
+            5.656714797439282,
+            4.718136906182737
+          ],
+          "diagnostic": [
+            1.7615822673062966,
+            0.426843037175693,
+            5.649131061411607,
+            3.679181154123964
+          ],
+          "beam": [
+            1.7640257479725991,
+            0.44789851315328016,
+            5.698786712431016,
+            4.066146232641687
+          ]
+        }
+      }
+    ],
+    "southwell_fit": [
+      {
+        "order": 11,
+        "K_fit": {
+          "time": [
+            1.7643794544537617,
+            0.42704849002039613,
+            5.647012701144218,
+            3.685499644109833
+          ],
+          "exported": [
+            1.7890927900806282,
+            1.4183627976307878,
+            5.656284657559391,
+            4.733587144886485
+          ],
+          "diagnostic": [
+            1.764433066497972,
+            0.4274074011754529,
+            5.648512382214957,
+            3.6953647923338755
+          ],
+          "beam": [
+            1.7672250432774348,
+            0.4477901223598213,
+            5.698369213539344,
+            4.067757514911406
+          ]
+        },
+        "delta_K": [
+          0.024713335626866506,
+          0.9913143076103916,
+          0.009271956415172866,
+          1.048087500776652
+        ],
+        "max_residual_Hz2": [
+          8.353300318088004e-06,
+          3.875671310967291e-06,
+          5.532220582464851e-06,
+          2.6107268043610785e-05
+        ]
+      }
+    ],
+    "target_minus": [
+      {
+        "order": 11,
+        "rpm": 9,
+        "time_mHz": [
+          -0.9365926936754088,
+          -1.192245762319688,
+          -0.37369727867253566,
+          -3.1831969990050446
+        ],
+        "exported_mHz": [
+          -0.9362130201282515,
+          -1.180976562585867,
+          -0.37364797478067757,
+          -3.183918739270375
+        ],
+        "diagnostic_mHz": [
+          -0.9366029954770427,
+          -1.1923260459723029,
+          -0.3737161797641164,
+          -3.1861916069826357
+        ],
+        "beam_mHz": [
+          -0.941588740112631,
+          -1.1715868785204808,
+          -0.3720792716050969,
+          -3.1932595683783482
+        ],
+        "paired_window_minmax_mHz": [
+          [
+            -0.9365979404589719,
+            -0.9365579038578264
+          ],
+          [
+            -1.1922586917680889,
+            -1.1922278301612632
+          ],
+          [
+            -0.3739182800479579,
+            -0.3737095757700981
+          ],
+          [
+            -3.1838439171791855,
+            -3.183159426024762
+          ]
+        ]
+      }
+    ]
+  }
+}
