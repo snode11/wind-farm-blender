@@ -1,0 +1,590 @@
+{
+  "profiles": {
+    "beam9_cross": {
+      "relative_sd": [
+        0.009974669544189185,
+        0.0012837002790094896,
+        0.008892061414233684,
+        0.0015498858706309506
+      ],
+      "whitened_target_norm": {
+        "flap1": 13.118973624246017,
+        "edge1": 83.43699077191823,
+        "flap2": 2.095884102229639,
+        "edge2": 54.51837683924988,
+        "first2": 84.46205596613683,
+        "four": 100.55090771038951
+      }
+    },
+    "beam9_clear": {
+      "relative_sd": [
+        0.009792054954270293,
+        0.0012365217705891242,
+        0.009005909466092817,
+        0.0013461337482870456
+      ],
+      "whitened_target_norm": {
+        "flap1": 13.363632789225854,
+        "edge1": 86.62046304497609,
+        "flap2": 2.069389018878008,
+        "edge2": 62.7703317448283,
+        "first2": 87.6452582827579,
+        "four": 107.8243396349757
+      }
+    },
+    "beam9_c1": {
+      "relative_sd": [
+        0.010554725849653758,
+        0.002211029873696506,
+        0.006340486436451163,
+        0.001189031746330268
+      ],
+      "whitened_target_norm": {
+        "flap1": 12.397993896267867,
+        "edge1": 48.44262377810174,
+        "flap2": 2.9393218234803378,
+        "edge2": 71.06392425069608,
+        "first2": 50.00398035315392,
+        "four": 86.94319406284347
+      }
+    },
+    "beam9_high": {
+      "relative_sd": [
+        0.011517756292830375,
+        0.0020297083573318124,
+        0.010267668102317003,
+        0.0024505847322534367
+      ],
+      "whitened_target_norm": {
+        "flap1": 11.361364430175058,
+        "edge1": 52.770186389942445,
+        "flap2": 1.8150888759188086,
+        "edge2": 34.48044902948022,
+        "first2": 53.97937729674652,
+        "four": 64.07783615452836
+      }
+    },
+    "parked37_cross": {
+      "relative_sd": [
+        0.010179743062271793,
+        0.001286407543512203,
+        0.00896617778056369,
+        0.001552363778288085
+      ],
+      "whitened_target_norm": {
+        "flap1": 14.063067741786336,
+        "edge1": 84.58116955607682,
+        "flap2": 2.134433464164224,
+        "edge2": 54.68622722599048,
+        "first2": 85.74231229552821,
+        "four": 101.71963120366439
+      }
+    }
+  },
+  "blind_sample_sizes": [
+    {
+      "endpoint": "detection",
+      "true_rate": 0.85,
+      "assurance": 0.8,
+      "n": 365,
+      "max_errors": 60,
+      "min_correct": 305,
+      "error_upper": 0.19967460843742818,
+      "correct_lower": 0.8003253915625719,
+      "pass_probability": 0.8017786275340953
+    },
+    {
+      "endpoint": "detection",
+      "true_rate": 0.85,
+      "assurance": 0.9,
+      "n": 501,
+      "max_errors": 85,
+      "min_correct": 416,
+      "error_upper": 0.19967726539319394,
+      "correct_lower": 0.800322734606806,
+      "pass_probability": 0.9007916199945086
+    },
+    {
+      "endpoint": "detection",
+      "true_rate": 0.9,
+      "assurance": 0.8,
+      "n": 82,
+      "max_errors": 10,
+      "min_correct": 72,
+      "error_upper": 0.19807360125998813,
+      "correct_lower": 0.8019263987400118,
+      "pass_probability": 0.8057063959899642
+    },
+    {
+      "endpoint": "detection",
+      "true_rate": 0.9,
+      "assurance": 0.9,
+      "n": 112,
+      "max_errors": 15,
+      "min_correct": 97,
+      "error_upper": 0.1987116198223868,
+      "correct_lower": 0.8012883801776132,
+      "pass_probability": 0.9077951723803007
+    },
+    {
+      "endpoint": "detection",
+      "true_rate": 0.95,
+      "assurance": 0.8,
+      "n": 30,
+      "max_errors": 2,
+      "min_correct": 28,
+      "error_upper": 0.19532604365492595,
+      "correct_lower": 0.804673956345074,
+      "pass_probability": 0.81217881314696
+    },
+    {
+      "endpoint": "detection",
+      "true_rate": 0.95,
+      "assurance": 0.9,
+      "n": 44,
+      "max_errors": 4,
+      "min_correct": 40,
+      "error_upper": 0.19607849681256045,
+      "correct_lower": 0.8039215031874396,
+      "pass_probability": 0.9325243680853165
+    },
+    {
+      "endpoint": "false_alarm",
+      "true_rate": 0,
+      "assurance": 0.8,
+      "n": 59,
+      "max_errors": 0,
+      "min_correct": 59,
+      "error_upper": 0.04950760988822693,
+      "correct_lower": 0.9504923901117731,
+      "pass_probability": 1.0
+    },
+    {
+      "endpoint": "false_alarm",
+      "true_rate": 0,
+      "assurance": 0.9,
+      "n": 59,
+      "max_errors": 0,
+      "min_correct": 59,
+      "error_upper": 0.04950760988822693,
+      "correct_lower": 0.9504923901117731,
+      "pass_probability": 1.0
+    },
+    {
+      "endpoint": "false_alarm",
+      "true_rate": 0.01,
+      "assurance": 0.8,
+      "n": 124,
+      "max_errors": 2,
+      "min_correct": 122,
+      "error_upper": 0.04990017122831202,
+      "correct_lower": 0.950099828771688,
+      "pass_probability": 0.8715535097463498
+    },
+    {
+      "endpoint": "false_alarm",
+      "true_rate": 0.01,
+      "assurance": 0.9,
+      "n": 153,
+      "max_errors": 3,
+      "min_correct": 150,
+      "error_upper": 0.049895030378963416,
+      "correct_lower": 0.9501049696210366,
+      "pass_probability": 0.9314926526628219
+    },
+    {
+      "endpoint": "false_alarm",
+      "true_rate": 0.02,
+      "assurance": 0.8,
+      "n": 234,
+      "max_errors": 6,
+      "min_correct": 228,
+      "error_upper": 0.04997839123291399,
+      "correct_lower": 0.950021608767086,
+      "pass_probability": 0.8091388317679815
+    },
+    {
+      "endpoint": "false_alarm",
+      "true_rate": 0.02,
+      "assurance": 0.9,
+      "n": 311,
+      "max_errors": 9,
+      "min_correct": 302,
+      "error_upper": 0.049955044250006,
+      "correct_lower": 0.950044955749994,
+      "pass_probability": 0.9022474912819367
+    }
+  ],
+  "pilot": {
+    "physical_runs": 21,
+    "wind_boxes": 3,
+    "cost": {
+      "5": {
+        "cpu_core_h": 10.29674222,
+        "wall_h": {
+          "8": 1.5500408418655085,
+          "16": 1.0640384993686651
+        },
+        "exclusive_core_wall_h": {
+          "8": 1.5233819933333335,
+          "16": 1.0461656400000001
+        },
+        "disk_GiB": 2.0106354942545295
+      },
+      "11": {
+        "cpu_core_h": 125.9035366,
+        "wall_h": {
+          "8": 18.191874800614702,
+          "16": 12.158594471868128
+        },
+        "exclusive_core_wall_h": {
+          "8": 18.03863833333333,
+          "16": 12.056336533333333
+        },
+        "disk_GiB": 6.879942835308611
+      }
+    }
+  },
+  "blind_designs": {
+    "方案检出验证": {
+      "selected_true_detection": 0.9,
+      "by_true_detection": [
+        {
+          "true_detection": 0.85,
+          "required_n_per_group": {
+            "detection": 13
+          },
+          "damaged_decisions": 365,
+          "healthy_decisions": 124,
+          "per_group_per_decision": {
+            "effective_windows": 13,
+            "effective_h": 2.1666666666666665,
+            "accepted_windows": 13,
+            "accepted_h": 2.1666666666666665,
+            "attempt_windows": 13,
+            "attempt_h": 2.1666666666666665
+          },
+          "within_test_time_cap": true,
+          "joint_pass_if_independent": 0.6987929768669522,
+          "blind_decision_seeds": 489,
+          "independent_baseline_groups": 0,
+          "physical_runs_per_decision_including_baseline": 13,
+          "test_runs": 6357,
+          "baseline_runs": 0,
+          "physical_runs": 6357,
+          "wind_boxes": 6357,
+          "native_s_per_run": 720,
+          "native_sim_h": 1271.4,
+          "cost": {
+            "5": {
+              "cpu_core_h": 3616.8106153400004,
+              "wall_h": {
+                "8": 459.53874471309825,
+                "16": 230.05839043498506
+              },
+              "exclusive_core_wall_h": {
+                "8": 452.31468290000004,
+                "16": 226.4418160933334
+              },
+              "disk_GiB": 1199.945953863673
+            },
+            "11": {
+              "cpu_core_h": 38612.63879979999,
+              "wall_h": {
+                "8": 4869.6247437816355,
+                "16": 2437.875028962378
+              },
+              "exclusive_core_wall_h": {
+                "8": 4828.857612999999,
+                "16": 2417.4658238666666
+              },
+              "disk_GiB": 2673.954847534187
+            }
+          }
+        },
+        {
+          "true_detection": 0.9,
+          "required_n_per_group": {
+            "detection": 15
+          },
+          "damaged_decisions": 82,
+          "healthy_decisions": 124,
+          "per_group_per_decision": {
+            "effective_windows": 15,
+            "effective_h": 2.5,
+            "accepted_windows": 15,
+            "accepted_h": 2.5,
+            "attempt_windows": 15,
+            "attempt_h": 2.5
+          },
+          "within_test_time_cap": true,
+          "joint_pass_if_independent": 0.7022162372501356,
+          "blind_decision_seeds": 206,
+          "independent_baseline_groups": 0,
+          "physical_runs_per_decision_including_baseline": 15,
+          "test_runs": 3090,
+          "baseline_runs": 0,
+          "physical_runs": 3090,
+          "wind_boxes": 3090,
+          "native_s_per_run": 720,
+          "native_sim_h": 618.0,
+          "cost": {
+            "5": {
+              "cpu_core_h": 1758.0532958000001,
+              "wall_h": {
+                "8": 223.69999270939502,
+                "16": 112.13901443313341
+              },
+              "exclusive_core_wall_h": {
+                "8": 220.18337394,
+                "16": 110.37616161333334
+              },
+              "disk_GiB": 583.2682378273457
+            },
+            "11": {
+              "cpu_core_h": 18768.767325999997,
+              "wall_h": {
+                "8": 2370.496573388041,
+                "16": 1188.3109437655812
+              },
+              "exclusive_core_wall_h": {
+                "8": 2350.6514417999997,
+                "16": 1178.3627382666664
+              },
+              "disk_GiB": 1299.752032296732
+            }
+          }
+        },
+        {
+          "true_detection": 0.95,
+          "required_n_per_group": {
+            "detection": 18
+          },
+          "damaged_decisions": 30,
+          "healthy_decisions": 124,
+          "per_group_per_decision": {
+            "effective_windows": 18,
+            "effective_h": 3.0,
+            "accepted_windows": 18,
+            "accepted_h": 3.0,
+            "attempt_windows": 18,
+            "attempt_h": 3.0
+          },
+          "within_test_time_cap": true,
+          "joint_pass_if_independent": 0.7078572951398578,
+          "blind_decision_seeds": 154,
+          "independent_baseline_groups": 0,
+          "physical_runs_per_decision_including_baseline": 18,
+          "test_runs": 2772,
+          "baseline_runs": 0,
+          "physical_runs": 2772,
+          "wind_boxes": 2772,
+          "native_s_per_run": 720,
+          "native_sim_h": 554.4,
+          "cost": {
+            "5": {
+              "cpu_core_h": 1577.1274226400003,
+              "wall_h": {
+                "8": 200.57854643452214,
+                "16": 100.57829129569699
+              },
+              "exclusive_core_wall_h": {
+                "8": 197.42540247333335,
+                "16": 98.99717588000001
+              },
+              "disk_GiB": 523.2426750175655
+            },
+            "11": {
+              "cpu_core_h": 16837.224280799997,
+              "wall_h": {
+                "8": 2125.484007663179,
+                "16": 1065.8046609031503
+              },
+              "exclusive_core_wall_h": {
+                "8": 2107.6900524666667,
+                "16": 1056.8820436
+              },
+              "disk_GiB": 1165.9912440367043
+            }
+          }
+        }
+      ]
+    },
+    "保守验证": {
+      "selected_true_detection": 0.85,
+      "by_true_detection": [
+        {
+          "true_detection": 0.85,
+          "required_n_per_group": {
+            "detection": 56,
+            "inner": 89,
+            "outer": 30
+          },
+          "damaged_decisions": 501,
+          "healthy_decisions": 311,
+          "per_group_per_decision": {
+            "effective_windows": 89,
+            "effective_h": 14.833333333333334,
+            "accepted_windows": 89,
+            "accepted_h": 14.833333333333334,
+            "attempt_windows": 178,
+            "attempt_h": 29.666666666666668
+          },
+          "within_test_time_cap": true,
+          "joint_pass_if_independent": 0.8127369793078371,
+          "blind_decision_seeds": 812,
+          "independent_baseline_groups": 812,
+          "physical_runs_per_decision_including_baseline": 356,
+          "test_runs": 144536,
+          "baseline_runs": 144536,
+          "physical_runs": 289072,
+          "wind_boxes": 289072,
+          "native_s_per_run": 720,
+          "native_sim_h": 57814.4,
+          "cost": {
+            "5": {
+              "cpu_core_h": 164467.3081953067,
+              "wall_h": {
+                "8": 20886.758492406407,
+                "16": 10443.379246203203
+              },
+              "exclusive_core_wall_h": {
+                "8": 20558.413524413336,
+                "16": 10279.206762206668
+              },
+              "disk_GiB": 54565.12516696751
+            },
+            "11": {
+              "cpu_core_h": 1755833.3684341332,
+              "wall_h": {
+                "8": 221332.10124755418,
+                "16": 110666.05062377709
+              },
+              "exclusive_core_wall_h": {
+                "8": 219479.17105426666,
+                "16": 109739.58552713333
+              },
+              "disk_GiB": 121592.76381902397
+            }
+          }
+        },
+        {
+          "true_detection": 0.9,
+          "required_n_per_group": {
+            "detection": 64,
+            "inner": 89,
+            "outer": 30
+          },
+          "damaged_decisions": 112,
+          "healthy_decisions": 311,
+          "per_group_per_decision": {
+            "effective_windows": 89,
+            "effective_h": 14.833333333333334,
+            "accepted_windows": 89,
+            "accepted_h": 14.833333333333334,
+            "attempt_windows": 178,
+            "attempt_h": 29.666666666666668
+          },
+          "within_test_time_cap": true,
+          "joint_pass_if_independent": 0.8190559168779796,
+          "blind_decision_seeds": 423,
+          "independent_baseline_groups": 423,
+          "physical_runs_per_decision_including_baseline": 356,
+          "test_runs": 75294,
+          "baseline_runs": 75294,
+          "physical_runs": 150588,
+          "wind_boxes": 150588,
+          "native_s_per_run": 720,
+          "native_sim_h": 30117.6,
+          "cost": {
+            "5": {
+              "cpu_core_h": 85676.93518056,
+              "wall_h": {
+                "8": 10880.952616955172,
+                "16": 5440.476308477586
+              },
+              "exclusive_core_wall_h": {
+                "8": 10709.901372213335,
+                "16": 5354.9506861066675
+              },
+              "disk_GiB": 28424.936361465603
+            },
+            "11": {
+              "cpu_core_h": 914676.7424231999,
+              "wall_h": {
+                "8": 115302.91343012011,
+                "16": 57651.456715060056
+              },
+              "exclusive_core_wall_h": {
+                "8": 114337.62982026667,
+                "16": 57168.81491013333
+              },
+              "disk_GiB": 63342.04368882999
+            }
+          }
+        },
+        {
+          "true_detection": 0.95,
+          "required_n_per_group": {
+            "detection": 77,
+            "inner": 89,
+            "outer": 30
+          },
+          "damaged_decisions": 44,
+          "healthy_decisions": 311,
+          "per_group_per_decision": {
+            "effective_windows": 89,
+            "effective_h": 14.833333333333334,
+            "accepted_windows": 89,
+            "accepted_h": 14.833333333333334,
+            "attempt_windows": 178,
+            "attempt_h": 29.666666666666668
+          },
+          "within_test_time_cap": true,
+          "joint_pass_if_independent": 0.8413677716642501,
+          "blind_decision_seeds": 355,
+          "independent_baseline_groups": 355,
+          "physical_runs_per_decision_including_baseline": 356,
+          "test_runs": 63190,
+          "baseline_runs": 63190,
+          "physical_runs": 126380,
+          "wind_boxes": 126380,
+          "native_s_per_run": 720,
+          "native_sim_h": 25276.0,
+          "cost": {
+            "5": {
+              "cpu_core_h": 71903.81084893334,
+              "wall_h": {
+                "8": 9131.815206261039,
+                "16": 4565.907603130519
+              },
+              "exclusive_core_wall_h": {
+                "8": 8988.26083076,
+                "16": 4494.13041538
+              },
+              "disk_GiB": 23855.443202663213
+            },
+            "11": {
+              "cpu_core_h": 767636.5095986667,
+              "wall_h": {
+                "8": 96767.71283303428,
+                "16": 48383.85641651714
+              },
+              "exclusive_core_wall_h": {
+                "8": 95957.6007172,
+                "16": 47978.8003586
+              },
+              "disk_GiB": 53159.39852468297
+            }
+          }
+        }
+      ]
+    }
+  },
+  "blade_id_required_windows": null,
+  "blade_id_required_inputs": {
+    "blade_labelled_shape_response": null,
+    "blade_labelled_shape_covariance": null
+  },
+  "input_sha256": "3ada060e2059f9d0e13ce7c21087d826e9af21526e3e17454ce3a30636628fc8"
+}

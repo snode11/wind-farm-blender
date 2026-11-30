@@ -1,0 +1,286 @@
+{
+  "sources": {
+    "references.beam9": "beam-reference/beam.json → results[rpm=9].healthy_Hz, zones.{inner,target,outer}.e。无气动、无重力、恒速独立梁。",
+    "references.parked37": "modal-convergence/single.json → grids.m1-p37-t17.healthy_Hz, zones.{inner,target,outer}.e。固根单叶停机原生网格。",
+    "c_sets": "operating-pilot/synthetic.json → conditions.{7P_clear,7P_crossing}.summary[*].matched_statistics.c。40 Hz、600 s、各 32 个配对真值窗。unit 为方案示例。",
+    "damping_sets": "方案“10 分钟窗的示例预算”给出一阶挥舞 15%、摆振 1%。nominal 按方向外推至二阶。high 为较高阻尼假设，挥舞 20%、摆振 2.5%。",
+    "window_s, startup_s, pilot": "operating-pilot/case_manifest.json → configuration.effective_s, transient_s, records, wind_inputs。先导为每种子 7 例。",
+    "detection, cap_h, validation": "方案“检出、定位与数据预算”“验收与输出”。双侧 5%、80% 与 90% 检出率，每次判定 24 h 有效待测数据，健康基线另计。盲测置信限与通过把握度分别配置。",
+    "cost": "operating-pilot/cost.json → rows, one_full_wind_s, one_full_wind_bytes_with_aux, native_seconds_per_record。每秒输出字节据 pilot_timing.json 的通道数与 case_manifest.json 的 40 Hz、每值 2 字节。批次开销取总保留字节扣除记录与共享风盒。",
+    "assumptions": "可用窗比例、窗间设计效应、保守阻尼、真实检出率与误报率、通过把握度、备选规模均为规划假设。正式盲测的健康阴性与待测软化用互斥的判定种子，默认每个短运行独占风盒。",
+    "blade_id": "modal-convergence/rotor.json → rotations。待输入同方位带叶号复振型的运行响应与误差。"
+  },
+  "modes": [
+    "flap1",
+    "edge1",
+    "flap2",
+    "edge2"
+  ],
+  "references": {
+    "beam9": {
+      "frequency_hz": [
+        0.7143256109129694,
+        1.0851996774221553,
+        1.979452024335328,
+        3.752424619148086
+      ],
+      "e": {
+        "inner": [
+          0.2781295838661208,
+          0.3785266045922409,
+          0.1756884722170212,
+          0.08448287117982853
+        ],
+        "target": [
+          0.2617148533215759,
+          0.2142161766672473,
+          0.037273460308283955,
+          0.1689945239057741
+        ],
+        "outer": [
+          0.20570484636225778,
+          0.08579949261563802,
+          0.34002781683303496,
+          0.34574997757626386
+        ]
+      }
+    },
+    "parked37": {
+      "frequency_hz": [
+        0.6858349636732816,
+        1.08063684486076,
+        1.946862123153781,
+        3.74045482071547
+      ],
+      "e": {
+        "inner": [
+          0.2911505545724633,
+          0.3816403144382778,
+          0.1825221940726587,
+          0.08500262478521012
+        ],
+        "target": [
+          0.2863168325574154,
+          0.2176117091120438,
+          0.0382754198009617,
+          0.16978583663371863
+        ],
+        "outer": [
+          0.23654676096918512,
+          0.08778302831065425,
+          0.35175904811196923,
+          0.3485402693295887
+        ]
+      }
+    }
+  },
+  "c_sets": {
+    "7P_clear": [
+      0.9277412880024275,
+      0.5592514987243694,
+      1.4203814733075146,
+      1.1321259944838684
+    ],
+    "7P_crossing": [
+      0.9450429775508,
+      0.5805892965450249,
+      1.4024257449891595,
+      1.3034856936447605
+    ],
+    "unit": [
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "damping_sets": {
+    "nominal": [
+      0.15,
+      0.01,
+      0.15,
+      0.01
+    ],
+    "high": [
+      0.2,
+      0.025,
+      0.2,
+      0.025
+    ]
+  },
+  "profiles": {
+    "beam9_cross": {
+      "reference": "beam9",
+      "c": "7P_crossing",
+      "damping": "nominal",
+      "relative_sd": null,
+      "modal_correlation": null
+    },
+    "beam9_clear": {
+      "reference": "beam9",
+      "c": "7P_clear",
+      "damping": "nominal",
+      "relative_sd": null,
+      "modal_correlation": null
+    },
+    "beam9_c1": {
+      "reference": "beam9",
+      "c": "unit",
+      "damping": "nominal",
+      "relative_sd": null,
+      "modal_correlation": null
+    },
+    "beam9_high": {
+      "reference": "beam9",
+      "c": "7P_crossing",
+      "damping": "high",
+      "relative_sd": null,
+      "modal_correlation": null
+    },
+    "parked37_cross": {
+      "reference": "parked37",
+      "c": "7P_crossing",
+      "damping": "nominal",
+      "relative_sd": null,
+      "modal_correlation": null
+    }
+  },
+  "feature_sets": {
+    "flap1": [
+      "flap1"
+    ],
+    "edge1": [
+      "edge1"
+    ],
+    "flap2": [
+      "flap2"
+    ],
+    "edge2": [
+      "edge2"
+    ],
+    "first2": [
+      "flap1",
+      "edge1"
+    ],
+    "four": [
+      "flap1",
+      "edge1",
+      "flap2",
+      "edge2"
+    ]
+  },
+  "window_s": 600,
+  "startup_s": 120,
+  "usable_fractions": [
+    1,
+    0.5
+  ],
+  "window_design_effect": 1,
+  "cap_h": 24,
+  "detection": {
+    "h": [
+      -0.01,
+      -0.02,
+      -0.05
+    ],
+    "alpha": 0.05,
+    "sides": [
+      "two",
+      "one"
+    ],
+    "powers": [
+      0.8,
+      0.9
+    ]
+  },
+  "localization": {
+    "features": [
+      "first2",
+      "four"
+    ],
+    "correct_rate": 0.8
+  },
+  "validation": {
+    "confidence": 0.95,
+    "min_detection": 0.8,
+    "max_false_alarm": 0.05,
+    "true_detection": [
+      0.85,
+      0.9,
+      0.95
+    ],
+    "true_false_alarm": [
+      0,
+      0.01,
+      0.02
+    ],
+    "assurance": [
+      0.8,
+      0.9
+    ],
+    "max_n": 50000
+  },
+  "pilot": {
+    "wind_seeds": 3,
+    "cases_per_seed": 7
+  },
+  "blind_designs": {
+    "方案检出验证": {
+      "profile": "beam9_cross",
+      "features": "four",
+      "h": -0.01,
+      "sides": "two",
+      "true_detection": 0.9,
+      "alert_alpha": 0.01,
+      "true_false_alarm": 0.01,
+      "assurance": 0.8,
+      "baseline": "known",
+      "usable_fraction": 1,
+      "split_into_windows": true,
+      "include_binary_location": false
+    },
+    "保守验证": {
+      "profile": "beam9_high",
+      "features": "four",
+      "h": -0.01,
+      "sides": "two",
+      "true_detection": 0.85,
+      "alert_alpha": 0.02,
+      "true_false_alarm": 0.02,
+      "assurance": 0.9,
+      "baseline": "equal",
+      "usable_fraction": 0.5,
+      "split_into_windows": true,
+      "include_binary_location": true
+    }
+  },
+  "cost": {
+    "reference_run_s": 720,
+    "wind_cpu_s": 330.23856,
+    "wind_wall_s": 331.32173174992204,
+    "wind_bytes": 116578138,
+    "batch_bytes": 1048576,
+    "parallel_slots": [
+      8,
+      16
+    ],
+    "grids": {
+      "5": {
+        "cpu_s_per_sim_s": 2.386081766666667,
+        "wall_s_per_sim_s": 2.430011712484217,
+        "record_retained_bytes": 86100973,
+        "output_bytes_per_sim_s": 118800
+      },
+      "11": {
+        "cpu_s_per_sim_s": 29.911509,
+        "wall_s_per_sim_s": 30.166401643732872,
+        "record_retained_bytes": 335071399,
+        "output_bytes_per_sim_s": 464400
+      }
+    }
+  },
+  "pending_inputs": {
+    "blade_labelled_shape_response": null,
+    "blade_labelled_shape_covariance": null
+  }
+}
