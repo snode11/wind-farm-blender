@@ -101,7 +101,10 @@ def test_full_run_needs_confirmation_before_reading_inputs_or_writing(tmp_path):
         assert not destination.exists()
 
 
-def test_rotating_damage_uses_one_independent_material_table_per_blade():
+@pytest.mark.parametrize(
+    ("order", "refine"), [(5, 1), (11, 4), (13, 5), (15, 6), (17, 7)]
+)
+def test_rotating_damage_uses_one_independent_material_table_per_blade(order, refine):
     from scripts.analysis.blade_world_model import operating_pilot as pilot
 
     if not (pilot.ARCHIVE.is_file() and (pilot.WM / "material_case.py").is_file()):
@@ -134,10 +137,13 @@ def test_rotating_damage_uses_one_independent_material_table_per_blade():
 
     header, healthy = matrices(base[pilot.MATERIAL])
     for b in (1, 2, 3):
-        deck, selected = pilot.case_files(base, 271828183, f"b{b}_target_1", 11, 720)
+        deck, selected = pilot.case_files(base, 271828183, f"b{b}_target_1", order, 720)
         assert len(selected) == 6
         for blade in (1, 2, 3):
             geo = deck[f"5MW_Baseline/beam_B{blade}.dat"].decode("latin1")
+            fields = [line.split()[:2] for line in geo.splitlines()]
+            assert [str(order), "order_elem"] in fields
+            assert [str(refine), "refine"] in fields
             assert f'"material_B{blade}.dat"' in geo
             assert f'"../5MW_Baseline/beam_B{blade}.dat"' in deck[pilot.FST].decode(
                 "latin1"
