@@ -1,0 +1,75 @@
+{
+  "native_seconds_per_record": 720,
+  "records": 21,
+  "unique_winds": 3,
+  "wind_basis": "measured",
+  "one_full_wind_s": {
+    "cpu": 330.23856,
+    "wall": 331.32173174992204
+  },
+  "one_full_wind_bytes_with_aux": 116578138,
+  "rows": [
+    {
+      "order": 5,
+      "refine": 1,
+      "cpu_s_per_sim_s": 2.386081766666667,
+      "wall_s_per_sim_s": 2.430011712484217,
+      "cpu_rate_range": [
+        2.2740315666666664,
+        2.498131966666667
+      ],
+      "native_cpu_h": 10.02154342,
+      "wind_cpu_h": 0.2751988,
+      "total_cpu_h": 10.29674222,
+      "record_outb_bytes": 85583933,
+      "record_retained_bytes": 86100973,
+      "total_outb_bytes": 1797262593,
+      "total_retained_bytes": 2158903423,
+      "wall_h": {
+        "4": {
+          "shared_load": 3.0080478693560386,
+          "exclusive_core_estimate": 2.9550310533333337
+        },
+        "8": {
+          "shared_load": 1.5500408418655085,
+          "exclusive_core_estimate": 1.5233819933333335
+        },
+        "16": {
+          "shared_load": 1.0640384993686651,
+          "exclusive_core_estimate": 1.0461656400000001
+        }
+      }
+    },
+    {
+      "order": 11,
+      "refine": 4,
+      "cpu_s_per_sim_s": 29.911509,
+      "wall_s_per_sim_s": 30.166401643732872,
+      "cpu_rate_range": [
+        29.08416883333333,
+        30.738849166666668
+      ],
+      "native_cpu_h": 125.6283378,
+      "wind_cpu_h": 0.2751988,
+      "total_cpu_h": 125.9035366,
+      "record_outb_bytes": 334554173,
+      "record_retained_bytes": 335071399,
+      "total_outb_bytes": 7025637633,
+      "total_retained_bytes": 7387282369,
+      "wall_h": {
+        "4": {
+          "shared_load": 36.291715786854425,
+          "exclusive_core_estimate": 35.98554373333333
+        },
+        "8": {
+          "shared_load": 18.191874800614702,
+          "exclusive_core_estimate": 18.03863833333333
+        },
+        "16": {
+          "shared_load": 12.158594471868128,
+          "exclusive_core_estimate": 12.056336533333333
+        }
+      }
+    }
+  ]
+}

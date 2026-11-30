@@ -1,0 +1,1005 @@
+{
+  "host": "arm64",
+  "os": "macOS-27.2.1-arm64-arm-64bit",
+  "parallel_records": 1,
+  "threads_per_native_process": 1,
+  "short_wind": {
+    "wall_s": 84.22127474995796,
+    "cpu_s": 82.750207,
+    "rss_peak_mib": 128.453125,
+    "logical_cpus": 18,
+    "load_before": {
+      "loadavg": [
+        6.79150390625,
+        5.89697265625,
+        4.68994140625
+      ],
+      "busy_cpu_s": 1212336.8100000005,
+      "external_matching": {
+        "rotating_linearization.py": 1,
+        "openfast": 3
+      }
+    },
+    "load_after": {
+      "loadavg": [
+        6.67333984375,
+        6.04443359375,
+        4.85693359375
+      ],
+      "busy_cpu_s": 1212866.25,
+      "external_matching": {
+        "rotating_linearization.py": 1,
+        "openfast": 3,
+        "beamdyn_driver": 1
+      }
+    },
+    "host_busy_core_equivalents": 6.286297631700745,
+    "warnings": [
+      "\u0007  WARNING:   The random number generator in use differs from the original code provided by NREL.",
+      "\u0007  WARNING:   The random number generator in use differs from the original code provided by NREL."
+    ],
+    "name": "s271828183.bts",
+    "input_sha256": "0ced5d2be5efc6e5a5a82e9eb3c8f3a50ef45719f86077c811e3aaa8670e7273",
+    "bts_sha256": "26ef424969dc25fd9b9ebbb41d8b5070ad6f349a74a44b8b0ad31ef3a89a62ec",
+    "bts_bytes": 16518772,
+    "samples": 1140,
+    "span_s": 113.9000017,
+    "grid_yz": [
+      69,
+      35
+    ],
+    "hub_mean_mps": 7.928341397698371,
+    "hub_ti": 0.0837293708240984,
+    "wind_aux_bytes": 78363,
+    "target_record_s": 30,
+    "solver_version": "Running TurbSim (from OpenFAST-v3.5.3-dirty)"
+  },
+  "full_wind": {
+    "wall_s": 331.32173174992204,
+    "cpu_s": 330.23856,
+    "rss_peak_mib": 462.890625,
+    "logical_cpus": 18,
+    "load_before": {
+      "loadavg": [
+        1.78515625,
+        2.67578125,
+        4.04736328125
+      ],
+      "busy_cpu_s": 1220442.1199999992,
+      "external_matching": {}
+    },
+    "load_after": {
+      "loadavg": [
+        2.4619140625,
+        2.5283203125,
+        3.546875
+      ],
+      "busy_cpu_s": 1221165.9800000004,
+      "external_matching": {}
+    },
+    "host_busy_core_equivalents": 2.184764627958748,
+    "warnings": [
+      "\u0007  WARNING:   The random number generator in use differs from the original code provided by NREL.",
+      "\u0007  WARNING:   The random number generator in use differs from the original code provided by NREL."
+    ],
+    "name": "s271828183.bts",
+    "input_sha256": "4c3be65984866fdf4eb63c3dc369811f21b2fc70a71ff84d3aed818d2cb76429",
+    "bts_sha256": "f8a6aea1b87114f990be007b4910538f29212b6a7680d3c797db36c28cd2ed75",
+    "bts_bytes": 116499772,
+    "samples": 8040,
+    "span_s": 803.90001198,
+    "grid_yz": [
+      69,
+      35
+    ],
+    "hub_mean_mps": 7.994054502244203,
+    "hub_ti": 0.08082302745243015,
+    "wind_aux_bytes": 78366,
+    "target_record_s": 720,
+    "solver_version": "Running TurbSim (from OpenFAST-v3.5.3-dirty)"
+  },
+  "native": [
+    {
+      "wall_s": 76.99823395803105,
+      "cpu_s": 74.943959,
+      "rss_peak_mib": 79.65625,
+      "logical_cpus": 18,
+      "load_before": {
+        "loadavg": [
+          6.67333984375,
+          6.04443359375,
+          4.85693359375
+        ],
+        "busy_cpu_s": 1212866.6500000004,
+        "external_matching": {
+          "rotating_linearization.py": 1,
+          "openfast": 3,
+          "beamdyn_driver": 1
+        }
+      },
+      "load_after": {
+        "loadavg": [
+          9.51953125,
+          7.080078125,
+          5.3486328125
+        ],
+        "busy_cpu_s": 1213520.7699999996,
+        "external_matching": {
+          "rotating_linearization.py": 1,
+          "openfast": 3
+        }
+      },
+      "host_busy_core_equivalents": 8.495259779019316,
+      "warnings": [
+        "subsequent calls until time is advanced. Warning will not be displayed again."
+      ],
+      "id": "s271828183_healthy_p5",
+      "seed": 271828183,
+      "case": "healthy",
+      "order": 5,
+      "simulated_s": 30,
+      "wall_per_sim_s": 2.566607798601035,
+      "cpu_per_sim_s": 2.498131966666667,
+      "outb_bytes": 3611933,
+      "input_bytes": 446688,
+      "aux_bytes": 3305,
+      "file": "cases/s271828183_healthy_p5/FarmInputs/FFTest_WT1.outb",
+      "nodes_per_blade": 49,
+      "channels_excluding_time": 1485,
+      "samples": 1201,
+      "outb_header_bytes": 44963,
+      "range_min_mean_max": {
+        "Azimuth": [
+          0.0,
+          170.40848134386067,
+          359.90625966301275
+        ],
+        "RotSpeed": [
+          8.546121760745157,
+          8.754858820913933,
+          9.080438772226584
+        ],
+        "BlPitch1": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "BlPitch2": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "BlPitch3": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "GenTq": [
+          15.440861692091316,
+          17.252281242516037,
+          19.756514491761024
+        ],
+        "GenPwr": [
+          1265.011176634252,
+          1450.3747357880734,
+          1720.4087377257213
+        ],
+        "BlPitchC1": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "BlPitchC2": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "BlPitchC3": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Wind1VelX": [
+          6.277008179719138,
+          7.267858714336751,
+          8.21463978468296
+        ],
+        "Wind1VelY": [
+          -1.3580148257455253,
+          -0.1155302013635663,
+          0.9347109354068723
+        ],
+        "Wind1VelZ": [
+          -0.7300857893161896,
+          -0.05542707759607891,
+          0.6260276967258394
+        ],
+        "B1N049_TDxr": [
+          0.22877400092504308,
+          2.87652373738901,
+          3.6381348189297302
+        ],
+        "B2N049_TDxr": [
+          0.3500920221807308,
+          2.8362769203567235,
+          3.5009720573537786
+        ],
+        "B3N049_TDxr": [
+          0.22321654832120422,
+          2.8680996114513646,
+          3.6394339576729715
+        ]
+      },
+      "native_units": {
+        "Azimuth": "(deg)",
+        "RotSpeed": "(rpm)",
+        "BlPitch1": "(deg)",
+        "BlPitch2": "(deg)",
+        "BlPitch3": "(deg)",
+        "GenTq": "(kN-m)",
+        "GenPwr": "(kW)",
+        "BlPitchC1": "(deg)",
+        "BlPitchC2": "(deg)",
+        "BlPitchC3": "(deg)",
+        "Wind1VelX": "(m/s)",
+        "Wind1VelY": "(m/s)",
+        "Wind1VelZ": "(m/s)",
+        "B1N049_TDxr": "(m)",
+        "B2N049_TDxr": "(m)",
+        "B3N049_TDxr": "(m)",
+        "B1N001_TDxr": "(m)",
+        "B1N001_TDyr": "(m)",
+        "B1N001_RDxr": "(-)",
+        "B1N001_RDyr": "(-)",
+        "B1N001_RDzr": "(-)",
+        "B1N001_MxL": "(N-m)",
+        "B1N001_MyL": "(N-m)",
+        "B1N001_TAxr": "(m/s^2)",
+        "B1N001_TAyr": "(m/s^2)",
+        "B1N001_TAzr": "(m/s^2)"
+      },
+      "window": {
+        "usable": false,
+        "reason": "startup_only",
+        "effective_samples": 0
+      },
+      "input_sha256": {
+        "5MW_Baseline/AD.dat": "29fa08093a8ce00d873112dd66e2e8af7bd0088f881be484d06cb732a412aa00",
+        "5MW_Baseline/Airfoils/Cylinder1.dat": "ebaabc1d2befd769cde8cb28a75be0d2b73585f2a27960a3dc34cfbd05f60a2c",
+        "5MW_Baseline/Airfoils/Cylinder1_coords.txt": "3a3a40c1eee741786357bab6fb49ae37b925dcf47a16aec083e8712c5b3bb595",
+        "5MW_Baseline/Airfoils/Cylinder2.dat": "4be751a2b80057410c15ba2bc3ed799642dcd5cf12b544345aa61bc6777a1f64",
+        "5MW_Baseline/Airfoils/Cylinder2_coords.txt": "57928cf1f02057e34f45b00c71fc2468d7fc4d63605047a62907e25dee4637e0",
+        "5MW_Baseline/Airfoils/DU21_A17.dat": "2ad661a5f04e87285b8c7f79e9e0b67765ce0f876a9597f604935eb6c47fa2f6",
+        "5MW_Baseline/Airfoils/DU21_A17_coords.txt": "b4d6350614b0fbbd6262ec340c78ee8eb0562ddfc8cf6bdf222228e739392ca4",
+        "5MW_Baseline/Airfoils/DU25_A17.dat": "52fcce2a8fd1159f38cdd1a8bfd365f79e3060e66ea91d5ab8fbce1f16ec20a7",
+        "5MW_Baseline/Airfoils/DU25_A17_coords.txt": "08e7d345ef3e066f059f1fcf5f9b779e6a7e455ff2f6944931b227916d7730e7",
+        "5MW_Baseline/Airfoils/DU30_A17.dat": "e9d0f18b62a5361c0d45e401d4d22fd5d02f34dc2243a96a7b0f5e2a4b24c163",
+        "5MW_Baseline/Airfoils/DU30_A17_coords.txt": "fb63e89e1c53c3278cd420a5ab36402a4d609850f1869f4013848a041e7a5c93",
+        "5MW_Baseline/Airfoils/DU35_A17.dat": "701cff83e01a187209ff788a3fc4bfb9b8592546462a5aec2f0df54701d05763",
+        "5MW_Baseline/Airfoils/DU35_A17_coords.txt": "cdbb3d2d5735b0fd6be7a9c4b4439ba2ac6e78c3652657ef4090739c2dc0877a",
+        "5MW_Baseline/Airfoils/DU40_A17.dat": "002e2176cf03eda520b160d5a46ce0f5f42125f892c9d0e1fd3c40424d249324",
+        "5MW_Baseline/Airfoils/DU40_A17_coords.txt": "5008c9aa91ada47cad7badd9330ba36c72010bdbf0450852cf5ed81c92cf6579",
+        "5MW_Baseline/Airfoils/NACA64_A17.dat": "acfbf90a0aa479f560911d89b31ec20d02284496a74ecfc9b8ad0534c5d472b9",
+        "5MW_Baseline/Airfoils/NACA64_A17_coords.txt": "c91942a4843516ab7f1b17a34162d21dbc400fbb4011b60f83a83acf08c8bdec",
+        "5MW_Baseline/DISCON.dll": "32e47d1f4cf8981fce322e794b648bb9832476babef0957edf9294c9351d0f88",
+        "5MW_Baseline/NRELOffshrBsline5MW_AeroDyn_blade.dat": "e22829920eb2b6323f0bb3b666c7e2ed9b69b01c684d682363ba16e086fce758",
+        "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+        "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f",
+        "5MW_Baseline/beam_B1.dat": "9e197066496df0dcc7e67bbda0c13165c9dbe2151a57f54a846b46da6af25301",
+        "5MW_Baseline/beam_B2.dat": "1fdecda68012484f30475975751c815561238272b2f04e14795d8f35359252d3",
+        "5MW_Baseline/beam_B3.dat": "1cce4d073f270dc91955a23467824aea5171ca6292111dab9f1cc822dcf8716d",
+        "5MW_Baseline/material_B1.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+        "5MW_Baseline/material_B2.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+        "5MW_Baseline/material_B3.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+        "FarmInputs/FFTest_WT1.fst": "8241406072c1bed348236a6d9f6185984f171ac7dbf876567e3748d2fda11710",
+        "FarmInputs/InflowWind.dat": "0ee158239728d2e123413a7c1d54a79f1754e1c2f7a39cb0907c9b2eded07afc",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "d30a518d01c629d5fa12c882ede8950b1b4ef5b267ddab256367ad3628cc1adf",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ServoDyn_WT1.dat": "2e1f0bc712f7a0fc40fd7489f8f4de32d87ad4f8aebb682ade4181fb3a764009"
+      },
+      "visibility_mask": {
+        "encoding": "constant",
+        "value": true,
+        "axes": [
+          "time",
+          "blade",
+          "node"
+        ],
+        "shape": [
+          1201,
+          3,
+          49
+        ],
+        "scope": "ideal native output"
+      },
+      "max_packing_step_by_node_field": {
+        "TDxr": 5.212813625317414e-05,
+        "TDyr": 1.7201735843290573e-05,
+        "RDxr": 4.506068942629519e-07,
+        "RDyr": 2.215139467603689e-06,
+        "RDzr": 3.641649324829111e-07,
+        "MxL": 111.64808214949072,
+        "MyL": 101.4227750956097,
+        "TAxr": 0.001358889704834625,
+        "TAyr": 0.0004032952451037683,
+        "TAzr": 0.00013554646470596412
+      },
+      "solver_version": "OpenFAST-v3.5.3-dirty",
+      "wind_bts_sha256": "26ef424969dc25fd9b9ebbb41d8b5070ad6f349a74a44b8b0ad31ef3a89a62ec"
+    },
+    {
+      "wall_s": 68.80246879102197,
+      "cpu_s": 68.220947,
+      "rss_peak_mib": 91.296875,
+      "logical_cpus": 18,
+      "load_before": {
+        "loadavg": [
+          9.51953125,
+          7.080078125,
+          5.3486328125
+        ],
+        "busy_cpu_s": 1213521.0899999999,
+        "external_matching": {
+          "rotating_linearization.py": 1,
+          "openfast": 3
+        }
+      },
+      "load_after": {
+        "loadavg": [
+          8.17333984375,
+          7.19140625,
+          5.5263671875
+        ],
+        "busy_cpu_s": 1213926.3499999996,
+        "external_matching": {
+          "rotating_linearization.py": 1,
+          "parked_rotor_poles.py": 1,
+          "openfast": 4
+        }
+      },
+      "host_busy_core_equivalents": 5.89019561537389,
+      "warnings": [
+        "subsequent calls until time is advanced. Warning will not be displayed again."
+      ],
+      "id": "s271828183_b1_target_1_p5",
+      "seed": 271828183,
+      "case": "b1_target_1",
+      "order": 5,
+      "simulated_s": 30,
+      "wall_per_sim_s": 2.293415626367399,
+      "cpu_per_sim_s": 2.2740315666666664,
+      "outb_bytes": 3611933,
+      "input_bytes": 448200,
+      "aux_bytes": 3304,
+      "file": "cases/s271828183_b1_target_1_p5/FarmInputs/FFTest_WT1.outb",
+      "nodes_per_blade": 49,
+      "channels_excluding_time": 1485,
+      "samples": 1201,
+      "outb_header_bytes": 44963,
+      "range_min_mean_max": {
+        "Azimuth": [
+          0.0,
+          170.40373128202478,
+          359.90164530349455
+        ],
+        "RotSpeed": [
+          8.546071325199042,
+          8.754810308155285,
+          9.080398819399997
+        ],
+        "BlPitch1": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "BlPitch2": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "BlPitch3": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "GenTq": [
+          15.440502609326796,
+          17.25186589595393,
+          19.75628224679607
+        ],
+        "GenPwr": [
+          1264.936679660082,
+          1450.3322632425654,
+          1720.3797797301659
+        ],
+        "BlPitchC1": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "BlPitchC2": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "BlPitchC3": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Wind1VelX": [
+          6.277008179719138,
+          7.267858714336751,
+          8.21463978468296
+        ],
+        "Wind1VelY": [
+          -1.3580148257455253,
+          -0.1155302013635663,
+          0.9347109354068723
+        ],
+        "Wind1VelZ": [
+          -0.7300857893161896,
+          -0.05542707759607891,
+          0.6260276967258394
+        ],
+        "B1N049_TDxr": [
+          0.22947100728277525,
+          2.884665755268564,
+          3.6487028002427726
+        ],
+        "B2N049_TDxr": [
+          0.35009186338766257,
+          2.8362782236322404,
+          3.501000895392181
+        ],
+        "B3N049_TDxr": [
+          0.2232165883068861,
+          2.8680916819186404,
+          3.639415911398113
+        ]
+      },
+      "native_units": {
+        "Azimuth": "(deg)",
+        "RotSpeed": "(rpm)",
+        "BlPitch1": "(deg)",
+        "BlPitch2": "(deg)",
+        "BlPitch3": "(deg)",
+        "GenTq": "(kN-m)",
+        "GenPwr": "(kW)",
+        "BlPitchC1": "(deg)",
+        "BlPitchC2": "(deg)",
+        "BlPitchC3": "(deg)",
+        "Wind1VelX": "(m/s)",
+        "Wind1VelY": "(m/s)",
+        "Wind1VelZ": "(m/s)",
+        "B1N049_TDxr": "(m)",
+        "B2N049_TDxr": "(m)",
+        "B3N049_TDxr": "(m)",
+        "B1N001_TDxr": "(m)",
+        "B1N001_TDyr": "(m)",
+        "B1N001_RDxr": "(-)",
+        "B1N001_RDyr": "(-)",
+        "B1N001_RDzr": "(-)",
+        "B1N001_MxL": "(N-m)",
+        "B1N001_MyL": "(N-m)",
+        "B1N001_TAxr": "(m/s^2)",
+        "B1N001_TAyr": "(m/s^2)",
+        "B1N001_TAzr": "(m/s^2)"
+      },
+      "window": {
+        "usable": false,
+        "reason": "startup_only",
+        "effective_samples": 0
+      },
+      "input_sha256": {
+        "5MW_Baseline/AD.dat": "29fa08093a8ce00d873112dd66e2e8af7bd0088f881be484d06cb732a412aa00",
+        "5MW_Baseline/Airfoils/Cylinder1.dat": "ebaabc1d2befd769cde8cb28a75be0d2b73585f2a27960a3dc34cfbd05f60a2c",
+        "5MW_Baseline/Airfoils/Cylinder1_coords.txt": "3a3a40c1eee741786357bab6fb49ae37b925dcf47a16aec083e8712c5b3bb595",
+        "5MW_Baseline/Airfoils/Cylinder2.dat": "4be751a2b80057410c15ba2bc3ed799642dcd5cf12b544345aa61bc6777a1f64",
+        "5MW_Baseline/Airfoils/Cylinder2_coords.txt": "57928cf1f02057e34f45b00c71fc2468d7fc4d63605047a62907e25dee4637e0",
+        "5MW_Baseline/Airfoils/DU21_A17.dat": "2ad661a5f04e87285b8c7f79e9e0b67765ce0f876a9597f604935eb6c47fa2f6",
+        "5MW_Baseline/Airfoils/DU21_A17_coords.txt": "b4d6350614b0fbbd6262ec340c78ee8eb0562ddfc8cf6bdf222228e739392ca4",
+        "5MW_Baseline/Airfoils/DU25_A17.dat": "52fcce2a8fd1159f38cdd1a8bfd365f79e3060e66ea91d5ab8fbce1f16ec20a7",
+        "5MW_Baseline/Airfoils/DU25_A17_coords.txt": "08e7d345ef3e066f059f1fcf5f9b779e6a7e455ff2f6944931b227916d7730e7",
+        "5MW_Baseline/Airfoils/DU30_A17.dat": "e9d0f18b62a5361c0d45e401d4d22fd5d02f34dc2243a96a7b0f5e2a4b24c163",
+        "5MW_Baseline/Airfoils/DU30_A17_coords.txt": "fb63e89e1c53c3278cd420a5ab36402a4d609850f1869f4013848a041e7a5c93",
+        "5MW_Baseline/Airfoils/DU35_A17.dat": "701cff83e01a187209ff788a3fc4bfb9b8592546462a5aec2f0df54701d05763",
+        "5MW_Baseline/Airfoils/DU35_A17_coords.txt": "cdbb3d2d5735b0fd6be7a9c4b4439ba2ac6e78c3652657ef4090739c2dc0877a",
+        "5MW_Baseline/Airfoils/DU40_A17.dat": "002e2176cf03eda520b160d5a46ce0f5f42125f892c9d0e1fd3c40424d249324",
+        "5MW_Baseline/Airfoils/DU40_A17_coords.txt": "5008c9aa91ada47cad7badd9330ba36c72010bdbf0450852cf5ed81c92cf6579",
+        "5MW_Baseline/Airfoils/NACA64_A17.dat": "acfbf90a0aa479f560911d89b31ec20d02284496a74ecfc9b8ad0534c5d472b9",
+        "5MW_Baseline/Airfoils/NACA64_A17_coords.txt": "c91942a4843516ab7f1b17a34162d21dbc400fbb4011b60f83a83acf08c8bdec",
+        "5MW_Baseline/DISCON.dll": "32e47d1f4cf8981fce322e794b648bb9832476babef0957edf9294c9351d0f88",
+        "5MW_Baseline/NRELOffshrBsline5MW_AeroDyn_blade.dat": "e22829920eb2b6323f0bb3b666c7e2ed9b69b01c684d682363ba16e086fce758",
+        "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+        "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f",
+        "5MW_Baseline/beam_B1.dat": "9e197066496df0dcc7e67bbda0c13165c9dbe2151a57f54a846b46da6af25301",
+        "5MW_Baseline/beam_B2.dat": "1fdecda68012484f30475975751c815561238272b2f04e14795d8f35359252d3",
+        "5MW_Baseline/beam_B3.dat": "1cce4d073f270dc91955a23467824aea5171ca6292111dab9f1cc822dcf8716d",
+        "5MW_Baseline/material_B1.dat": "57ebde0ba5076d021182488bafc6d3cd3d10f8849be43dc3ed905d9c1f37ac4e",
+        "5MW_Baseline/material_B2.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+        "5MW_Baseline/material_B3.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+        "FarmInputs/FFTest_WT1.fst": "8241406072c1bed348236a6d9f6185984f171ac7dbf876567e3748d2fda11710",
+        "FarmInputs/InflowWind.dat": "0ee158239728d2e123413a7c1d54a79f1754e1c2f7a39cb0907c9b2eded07afc",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "d30a518d01c629d5fa12c882ede8950b1b4ef5b267ddab256367ad3628cc1adf",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ServoDyn_WT1.dat": "2e1f0bc712f7a0fc40fd7489f8f4de32d87ad4f8aebb682ade4181fb3a764009"
+      },
+      "visibility_mask": {
+        "encoding": "constant",
+        "value": true,
+        "axes": [
+          "time",
+          "blade",
+          "node"
+        ],
+        "shape": [
+          1201,
+          3,
+          49
+        ],
+        "scope": "ideal native output"
+      },
+      "max_packing_step_by_node_field": {
+        "TDxr": 5.217413279865717e-05,
+        "TDyr": 1.7202724158887585e-05,
+        "RDxr": 4.5056699914381006e-07,
+        "RDyr": 2.2151134003077483e-06,
+        "RDzr": 3.6412090926088733e-07,
+        "MxL": 111.65180883026696,
+        "MyL": 101.41938384527803,
+        "TAxr": 0.0013569353733853989,
+        "TAyr": 0.0004030268735091892,
+        "TAzr": 0.00013560763942458394
+      },
+      "solver_version": "OpenFAST-v3.5.3-dirty",
+      "wind_bts_sha256": "26ef424969dc25fd9b9ebbb41d8b5070ad6f349a74a44b8b0ad31ef3a89a62ec"
+    },
+    {
+      "wall_s": 929.3895129578887,
+      "cpu_s": 922.165475,
+      "rss_peak_mib": 114.71875,
+      "logical_cpus": 18,
+      "load_before": {
+        "loadavg": [
+          8.17333984375,
+          7.19140625,
+          5.5263671875
+        ],
+        "busy_cpu_s": 1213926.620000001,
+        "external_matching": {
+          "rotating_linearization.py": 1,
+          "parked_rotor_poles.py": 1,
+          "openfast": 4
+        }
+      },
+      "load_after": {
+        "loadavg": [
+          7.95849609375,
+          7.005859375,
+          6.2607421875
+        ],
+        "busy_cpu_s": 1218310.8800000008,
+        "external_matching": {}
+      },
+      "host_busy_core_equivalents": 4.717354713898553,
+      "warnings": [
+        "subsequent calls until time is advanced. Warning will not be displayed again."
+      ],
+      "id": "s271828183_healthy_p11",
+      "seed": 271828183,
+      "case": "healthy",
+      "order": 11,
+      "simulated_s": 30,
+      "wall_per_sim_s": 30.97965043192962,
+      "cpu_per_sim_s": 30.738849166666668,
+      "outb_bytes": 14118173,
+      "input_bytes": 446691,
+      "aux_bytes": 3487,
+      "file": "cases/s271828183_healthy_p11/FarmInputs/FFTest_WT1.outb",
+      "nodes_per_blade": 193,
+      "channels_excluding_time": 5805,
+      "samples": 1201,
+      "outb_header_bytes": 174563,
+      "range_min_mean_max": {
+        "Azimuth": [
+          0.0,
+          170.61075119598846,
+          359.91702696204726
+        ],
+        "RotSpeed": [
+          8.545082664478452,
+          8.7537685494395,
+          9.078598592114986
+        ],
+        "BlPitch1": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "BlPitch2": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "BlPitch3": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "GenTq": [
+          15.431268359575341,
+          17.24316009621064,
+          19.750253332615088
+        ],
+        "GenPwr": [
+          1263.9115373541788,
+          1449.4318893648624,
+          1719.5343227062767
+        ],
+        "BlPitchC1": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "BlPitchC2": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "BlPitchC3": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Wind1VelX": [
+          6.277008179719138,
+          7.267858714336751,
+          8.21463978468296
+        ],
+        "Wind1VelY": [
+          -1.3580148257455253,
+          -0.1155302013635663,
+          0.9347109354068723
+        ],
+        "Wind1VelZ": [
+          -0.7300857893161896,
+          -0.05542707759607891,
+          0.6260276967258394
+        ],
+        "B1N193_TDxr": [
+          0.23122103007314773,
+          2.9101182133043366,
+          3.6813582842513104
+        ],
+        "B2N193_TDxr": [
+          0.3533800454412456,
+          2.8695240470727463,
+          3.5419950453476416
+        ],
+        "B3N193_TDxr": [
+          0.2256452740524586,
+          2.9018713443084114,
+          3.683035470946117
+        ]
+      },
+      "native_units": {
+        "Azimuth": "(deg)",
+        "RotSpeed": "(rpm)",
+        "BlPitch1": "(deg)",
+        "BlPitch2": "(deg)",
+        "BlPitch3": "(deg)",
+        "GenTq": "(kN-m)",
+        "GenPwr": "(kW)",
+        "BlPitchC1": "(deg)",
+        "BlPitchC2": "(deg)",
+        "BlPitchC3": "(deg)",
+        "Wind1VelX": "(m/s)",
+        "Wind1VelY": "(m/s)",
+        "Wind1VelZ": "(m/s)",
+        "B1N193_TDxr": "(m)",
+        "B2N193_TDxr": "(m)",
+        "B3N193_TDxr": "(m)",
+        "B1N001_TDxr": "(m)",
+        "B1N001_TDyr": "(m)",
+        "B1N001_RDxr": "(-)",
+        "B1N001_RDyr": "(-)",
+        "B1N001_RDzr": "(-)",
+        "B1N001_MxL": "(N-m)",
+        "B1N001_MyL": "(N-m)",
+        "B1N001_TAxr": "(m/s^2)",
+        "B1N001_TAyr": "(m/s^2)",
+        "B1N001_TAzr": "(m/s^2)"
+      },
+      "window": {
+        "usable": false,
+        "reason": "startup_only",
+        "effective_samples": 0
+      },
+      "input_sha256": {
+        "5MW_Baseline/AD.dat": "29fa08093a8ce00d873112dd66e2e8af7bd0088f881be484d06cb732a412aa00",
+        "5MW_Baseline/Airfoils/Cylinder1.dat": "ebaabc1d2befd769cde8cb28a75be0d2b73585f2a27960a3dc34cfbd05f60a2c",
+        "5MW_Baseline/Airfoils/Cylinder1_coords.txt": "3a3a40c1eee741786357bab6fb49ae37b925dcf47a16aec083e8712c5b3bb595",
+        "5MW_Baseline/Airfoils/Cylinder2.dat": "4be751a2b80057410c15ba2bc3ed799642dcd5cf12b544345aa61bc6777a1f64",
+        "5MW_Baseline/Airfoils/Cylinder2_coords.txt": "57928cf1f02057e34f45b00c71fc2468d7fc4d63605047a62907e25dee4637e0",
+        "5MW_Baseline/Airfoils/DU21_A17.dat": "2ad661a5f04e87285b8c7f79e9e0b67765ce0f876a9597f604935eb6c47fa2f6",
+        "5MW_Baseline/Airfoils/DU21_A17_coords.txt": "b4d6350614b0fbbd6262ec340c78ee8eb0562ddfc8cf6bdf222228e739392ca4",
+        "5MW_Baseline/Airfoils/DU25_A17.dat": "52fcce2a8fd1159f38cdd1a8bfd365f79e3060e66ea91d5ab8fbce1f16ec20a7",
+        "5MW_Baseline/Airfoils/DU25_A17_coords.txt": "08e7d345ef3e066f059f1fcf5f9b779e6a7e455ff2f6944931b227916d7730e7",
+        "5MW_Baseline/Airfoils/DU30_A17.dat": "e9d0f18b62a5361c0d45e401d4d22fd5d02f34dc2243a96a7b0f5e2a4b24c163",
+        "5MW_Baseline/Airfoils/DU30_A17_coords.txt": "fb63e89e1c53c3278cd420a5ab36402a4d609850f1869f4013848a041e7a5c93",
+        "5MW_Baseline/Airfoils/DU35_A17.dat": "701cff83e01a187209ff788a3fc4bfb9b8592546462a5aec2f0df54701d05763",
+        "5MW_Baseline/Airfoils/DU35_A17_coords.txt": "cdbb3d2d5735b0fd6be7a9c4b4439ba2ac6e78c3652657ef4090739c2dc0877a",
+        "5MW_Baseline/Airfoils/DU40_A17.dat": "002e2176cf03eda520b160d5a46ce0f5f42125f892c9d0e1fd3c40424d249324",
+        "5MW_Baseline/Airfoils/DU40_A17_coords.txt": "5008c9aa91ada47cad7badd9330ba36c72010bdbf0450852cf5ed81c92cf6579",
+        "5MW_Baseline/Airfoils/NACA64_A17.dat": "acfbf90a0aa479f560911d89b31ec20d02284496a74ecfc9b8ad0534c5d472b9",
+        "5MW_Baseline/Airfoils/NACA64_A17_coords.txt": "c91942a4843516ab7f1b17a34162d21dbc400fbb4011b60f83a83acf08c8bdec",
+        "5MW_Baseline/DISCON.dll": "32e47d1f4cf8981fce322e794b648bb9832476babef0957edf9294c9351d0f88",
+        "5MW_Baseline/NRELOffshrBsline5MW_AeroDyn_blade.dat": "e22829920eb2b6323f0bb3b666c7e2ed9b69b01c684d682363ba16e086fce758",
+        "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+        "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f",
+        "5MW_Baseline/beam_B1.dat": "b77a3dbf5c4cc08fd583d14d17a9f18afe0054f8830ba08469cb681918e42520",
+        "5MW_Baseline/beam_B2.dat": "a258fd5f98a6d4f7faf8c2c1a09b55716a54545e9ecb17996d52870fad21bfbd",
+        "5MW_Baseline/beam_B3.dat": "db41c509b8244174edee16886b95a9805da77649faf878c173f40ba7b598cc04",
+        "5MW_Baseline/material_B1.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+        "5MW_Baseline/material_B2.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+        "5MW_Baseline/material_B3.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+        "FarmInputs/FFTest_WT1.fst": "8241406072c1bed348236a6d9f6185984f171ac7dbf876567e3748d2fda11710",
+        "FarmInputs/InflowWind.dat": "0ee158239728d2e123413a7c1d54a79f1754e1c2f7a39cb0907c9b2eded07afc",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "d30a518d01c629d5fa12c882ede8950b1b4ef5b267ddab256367ad3628cc1adf",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ServoDyn_WT1.dat": "2e1f0bc712f7a0fc40fd7489f8f4de32d87ad4f8aebb682ade4181fb3a764009"
+      },
+      "visibility_mask": {
+        "encoding": "constant",
+        "value": true,
+        "axes": [
+          "time",
+          "blade",
+          "node"
+        ],
+        "shape": [
+          1201,
+          3,
+          193
+        ],
+        "scope": "ideal native output"
+      },
+      "max_packing_step_by_node_field": {
+        "TDxr": 5.2756392719823886e-05,
+        "TDyr": 1.729066375751249e-05,
+        "RDxr": 4.5280180740369444e-07,
+        "RDyr": 2.063829073676118e-06,
+        "RDzr": 3.6937606472650657e-07,
+        "MxL": 111.8411282462688,
+        "MyL": 101.22785004644967,
+        "TAxr": 0.0015956119114221134,
+        "TAyr": 0.0003843655556662859,
+        "TAzr": 0.0001377378415753873
+      },
+      "solver_version": "OpenFAST-v3.5.3-dirty",
+      "wind_bts_sha256": "26ef424969dc25fd9b9ebbb41d8b5070ad6f349a74a44b8b0ad31ef3a89a62ec"
+    },
+    {
+      "wall_s": 880.5945856660837,
+      "cpu_s": 872.5250649999999,
+      "rss_peak_mib": 117.90625,
+      "logical_cpus": 18,
+      "load_before": {
+        "loadavg": [
+          7.95849609375,
+          7.005859375,
+          6.2607421875
+        ],
+        "busy_cpu_s": 1218310.9800000004,
+        "external_matching": {}
+      },
+      "load_after": {
+        "loadavg": [
+          1.78515625,
+          2.67578125,
+          4.04736328125
+        ],
+        "busy_cpu_s": 1220442.0700000003,
+        "external_matching": {}
+      },
+      "host_busy_core_equivalents": 2.4200580320260427,
+      "warnings": [
+        "subsequent calls until time is advanced. Warning will not be displayed again."
+      ],
+      "id": "s271828183_b1_target_1_p11",
+      "seed": 271828183,
+      "case": "b1_target_1",
+      "order": 11,
+      "simulated_s": 30,
+      "wall_per_sim_s": 29.353152855536123,
+      "cpu_per_sim_s": 29.08416883333333,
+      "outb_bytes": 14118173,
+      "input_bytes": 448203,
+      "aux_bytes": 3487,
+      "file": "cases/s271828183_b1_target_1_p11/FarmInputs/FFTest_WT1.outb",
+      "nodes_per_blade": 193,
+      "channels_excluding_time": 5805,
+      "samples": 1201,
+      "outb_header_bytes": 174563,
+      "range_min_mean_max": {
+        "Azimuth": [
+          0.0,
+          170.6069709127832,
+          359.91090430123063
+        ],
+        "RotSpeed": [
+          8.545015721108289,
+          8.753729898474768,
+          9.078560255089405
+        ],
+        "BlPitch1": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "BlPitch2": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "BlPitch3": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "GenTq": [
+          15.430825163202028,
+          17.242845008540826,
+          19.750086729135674
+        ],
+        "GenPwr": [
+          1263.8510600487966,
+          1449.3992136921597,
+          1719.512081234495
+        ],
+        "BlPitchC1": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "BlPitchC2": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "BlPitchC3": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Wind1VelX": [
+          6.277008179719138,
+          7.267858714336751,
+          8.21463978468296
+        ],
+        "Wind1VelY": [
+          -1.3580148257455253,
+          -0.1155302013635663,
+          0.9347109354068723
+        ],
+        "Wind1VelZ": [
+          -0.7300857893161896,
+          -0.05542707759607891,
+          0.6260276967258394
+        ],
+        "B1N193_TDxr": [
+          0.2317848116450568,
+          2.916603317703029,
+          3.689783945133582
+        ],
+        "B2N193_TDxr": [
+          0.3533799904171978,
+          2.8695248405646945,
+          3.5420013536040704
+        ],
+        "B3N193_TDxr": [
+          0.22564526349955435,
+          2.9018629751586587,
+          3.683047929149558
+        ]
+      },
+      "native_units": {
+        "Azimuth": "(deg)",
+        "RotSpeed": "(rpm)",
+        "BlPitch1": "(deg)",
+        "BlPitch2": "(deg)",
+        "BlPitch3": "(deg)",
+        "GenTq": "(kN-m)",
+        "GenPwr": "(kW)",
+        "BlPitchC1": "(deg)",
+        "BlPitchC2": "(deg)",
+        "BlPitchC3": "(deg)",
+        "Wind1VelX": "(m/s)",
+        "Wind1VelY": "(m/s)",
+        "Wind1VelZ": "(m/s)",
+        "B1N193_TDxr": "(m)",
+        "B2N193_TDxr": "(m)",
+        "B3N193_TDxr": "(m)",
+        "B1N001_TDxr": "(m)",
+        "B1N001_TDyr": "(m)",
+        "B1N001_RDxr": "(-)",
+        "B1N001_RDyr": "(-)",
+        "B1N001_RDzr": "(-)",
+        "B1N001_MxL": "(N-m)",
+        "B1N001_MyL": "(N-m)",
+        "B1N001_TAxr": "(m/s^2)",
+        "B1N001_TAyr": "(m/s^2)",
+        "B1N001_TAzr": "(m/s^2)"
+      },
+      "window": {
+        "usable": false,
+        "reason": "startup_only",
+        "effective_samples": 0
+      },
+      "input_sha256": {
+        "5MW_Baseline/AD.dat": "29fa08093a8ce00d873112dd66e2e8af7bd0088f881be484d06cb732a412aa00",
+        "5MW_Baseline/Airfoils/Cylinder1.dat": "ebaabc1d2befd769cde8cb28a75be0d2b73585f2a27960a3dc34cfbd05f60a2c",
+        "5MW_Baseline/Airfoils/Cylinder1_coords.txt": "3a3a40c1eee741786357bab6fb49ae37b925dcf47a16aec083e8712c5b3bb595",
+        "5MW_Baseline/Airfoils/Cylinder2.dat": "4be751a2b80057410c15ba2bc3ed799642dcd5cf12b544345aa61bc6777a1f64",
+        "5MW_Baseline/Airfoils/Cylinder2_coords.txt": "57928cf1f02057e34f45b00c71fc2468d7fc4d63605047a62907e25dee4637e0",
+        "5MW_Baseline/Airfoils/DU21_A17.dat": "2ad661a5f04e87285b8c7f79e9e0b67765ce0f876a9597f604935eb6c47fa2f6",
+        "5MW_Baseline/Airfoils/DU21_A17_coords.txt": "b4d6350614b0fbbd6262ec340c78ee8eb0562ddfc8cf6bdf222228e739392ca4",
+        "5MW_Baseline/Airfoils/DU25_A17.dat": "52fcce2a8fd1159f38cdd1a8bfd365f79e3060e66ea91d5ab8fbce1f16ec20a7",
+        "5MW_Baseline/Airfoils/DU25_A17_coords.txt": "08e7d345ef3e066f059f1fcf5f9b779e6a7e455ff2f6944931b227916d7730e7",
+        "5MW_Baseline/Airfoils/DU30_A17.dat": "e9d0f18b62a5361c0d45e401d4d22fd5d02f34dc2243a96a7b0f5e2a4b24c163",
+        "5MW_Baseline/Airfoils/DU30_A17_coords.txt": "fb63e89e1c53c3278cd420a5ab36402a4d609850f1869f4013848a041e7a5c93",
+        "5MW_Baseline/Airfoils/DU35_A17.dat": "701cff83e01a187209ff788a3fc4bfb9b8592546462a5aec2f0df54701d05763",
+        "5MW_Baseline/Airfoils/DU35_A17_coords.txt": "cdbb3d2d5735b0fd6be7a9c4b4439ba2ac6e78c3652657ef4090739c2dc0877a",
+        "5MW_Baseline/Airfoils/DU40_A17.dat": "002e2176cf03eda520b160d5a46ce0f5f42125f892c9d0e1fd3c40424d249324",
+        "5MW_Baseline/Airfoils/DU40_A17_coords.txt": "5008c9aa91ada47cad7badd9330ba36c72010bdbf0450852cf5ed81c92cf6579",
+        "5MW_Baseline/Airfoils/NACA64_A17.dat": "acfbf90a0aa479f560911d89b31ec20d02284496a74ecfc9b8ad0534c5d472b9",
+        "5MW_Baseline/Airfoils/NACA64_A17_coords.txt": "c91942a4843516ab7f1b17a34162d21dbc400fbb4011b60f83a83acf08c8bdec",
+        "5MW_Baseline/DISCON.dll": "32e47d1f4cf8981fce322e794b648bb9832476babef0957edf9294c9351d0f88",
+        "5MW_Baseline/NRELOffshrBsline5MW_AeroDyn_blade.dat": "e22829920eb2b6323f0bb3b666c7e2ed9b69b01c684d682363ba16e086fce758",
+        "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+        "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f",
+        "5MW_Baseline/beam_B1.dat": "b77a3dbf5c4cc08fd583d14d17a9f18afe0054f8830ba08469cb681918e42520",
+        "5MW_Baseline/beam_B2.dat": "a258fd5f98a6d4f7faf8c2c1a09b55716a54545e9ecb17996d52870fad21bfbd",
+        "5MW_Baseline/beam_B3.dat": "db41c509b8244174edee16886b95a9805da77649faf878c173f40ba7b598cc04",
+        "5MW_Baseline/material_B1.dat": "57ebde0ba5076d021182488bafc6d3cd3d10f8849be43dc3ed905d9c1f37ac4e",
+        "5MW_Baseline/material_B2.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+        "5MW_Baseline/material_B3.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+        "FarmInputs/FFTest_WT1.fst": "8241406072c1bed348236a6d9f6185984f171ac7dbf876567e3748d2fda11710",
+        "FarmInputs/InflowWind.dat": "0ee158239728d2e123413a7c1d54a79f1754e1c2f7a39cb0907c9b2eded07afc",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "d30a518d01c629d5fa12c882ede8950b1b4ef5b267ddab256367ad3628cc1adf",
+        "FarmInputs/NRELOffshrBsline5MW_Onshore_ServoDyn_WT1.dat": "2e1f0bc712f7a0fc40fd7489f8f4de32d87ad4f8aebb682ade4181fb3a764009"
+      },
+      "visibility_mask": {
+        "encoding": "constant",
+        "value": true,
+        "axes": [
+          "time",
+          "blade",
+          "node"
+        ],
+        "shape": [
+          1201,
+          3,
+          193
+        ],
+        "scope": "ideal native output"
+      },
+      "max_packing_step_by_node_field": {
+        "TDxr": 5.2765684496658655e-05,
+        "TDyr": 1.72902129830048e-05,
+        "RDxr": 4.5280918858517844e-07,
+        "RDyr": 2.063828408146576e-06,
+        "RDzr": 3.6932050843246434e-07,
+        "MxL": 111.86318489179688,
+        "MyL": 101.22301180700596,
+        "TAxr": 0.0015953759026571422,
+        "TAyr": 0.0003842932878336085,
+        "TAzr": 0.00013783097521000886
+      },
+      "solver_version": "OpenFAST-v3.5.3-dirty",
+      "wind_bts_sha256": "26ef424969dc25fd9b9ebbb41d8b5070ad6f349a74a44b8b0ad31ef3a89a62ec"
+    }
+  ],
+  "processor": "Apple M5 Pro",
+  "physical_cores": 18,
+  "native_simulated_seconds_sum": 120,
+  "wind_scope": "BTS wind generation is separate from the four coupled OpenFAST solves"
+}

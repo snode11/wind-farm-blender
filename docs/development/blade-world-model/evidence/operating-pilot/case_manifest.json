@@ -1,0 +1,799 @@
+{
+  "configuration": {
+    "turbine": "NREL 5 MW onshore, standalone OpenFAST/BeamDyn/AeroDyn/ServoDyn DISCON",
+    "order": 5,
+    "quadrature_refine": 1,
+    "transient_s": 120,
+    "effective_s": 600,
+    "time_interval": "[transient, transient+600)",
+    "duration_s": 720,
+    "dt_s": 0.00125,
+    "sample_hz": 40,
+    "initial_rpm": 9,
+    "initial_pitch_deg": 0,
+    "u_90m_mps": 8,
+    "ti_90m": 0.08,
+    "grid_yz": [
+      69,
+      35
+    ],
+    "wind_dt_s": 0.1,
+    "wind_usable_s": 730,
+    "wind_analysis_s": 840,
+    "stationarity": {
+      "window_s": 30,
+      "windows": 3,
+      "RotSpeed": 0.5,
+      "BlPitch": 0.4,
+      "tip_TDxr": 0.25
+    },
+    "node_fields": [
+      "TDxr",
+      "TDyr",
+      "RDxr",
+      "RDyr",
+      "RDzr",
+      "MxL",
+      "MyL",
+      "TAxr",
+      "TAyr",
+      "TAzr"
+    ],
+    "elastodyn": [
+      "Azimuth",
+      "RotSpeed",
+      "BlPitch1",
+      "BlPitch2",
+      "BlPitch3"
+    ],
+    "span_fraction_by_one_based_node": [
+      0.0,
+      0.00325,
+      0.01951,
+      0.03577,
+      0.05203,
+      0.06829,
+      0.08455,
+      0.10081,
+      0.11707,
+      0.13335,
+      0.14959,
+      0.16585,
+      0.18211,
+      0.19837,
+      0.21465,
+      0.23089,
+      0.24715,
+      0.26341,
+      0.29595,
+      0.32846,
+      0.36098,
+      0.3935,
+      0.42602,
+      0.45855,
+      0.49106,
+      0.52358,
+      0.5561,
+      0.58862,
+      0.62115,
+      0.65366,
+      0.68618,
+      0.7187,
+      0.75122,
+      0.78376,
+      0.81626,
+      0.84878,
+      0.8813,
+      0.89756,
+      0.91382,
+      0.93008,
+      0.93821,
+      0.94636,
+      0.95447,
+      0.9626,
+      0.97073,
+      0.97886,
+      0.98699,
+      0.99512,
+      1.0
+    ],
+    "parked_order_distances_at_9rpm": {
+      "single_p11_fn": [
+        {
+          "reference_hz": 0.68649,
+          "nearest_order": 5,
+          "order_hz": 0.75,
+          "absolute_gap_hz": 0.06351
+        },
+        {
+          "reference_hz": 1.08279,
+          "nearest_order": 7,
+          "order_hz": 1.05,
+          "absolute_gap_hz": 0.03279
+        },
+        {
+          "reference_hz": 1.94949,
+          "nearest_order": 13,
+          "order_hz": 1.95,
+          "absolute_gap_hz": 0.00051
+        },
+        {
+          "reference_hz": 3.74513,
+          "nearest_order": 25,
+          "order_hz": 3.75,
+          "absolute_gap_hz": 0.00487
+        }
+      ],
+      "rotor_p5_fd": [
+        {
+          "reference_hz": 0.644,
+          "nearest_order": 4,
+          "order_hz": 0.6,
+          "absolute_gap_hz": 0.044
+        },
+        {
+          "reference_hz": 0.693,
+          "nearest_order": 5,
+          "order_hz": 0.75,
+          "absolute_gap_hz": 0.057
+        },
+        {
+          "reference_hz": 0.695,
+          "nearest_order": 5,
+          "order_hz": 0.75,
+          "absolute_gap_hz": 0.055
+        },
+        {
+          "reference_hz": 0.723,
+          "nearest_order": 5,
+          "order_hz": 0.75,
+          "absolute_gap_hz": 0.027
+        },
+        {
+          "reference_hz": 1.087,
+          "nearest_order": 7,
+          "order_hz": 1.05,
+          "absolute_gap_hz": 0.037
+        },
+        {
+          "reference_hz": 1.101,
+          "nearest_order": 7,
+          "order_hz": 1.05,
+          "absolute_gap_hz": 0.051
+        },
+        {
+          "reference_hz": 2.0381,
+          "nearest_order": 14,
+          "order_hz": 2.1,
+          "absolute_gap_hz": 0.0619
+        },
+        {
+          "reference_hz": 2.0382,
+          "nearest_order": 14,
+          "order_hz": 2.1,
+          "absolute_gap_hz": 0.0618
+        },
+        {
+          "reference_hz": 2.069,
+          "nearest_order": 14,
+          "order_hz": 2.1,
+          "absolute_gap_hz": 0.031
+        },
+        {
+          "reference_hz": 2.754,
+          "nearest_order": 18,
+          "order_hz": 2.7,
+          "absolute_gap_hz": 0.054
+        },
+        {
+          "reference_hz": 3.763,
+          "nearest_order": 25,
+          "order_hz": 3.75,
+          "absolute_gap_hz": 0.013
+        },
+        {
+          "reference_hz": 3.785,
+          "nearest_order": 25,
+          "order_hz": 3.75,
+          "absolute_gap_hz": 0.035
+        }
+      ]
+    },
+    "orders_at_9rpm_hz": {
+      "1": 0.15,
+      "2": 0.3,
+      "3": 0.45,
+      "4": 0.6,
+      "5": 0.75,
+      "6": 0.9,
+      "7": 1.05,
+      "8": 1.2,
+      "9": 1.35,
+      "10": 1.5,
+      "11": 1.65,
+      "12": 1.8,
+      "13": 1.95,
+      "14": 2.1,
+      "15": 2.25,
+      "16": 2.4,
+      "17": 2.55,
+      "18": 2.7,
+      "19": 2.85,
+      "20": 3.0,
+      "21": 3.15,
+      "22": 3.3,
+      "23": 3.45,
+      "24": 3.6,
+      "25": 3.75,
+      "26": 3.9,
+      "27": 4.05,
+      "28": 4.2
+    },
+    "servodyn": [
+      "GenTq",
+      "GenPwr",
+      "BlPitchC1",
+      "BlPitchC2",
+      "BlPitchC3"
+    ],
+    "inflow": [
+      "Wind1VelX",
+      "Wind1VelY",
+      "Wind1VelZ"
+    ],
+    "coordinate_frames": {
+      "r": "blade root",
+      "L": "local section"
+    },
+    "visibility": {
+      "encoding": "constant true for every native blade/node/time",
+      "scope": "ideal full span"
+    },
+    "split": "all seven cases, views and windows of a seed share one group; exploratory only"
+  },
+  "source_sha256": {
+    "/Users/eason/Desktop/wfcrl/openfast/glue-codes/fast-farm/world_model/examples/nrel5mw/reference-data.zip": "17ae01dbb9cd04849a32f66f5c39104561ecaa0c444c32eaa5ead40a9d8cd67d",
+    "/Users/eason/Desktop/wfcrl/wind farm RL/outputs/validation/world-model-validation-79d6iyba/reference_DISCON.dll": "32e47d1f4cf8981fce322e794b648bb9832476babef0957edf9294c9351d0f88",
+    "/opt/anaconda3/envs/wfrl-mac/bin/openfast": "95a286bcff9326973da53523268bd4f90624d4489c0f852567197259e6fe753a",
+    "/opt/anaconda3/envs/wfrl-mac/bin/turbsim": "4d5b320fdd41db687c8a8f6c3b84bae3e06eac19f86f45192b687dd1886b8019",
+    "/Users/eason/Desktop/wfcrl/openfast/glue-codes/fast-farm/world_model/material_case.py": "34bbb8eb63aa1898c711c3e397bf1a26b63f4a7b06acbd17343bd186f4bb41a2"
+  },
+  "common_input_sha256": {
+    "5MW_Baseline/AD.dat": "29fa08093a8ce00d873112dd66e2e8af7bd0088f881be484d06cb732a412aa00",
+    "5MW_Baseline/Airfoils/Cylinder1.dat": "ebaabc1d2befd769cde8cb28a75be0d2b73585f2a27960a3dc34cfbd05f60a2c",
+    "5MW_Baseline/Airfoils/Cylinder1_coords.txt": "3a3a40c1eee741786357bab6fb49ae37b925dcf47a16aec083e8712c5b3bb595",
+    "5MW_Baseline/Airfoils/Cylinder2.dat": "4be751a2b80057410c15ba2bc3ed799642dcd5cf12b544345aa61bc6777a1f64",
+    "5MW_Baseline/Airfoils/Cylinder2_coords.txt": "57928cf1f02057e34f45b00c71fc2468d7fc4d63605047a62907e25dee4637e0",
+    "5MW_Baseline/Airfoils/DU21_A17.dat": "2ad661a5f04e87285b8c7f79e9e0b67765ce0f876a9597f604935eb6c47fa2f6",
+    "5MW_Baseline/Airfoils/DU21_A17_coords.txt": "b4d6350614b0fbbd6262ec340c78ee8eb0562ddfc8cf6bdf222228e739392ca4",
+    "5MW_Baseline/Airfoils/DU25_A17.dat": "52fcce2a8fd1159f38cdd1a8bfd365f79e3060e66ea91d5ab8fbce1f16ec20a7",
+    "5MW_Baseline/Airfoils/DU25_A17_coords.txt": "08e7d345ef3e066f059f1fcf5f9b779e6a7e455ff2f6944931b227916d7730e7",
+    "5MW_Baseline/Airfoils/DU30_A17.dat": "e9d0f18b62a5361c0d45e401d4d22fd5d02f34dc2243a96a7b0f5e2a4b24c163",
+    "5MW_Baseline/Airfoils/DU30_A17_coords.txt": "fb63e89e1c53c3278cd420a5ab36402a4d609850f1869f4013848a041e7a5c93",
+    "5MW_Baseline/Airfoils/DU35_A17.dat": "701cff83e01a187209ff788a3fc4bfb9b8592546462a5aec2f0df54701d05763",
+    "5MW_Baseline/Airfoils/DU35_A17_coords.txt": "cdbb3d2d5735b0fd6be7a9c4b4439ba2ac6e78c3652657ef4090739c2dc0877a",
+    "5MW_Baseline/Airfoils/DU40_A17.dat": "002e2176cf03eda520b160d5a46ce0f5f42125f892c9d0e1fd3c40424d249324",
+    "5MW_Baseline/Airfoils/DU40_A17_coords.txt": "5008c9aa91ada47cad7badd9330ba36c72010bdbf0450852cf5ed81c92cf6579",
+    "5MW_Baseline/Airfoils/NACA64_A17.dat": "acfbf90a0aa479f560911d89b31ec20d02284496a74ecfc9b8ad0534c5d472b9",
+    "5MW_Baseline/Airfoils/NACA64_A17_coords.txt": "c91942a4843516ab7f1b17a34162d21dbc400fbb4011b60f83a83acf08c8bdec",
+    "5MW_Baseline/DISCON.dll": "32e47d1f4cf8981fce322e794b648bb9832476babef0957edf9294c9351d0f88",
+    "5MW_Baseline/NRELOffshrBsline5MW_AeroDyn_blade.dat": "e22829920eb2b6323f0bb3b666c7e2ed9b69b01c684d682363ba16e086fce758",
+    "5MW_Baseline/NRELOffshrBsline5MW_Blade.dat": "5bbcaa305218c95fdd4581a3d765346c55c0f845f7afe078336cc455fcb6d1e3",
+    "5MW_Baseline/NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat": "82ca67bea8bfbc85892b5f78db5e921c9aa0e69f34af4ae657c0b7e63301dc8f",
+    "5MW_Baseline/beam_B1.dat": "9e197066496df0dcc7e67bbda0c13165c9dbe2151a57f54a846b46da6af25301",
+    "5MW_Baseline/beam_B2.dat": "1fdecda68012484f30475975751c815561238272b2f04e14795d8f35359252d3",
+    "5MW_Baseline/beam_B3.dat": "1cce4d073f270dc91955a23467824aea5171ca6292111dab9f1cc822dcf8716d",
+    "5MW_Baseline/material_B1.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/material_B2.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "5MW_Baseline/material_B3.dat": "b6031e7e0ebc1b31d905454f0c1aa1af8edd01e2f7882c60047a19bdbdb44138",
+    "FarmInputs/FFTest_WT1.fst": "10845b2eb9c9bd8f0576a8a97cd8ca7d36d23858cba9b9d97751580d49d22fb3",
+    "FarmInputs/InflowWind.dat": "0ee158239728d2e123413a7c1d54a79f1754e1c2f7a39cb0907c9b2eded07afc",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat": "d30a518d01c629d5fa12c882ede8950b1b4ef5b267ddab256367ad3628cc1adf",
+    "FarmInputs/NRELOffshrBsline5MW_Onshore_ServoDyn_WT1.dat": "2e1f0bc712f7a0fc40fd7489f8f4de32d87ad4f8aebb682ade4181fb3a764009"
+  },
+  "records": [
+    {
+      "id": "s271828183_healthy_p5",
+      "seed": 271828183,
+      "split_group": "wind-271828183",
+      "wind": "wind/s271828183.bts",
+      "case": "healthy",
+      "blade": null,
+      "span": null,
+      "h": 0.0,
+      "stations": [],
+      "sha256_overrides": {}
+    },
+    {
+      "id": "s271828183_b1_target_1_p5",
+      "seed": 271828183,
+      "split_group": "wind-271828183",
+      "wind": "wind/s271828183.bts",
+      "case": "b1_target_1",
+      "blade": 1,
+      "span": [
+        0.35,
+        0.55
+      ],
+      "h": -0.01,
+      "stations": [
+        0.36098,
+        0.3935,
+        0.42602,
+        0.45855,
+        0.49106,
+        0.52358
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B1.dat": "57ebde0ba5076d021182488bafc6d3cd3d10f8849be43dc3ed905d9c1f37ac4e"
+      }
+    },
+    {
+      "id": "s271828183_b1_inner_1_p5",
+      "seed": 271828183,
+      "split_group": "wind-271828183",
+      "wind": "wind/s271828183.bts",
+      "case": "b1_inner_1",
+      "blade": 1,
+      "span": [
+        0.15,
+        0.35
+      ],
+      "h": -0.01,
+      "stations": [
+        0.16585,
+        0.18211,
+        0.19837,
+        0.21465,
+        0.23089,
+        0.24715,
+        0.26341,
+        0.29595,
+        0.32846
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B1.dat": "ff2e988ec62cc2d0053047ae4cc9b7f80bc606e0a5be36067531c421690cb490"
+      }
+    },
+    {
+      "id": "s271828183_b1_outer_1_p5",
+      "seed": 271828183,
+      "split_group": "wind-271828183",
+      "wind": "wind/s271828183.bts",
+      "case": "b1_outer_1",
+      "blade": 1,
+      "span": [
+        0.55,
+        0.75
+      ],
+      "h": -0.01,
+      "stations": [
+        0.5561,
+        0.58862,
+        0.62115,
+        0.65366,
+        0.68618,
+        0.7187
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B1.dat": "af69a42df21020dfcf44951b5cc6b71d2df4a3f7135767303fec1cdd0b788390"
+      }
+    },
+    {
+      "id": "s271828183_b2_target_1_p5",
+      "seed": 271828183,
+      "split_group": "wind-271828183",
+      "wind": "wind/s271828183.bts",
+      "case": "b2_target_1",
+      "blade": 2,
+      "span": [
+        0.35,
+        0.55
+      ],
+      "h": -0.01,
+      "stations": [
+        0.36098,
+        0.3935,
+        0.42602,
+        0.45855,
+        0.49106,
+        0.52358
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B2.dat": "57ebde0ba5076d021182488bafc6d3cd3d10f8849be43dc3ed905d9c1f37ac4e"
+      }
+    },
+    {
+      "id": "s271828183_b3_target_1_p5",
+      "seed": 271828183,
+      "split_group": "wind-271828183",
+      "wind": "wind/s271828183.bts",
+      "case": "b3_target_1",
+      "blade": 3,
+      "span": [
+        0.35,
+        0.55
+      ],
+      "h": -0.01,
+      "stations": [
+        0.36098,
+        0.3935,
+        0.42602,
+        0.45855,
+        0.49106,
+        0.52358
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B3.dat": "57ebde0ba5076d021182488bafc6d3cd3d10f8849be43dc3ed905d9c1f37ac4e"
+      }
+    },
+    {
+      "id": "s271828183_b1_target_5_p5",
+      "seed": 271828183,
+      "split_group": "wind-271828183",
+      "wind": "wind/s271828183.bts",
+      "case": "b1_target_5",
+      "blade": 1,
+      "span": [
+        0.35,
+        0.55
+      ],
+      "h": -0.05,
+      "stations": [
+        0.36098,
+        0.3935,
+        0.42602,
+        0.45855,
+        0.49106,
+        0.52358
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B1.dat": "3830ff036f6a4bbef03ddcd0c4e7b49ff387741dd6ae4f56a6df08afbc50a8f3"
+      }
+    },
+    {
+      "id": "s314159269_healthy_p5",
+      "seed": 314159269,
+      "split_group": "wind-314159269",
+      "wind": "wind/s314159269.bts",
+      "case": "healthy",
+      "blade": null,
+      "span": null,
+      "h": 0.0,
+      "stations": [],
+      "sha256_overrides": {
+        "FarmInputs/InflowWind.dat": "f115bbb39e6f1eae1020bddbe9ca658b53cf37fc1651b2f119d8480bd312fe24"
+      }
+    },
+    {
+      "id": "s314159269_b1_target_1_p5",
+      "seed": 314159269,
+      "split_group": "wind-314159269",
+      "wind": "wind/s314159269.bts",
+      "case": "b1_target_1",
+      "blade": 1,
+      "span": [
+        0.35,
+        0.55
+      ],
+      "h": -0.01,
+      "stations": [
+        0.36098,
+        0.3935,
+        0.42602,
+        0.45855,
+        0.49106,
+        0.52358
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B1.dat": "57ebde0ba5076d021182488bafc6d3cd3d10f8849be43dc3ed905d9c1f37ac4e",
+        "FarmInputs/InflowWind.dat": "f115bbb39e6f1eae1020bddbe9ca658b53cf37fc1651b2f119d8480bd312fe24"
+      }
+    },
+    {
+      "id": "s314159269_b1_inner_1_p5",
+      "seed": 314159269,
+      "split_group": "wind-314159269",
+      "wind": "wind/s314159269.bts",
+      "case": "b1_inner_1",
+      "blade": 1,
+      "span": [
+        0.15,
+        0.35
+      ],
+      "h": -0.01,
+      "stations": [
+        0.16585,
+        0.18211,
+        0.19837,
+        0.21465,
+        0.23089,
+        0.24715,
+        0.26341,
+        0.29595,
+        0.32846
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B1.dat": "ff2e988ec62cc2d0053047ae4cc9b7f80bc606e0a5be36067531c421690cb490",
+        "FarmInputs/InflowWind.dat": "f115bbb39e6f1eae1020bddbe9ca658b53cf37fc1651b2f119d8480bd312fe24"
+      }
+    },
+    {
+      "id": "s314159269_b1_outer_1_p5",
+      "seed": 314159269,
+      "split_group": "wind-314159269",
+      "wind": "wind/s314159269.bts",
+      "case": "b1_outer_1",
+      "blade": 1,
+      "span": [
+        0.55,
+        0.75
+      ],
+      "h": -0.01,
+      "stations": [
+        0.5561,
+        0.58862,
+        0.62115,
+        0.65366,
+        0.68618,
+        0.7187
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B1.dat": "af69a42df21020dfcf44951b5cc6b71d2df4a3f7135767303fec1cdd0b788390",
+        "FarmInputs/InflowWind.dat": "f115bbb39e6f1eae1020bddbe9ca658b53cf37fc1651b2f119d8480bd312fe24"
+      }
+    },
+    {
+      "id": "s314159269_b2_target_1_p5",
+      "seed": 314159269,
+      "split_group": "wind-314159269",
+      "wind": "wind/s314159269.bts",
+      "case": "b2_target_1",
+      "blade": 2,
+      "span": [
+        0.35,
+        0.55
+      ],
+      "h": -0.01,
+      "stations": [
+        0.36098,
+        0.3935,
+        0.42602,
+        0.45855,
+        0.49106,
+        0.52358
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B2.dat": "57ebde0ba5076d021182488bafc6d3cd3d10f8849be43dc3ed905d9c1f37ac4e",
+        "FarmInputs/InflowWind.dat": "f115bbb39e6f1eae1020bddbe9ca658b53cf37fc1651b2f119d8480bd312fe24"
+      }
+    },
+    {
+      "id": "s314159269_b3_target_1_p5",
+      "seed": 314159269,
+      "split_group": "wind-314159269",
+      "wind": "wind/s314159269.bts",
+      "case": "b3_target_1",
+      "blade": 3,
+      "span": [
+        0.35,
+        0.55
+      ],
+      "h": -0.01,
+      "stations": [
+        0.36098,
+        0.3935,
+        0.42602,
+        0.45855,
+        0.49106,
+        0.52358
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B3.dat": "57ebde0ba5076d021182488bafc6d3cd3d10f8849be43dc3ed905d9c1f37ac4e",
+        "FarmInputs/InflowWind.dat": "f115bbb39e6f1eae1020bddbe9ca658b53cf37fc1651b2f119d8480bd312fe24"
+      }
+    },
+    {
+      "id": "s314159269_b1_target_5_p5",
+      "seed": 314159269,
+      "split_group": "wind-314159269",
+      "wind": "wind/s314159269.bts",
+      "case": "b1_target_5",
+      "blade": 1,
+      "span": [
+        0.35,
+        0.55
+      ],
+      "h": -0.05,
+      "stations": [
+        0.36098,
+        0.3935,
+        0.42602,
+        0.45855,
+        0.49106,
+        0.52358
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B1.dat": "3830ff036f6a4bbef03ddcd0c4e7b49ff387741dd6ae4f56a6df08afbc50a8f3",
+        "FarmInputs/InflowWind.dat": "f115bbb39e6f1eae1020bddbe9ca658b53cf37fc1651b2f119d8480bd312fe24"
+      }
+    },
+    {
+      "id": "s161803399_healthy_p5",
+      "seed": 161803399,
+      "split_group": "wind-161803399",
+      "wind": "wind/s161803399.bts",
+      "case": "healthy",
+      "blade": null,
+      "span": null,
+      "h": 0.0,
+      "stations": [],
+      "sha256_overrides": {
+        "FarmInputs/InflowWind.dat": "ccb9447fdbba55381f709192024bc33e461d61323633581477079bbce8047ba9"
+      }
+    },
+    {
+      "id": "s161803399_b1_target_1_p5",
+      "seed": 161803399,
+      "split_group": "wind-161803399",
+      "wind": "wind/s161803399.bts",
+      "case": "b1_target_1",
+      "blade": 1,
+      "span": [
+        0.35,
+        0.55
+      ],
+      "h": -0.01,
+      "stations": [
+        0.36098,
+        0.3935,
+        0.42602,
+        0.45855,
+        0.49106,
+        0.52358
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B1.dat": "57ebde0ba5076d021182488bafc6d3cd3d10f8849be43dc3ed905d9c1f37ac4e",
+        "FarmInputs/InflowWind.dat": "ccb9447fdbba55381f709192024bc33e461d61323633581477079bbce8047ba9"
+      }
+    },
+    {
+      "id": "s161803399_b1_inner_1_p5",
+      "seed": 161803399,
+      "split_group": "wind-161803399",
+      "wind": "wind/s161803399.bts",
+      "case": "b1_inner_1",
+      "blade": 1,
+      "span": [
+        0.15,
+        0.35
+      ],
+      "h": -0.01,
+      "stations": [
+        0.16585,
+        0.18211,
+        0.19837,
+        0.21465,
+        0.23089,
+        0.24715,
+        0.26341,
+        0.29595,
+        0.32846
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B1.dat": "ff2e988ec62cc2d0053047ae4cc9b7f80bc606e0a5be36067531c421690cb490",
+        "FarmInputs/InflowWind.dat": "ccb9447fdbba55381f709192024bc33e461d61323633581477079bbce8047ba9"
+      }
+    },
+    {
+      "id": "s161803399_b1_outer_1_p5",
+      "seed": 161803399,
+      "split_group": "wind-161803399",
+      "wind": "wind/s161803399.bts",
+      "case": "b1_outer_1",
+      "blade": 1,
+      "span": [
+        0.55,
+        0.75
+      ],
+      "h": -0.01,
+      "stations": [
+        0.5561,
+        0.58862,
+        0.62115,
+        0.65366,
+        0.68618,
+        0.7187
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B1.dat": "af69a42df21020dfcf44951b5cc6b71d2df4a3f7135767303fec1cdd0b788390",
+        "FarmInputs/InflowWind.dat": "ccb9447fdbba55381f709192024bc33e461d61323633581477079bbce8047ba9"
+      }
+    },
+    {
+      "id": "s161803399_b2_target_1_p5",
+      "seed": 161803399,
+      "split_group": "wind-161803399",
+      "wind": "wind/s161803399.bts",
+      "case": "b2_target_1",
+      "blade": 2,
+      "span": [
+        0.35,
+        0.55
+      ],
+      "h": -0.01,
+      "stations": [
+        0.36098,
+        0.3935,
+        0.42602,
+        0.45855,
+        0.49106,
+        0.52358
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B2.dat": "57ebde0ba5076d021182488bafc6d3cd3d10f8849be43dc3ed905d9c1f37ac4e",
+        "FarmInputs/InflowWind.dat": "ccb9447fdbba55381f709192024bc33e461d61323633581477079bbce8047ba9"
+      }
+    },
+    {
+      "id": "s161803399_b3_target_1_p5",
+      "seed": 161803399,
+      "split_group": "wind-161803399",
+      "wind": "wind/s161803399.bts",
+      "case": "b3_target_1",
+      "blade": 3,
+      "span": [
+        0.35,
+        0.55
+      ],
+      "h": -0.01,
+      "stations": [
+        0.36098,
+        0.3935,
+        0.42602,
+        0.45855,
+        0.49106,
+        0.52358
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B3.dat": "57ebde0ba5076d021182488bafc6d3cd3d10f8849be43dc3ed905d9c1f37ac4e",
+        "FarmInputs/InflowWind.dat": "ccb9447fdbba55381f709192024bc33e461d61323633581477079bbce8047ba9"
+      }
+    },
+    {
+      "id": "s161803399_b1_target_5_p5",
+      "seed": 161803399,
+      "split_group": "wind-161803399",
+      "wind": "wind/s161803399.bts",
+      "case": "b1_target_5",
+      "blade": 1,
+      "span": [
+        0.35,
+        0.55
+      ],
+      "h": -0.05,
+      "stations": [
+        0.36098,
+        0.3935,
+        0.42602,
+        0.45855,
+        0.49106,
+        0.52358
+      ],
+      "sha256_overrides": {
+        "5MW_Baseline/material_B1.dat": "3830ff036f6a4bbef03ddcd0c4e7b49ff387741dd6ae4f56a6df08afbc50a8f3",
+        "FarmInputs/InflowWind.dat": "ccb9447fdbba55381f709192024bc33e461d61323633581477079bbce8047ba9"
+      }
+    }
+  ],
+  "wind_inputs": {
+    "wind/s271828183.inp": "4c3be65984866fdf4eb63c3dc369811f21b2fc70a71ff84d3aed818d2cb76429",
+    "wind/s314159269.inp": "34d03dd038d12f06b1266ddf50dc5478530c7bfa8215fdc8a88baa4757467d65",
+    "wind/s161803399.inp": "e76e82a2897bb38aa4a731e11634a762bedaa86a5de817e974a616db7f62d941"
+  },
+  "wind_bts_sha256": {
+    "wind/s271828183.bts": "f8a6aea1b87114f990be007b4910538f29212b6a7680d3c797db36c28cd2ed75",
+    "wind/s314159269.bts": null,
+    "wind/s161803399.bts": null
+  }
+}
