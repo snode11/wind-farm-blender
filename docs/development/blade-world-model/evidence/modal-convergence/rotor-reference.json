@@ -1,0 +1,26 @@
+{
+  "mesh": {
+    "members": 1,
+    "order": 37,
+    "refine": 17,
+    "quadrature": "trap"
+  },
+  "solver": "/opt/anaconda3/envs/wfrl-mac/bin/openfast",
+  "seconds": {},
+  "material_sha256": {
+    "healthy": "f5811619d0258ea8f5edf9951792bd41d29e59d3c47675205fdd2c4cd1c5ce24",
+    "target-minus": "8ea6ef57babe5b1d8ef180b5b51c11c2bd902759fed9d6c84e754e78a34a0bd3",
+    "target-plus": "f82a603d22658763ac1c8feb42d0ec9ba8c8d324a7c075db0532b23e6856ea73"
+  },
+  "healthy_timeout_s": 900,
+  "runtime": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.11.16",
+    "numpy": "1.26.4",
+    "scipy": "1.17.1",
+    "native_omp_threads": 1
+  },
+  "solver_banner": "OpenFAST-v3.5.3-dirty",
+  "healthy_wall_time_lower_bound_s": 900
+}
