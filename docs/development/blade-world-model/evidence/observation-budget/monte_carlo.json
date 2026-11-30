@@ -1,0 +1,18 @@
+{
+  "group": "test/s137",
+  "protocol": "replayed_controls_rollout",
+  "trials_per_scenario": 512,
+  "rng_seed": 20261130,
+  "stiffness_bounds_pct": [-2.0,2.0],
+  "hermite_knots_pct": [-2.0,-1.0,0.0,1.0,2.0],
+  "sources_sha256": {"FAST.Farm": "7b0e2fd5bdfed646598d9c510dce386043d2872e16508b225413c84f284ac48d","blade1.wm": "218bbb475df7944ac4a067178c51d46e1ad5c28b8eebc63127800574d60f45c4","reference-data.zip": "17ae01dbb9cd04849a32f66f5c39104561ecaa0c444c32eaa5ead40a9d8cd67d"},
+  "records": [
+    {"observation": "tip","nuisance": "single","fps": 25,"noise": "white","sigma_mm": 5,"true_pct": 0.75,"predicted_sd_pct_at_truth": 0.20284734377919866,"predicted_sd_pct_at_zero": 0.20243195839068404,"empirical_sd_pct": 0.2096380492166051,"ratio_to_predicted": 1.033476925607654,"bias_pct": -0.00595994305061287,"within_two_sd": 492,"boundary_hits": 0,"projected_interpolation_rms_mm_whitened": 8.684754559557876e-08},
+    {"observation": "tip","nuisance": "single","fps": 30,"noise": "ar1","sigma_mm": 2,"true_pct": -0.75,"predicted_sd_pct_at_truth": 0.1585733109969827,"predicted_sd_pct_at_zero": 0.1589762321646071,"empirical_sd_pct": 0.16643163910413392,"ratio_to_predicted": 1.0495564358071625,"bias_pct": -0.005248110307761733,"within_two_sd": 483,"boundary_hits": 0,"projected_interpolation_rms_mm_whitened": 5.0163722405161093e-08},
+    {"observation": "tip_and_middle","nuisance": "shared","fps": 30,"noise": "white","sigma_mm": 10,"true_pct": -0.75,"predicted_sd_pct_at_truth": 0.1011133884209782,"predicted_sd_pct_at_zero": 0.10133574231520802,"empirical_sd_pct": 0.1008494238455595,"ratio_to_predicted": 0.9973894201396981,"bias_pct": 0.002771694438399752,"within_two_sd": 491,"boundary_hits": 0,"projected_interpolation_rms_mm_whitened": 6.340098313262428e-08},
+    {"observation": "tip_and_middle","nuisance": "shared","fps": 30,"noise": "ar1","sigma_mm": 10,"true_pct": 0.75,"predicted_sd_pct_at_truth": 0.337576489143261,"predicted_sd_pct_at_zero": 0.33682287631126584,"empirical_sd_pct": 0.3284648374413116,"ratio_to_predicted": 0.973008630651163,"bias_pct": -0.020816184690580775,"within_two_sd": 495,"boundary_hits": 1,"projected_interpolation_rms_mm_whitened": 3.523051381894329e-08},
+    {"observation": "difference","nuisance": "shared","fps": 60,"noise": "ar1","sigma_mm": 20,"true_pct": -0.75,"predicted_sd_pct_at_truth": 0.7113049238093518,"predicted_sd_pct_at_zero": 0.712875691700085,"empirical_sd_pct": 0.6577243597125495,"ratio_to_predicted": 0.9246728620830363,"bias_pct": 0.015877377856567176,"within_two_sd": 504,"boundary_hits": 20,"projected_interpolation_rms_mm_whitened": 3.052961594724752e-08},
+    {"observation": "difference","nuisance": "independent","fps": 30,"noise": "white","sigma_mm": 5,"true_pct": 0.75,"predicted_sd_pct_at_truth": 0.2997267662531133,"predicted_sd_pct_at_zero": 0.2991192335516521,"empirical_sd_pct": 0.3014886314451989,"ratio_to_predicted": 1.005878237750037,"bias_pct": 0.0071137318521463655,"within_two_sd": 486,"boundary_hits": 0,"projected_interpolation_rms_mm_whitened": 7.489370641262064e-08},
+    {"observation": "tip","nuisance": "single","fps": 30,"noise": "ar1","sigma_mm": 50,"true_pct": 0.75,"predicted_sd_pct_at_truth": 3.984386414038605,"predicted_sd_pct_at_zero": 3.9744058041151775,"empirical_sd_pct": 1.683125701694081,"ratio_to_predicted": 0.422430338524333,"bias_pct": -0.40235891169386917,"within_two_sd": 512,"boundary_hits": 312,"projected_interpolation_rms_mm_whitened": 4.917176619639541e-08}
+  ]
+}
