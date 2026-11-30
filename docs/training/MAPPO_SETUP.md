@@ -191,6 +191,8 @@ python scripts/train/train_fastfarm.py --n-envs 2 \
 
 单环境 FAST.Farm 的 learner 由 `mpiexec -n 1` 启动，直接持有采样器。多环境时直接用 Python 启动 learner。它为每个风场分别运行 `mpiexec -n 1 <python> -m wfrl.fastfarm_workers …`，通过本机连接发完一批动作再收取结果。每个 worker 管理自己的 FAST.Farm 子进程。启动器优先取 `WFCRL_MPIEXEC`，否则从 `PATH` 查找 `mpiexec`。每个 worker 默认使用 `OMP_NUM_THREADS=1`，显式设置的值优先。每个运行中的三机算例约占 37 MB，N 个约占 `37 × N` MB。默认在回合排空并关闭后清理算例，`--no-purge` 会逐回合累积这些目录。
 
+`SamplerPool.close()` 分别关闭各 worker 的连接、回收各自的进程，并清理池的临时目录，单项失败仍继续处理其余资源。清理错误汇总为 `_CleanupError`（启动或请求已失败时，清理详情附在原异常上），所有资源确认释放后才标记 `closed`，再次调用 `close()` 只处理未完成项，已发出的关闭请求不会重发。[采样池实现](../../wfrl/fastfarm_workers.py) · [关闭与重试用例](../../tests/test_fastfarm_parallel.py)
+
 环境从 0 编号，环境 k 的风况回合序号为 `k, k+N, k+2N, …`。每个环境独立维护奖励整形、折扣回报和 GRU 隐藏状态。GAE 沿各自时间轴计算，截断时用该风场重置前的观测自举。观测和回报的归一化统计汇集所有风场样本。
 
 ### 正式 CLI 的中断与恢复
