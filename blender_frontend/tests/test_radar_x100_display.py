@@ -17,6 +17,34 @@ def frame(xyz=((10, 2, 3), (20, -4, 6)), **kwargs):
     return RadarFrame('sensor', 'session', 0, 'TEST', 'UNKNOWN', points, **kwargs)
 
 
+def test_fov_uses_simulated_frame_metadata_or_the_nominal_radar_profile():
+    from wfrl.radar_x100.schema import PROFILE
+
+    nominal = (PROFILE["azimuth_deg"], PROFILE["elevation_deg"])
+    for source in (None, frame()):
+        assert display.frame_field_of_view(source) == nominal
+        assert display.frame_field_of_view_shape(source) == "ANGULAR"
+    recorded = frame(provenance={"field_of_view_deg": [35., 12.],
+                                 "field_of_view_shape": "PROJECTIVE"})
+    assert display.frame_field_of_view(recorded) == (35., 12.)
+    assert display.frame_field_of_view_shape(recorded) == "PROJECTIVE"
+
+
+@pytest.mark.parametrize("shape", ["ANGULAR", "PROJECTIVE"])
+def test_corner_rays_have_fixed_range_and_recover_the_declared_half_angles(shape):
+    rays = display.fov_corners((45., 30.), shape, length=8.)
+    assert rays.shape == (4, 3)
+    x, y, z = rays.T
+    assert (x > 0).all()
+    np.testing.assert_allclose(np.linalg.norm(rays, axis=1), 8.)
+    azimuth = np.degrees(np.arctan2(y, x))
+    vertical_axis = np.hypot(x, y) if shape == "ANGULAR" else x
+    elevation = np.degrees(np.arctan2(z, vertical_axis))
+    np.testing.assert_allclose(np.abs(azimuth), 45.)
+    np.testing.assert_allclose(np.abs(elevation), 30.)
+    assert set(zip(np.sign(y), np.sign(z))) == {(-1, -1), (-1, 1), (1, -1), (1, 1)}
+
+
 def test_declared_file_origins_remain_distinguishable_from_generated_observations():
     generated = replace(frame(), source_kind='GEOMETRY_SIMULATION')
     declared = replace(generated, provenance={'source_declaration': 'EXPLICIT'})
