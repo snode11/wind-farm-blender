@@ -20,7 +20,7 @@
 | 三路输入视频 | [C1](../../../outputs/nrel-video-single-blade/stages/01-first-run/formal/algorithm-input/C1.mp4)、[C2](../../../outputs/nrel-video-single-blade/stages/01-first-run/formal/algorithm-input/C2.mp4)、[C3](../../../outputs/nrel-video-single-blade/stages/01-first-run/formal/algorithm-input/C3.mp4) |
 | 正式独立评分 | [scores.json](../../../outputs/nrel-video-single-blade/stages/02-second-run/evaluation-only/reconstruction/scores.json) |
 
-44/45 帧在先前阶段已被查看，报告中的时序检查属于非盲验证。图像吻合、闭合网格、测试通过和归档完整性不能代替三维几何验收；历史报告按各自原判据阅读。
+时序检查使用已查看过的第 44、45 帧，属于非盲验证。图像吻合、闭合网格、测试通过和归档完整性不能代替三维几何验收；历史报告按各自原判据阅读。
 
 ## Git 内容与完整附件
 
@@ -65,7 +65,7 @@ tar -xzf nrel-video-single-blade-20261003-full.tar.gz
 
 校验应在解压前完成。归档会原样恢复 `outputs/nrel-video-single-blade/` 下已有的同内容报告及全部实验素材；若你已修改这些文件，先保留个人修改，再解压。归档中的相对符号链接指向同一归档内的采集目录。
 
-GitHub 自动生成的 Source code ZIP 和历史审阅 ZIP 不能充当实际 Git 仓库根：路径解析器会寻找 `.git` 与 `wfrl/`，复核命令应在克隆的仓库中运行。
+复核上述固定标签时，`repository_root()` 要求同一目录包含 `.git` 和 `wfrl/`，请从该标签的 Git 工作区运行。当前主工作区的解析器也接受同时含 `pyproject.toml`、`scripts/` 和 `wfrl/` 的源码归档。单独的实验附件只提供研究数据。[主工作区路径解析器](../../../wfrl/nrel_reconstruction/artifact_paths.py)
 
 ## 依赖与安全的复核命令
 
@@ -97,11 +97,11 @@ python -m pytest -q tests/test_nrel_*.py
 
 模型预览直接打开已保存的 `model_preview.html`；该页面内嵌三份模型与显示代码，无远端脚本。不要在冻结模型目录上调用预览生成入口，因为它会写入 HTML/PNG。
 
-本次发布前在发布工作树运行全部 `tests/test_nrel_*.py`，最终结果为 **209 passed in 4.28 s**，包括新增的 5 项跨 checkout 路径与签名测试；CLI `--help` 成功。该次测试使用 Python 3.11.16、NumPy 1.26.4、SciPy 1.17.1、Torch 2.13.0、Pillow 12.3.0、pytest 9.1.1。历史 P5 报告中的 92 项测试与第二轮报告中的 105 项测试保留原运行记录，不替换为本次数字。当前拟合实现依赖 Unix/macOS 的 `resource` 模块，Windows 拟合未验证。
+发布工作树的 `tests/test_nrel_*.py` 记录为 **209 passed in 4.28 s**，其中 5 项覆盖跨 checkout 路径与签名。该工作树的 CLI `--help` 成功。测试环境为 Python 3.11.16、NumPy 1.26.4、SciPy 1.17.1、Torch 2.13.0、Pillow 12.3.0、pytest 9.1.1。92 项和 105 项分别属于 P5 报告和第二轮报告的测试范围。[发布核验记录](publish-validation.json)。当前拟合实现依赖 Unix/macOS 的 `resource` 模块，Windows 拟合未验证。
 
 ## 路径、签名与新实验
 
-冻结 JSON、日志和源码快照保留当时的绝对路径和原内容。当前 [artifact_paths.py](../../../wfrl/nrel_reconstruction/artifact_paths.py) 将历史 NREL 输出路径映射到当前阶段目录；`frozen_path` 核对预期 SHA-256，必要时使用可见的迁移原文或历史源码快照。历史绝对源码路径查找仅在发布分支适配，优先使用本 checkout 或其冻结快照，不回读原机器上的日常工作目录；历史 JSON 字节与完整归档保持原样。返回历史快照说明它核验的是当时字节，不能据此声称当前源码与历史运行完全相同。[目录整理记录](../../../outputs/nrel-video-single-blade/review/layout-migration-20261003/README.md)
+冻结 JSON、日志和源码快照保留当时的绝对路径和原内容。当前 [artifact_paths.py](../../../wfrl/nrel_reconstruction/artifact_paths.py) 将历史 NREL 输出路径映射到当前阶段目录；`frozen_path` 核对预期 SHA-256，必要时使用可见的迁移原文或历史源码快照。上述实验标签会把旧工作区的绝对源码路径映射到复核工作区，再按摘要寻找源码或冻结快照。主工作区的 `relocated_path()` 映射 NREL 产物路径，其他外部绝对路径保留其位置。返回历史快照说明它核验的是当时字节，不能据此声称当前源码与历史运行完全相同。[目录整理记录](../../../outputs/nrel-video-single-blade/review/layout-migration-20261003/README.md)
 
 独立审核了 74 条历史 `implementation_at_launch` 源码签名：71 条在本 checkout 内匹配，0 条回读原机器；其中 P4/P5 的 46 条全部匹配。另有 3 条历史启动签名没有同哈希快照：第二轮 `contour-ablation` 的 `optimize.py`、`boundary_metrics.py`，以及正式 `reconstruction` 的 `boundary_metrics.py`（均属于 `wfrl/nrel_reconstruction/`）。原日常工作区也没有匹配字节；这是保留的历史证据缺口，不能宣称所有历史启动源码均可逐字节恢复。归档内容完整性核验不消除这一缺口。
 

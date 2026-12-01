@@ -76,7 +76,7 @@ FAST.Farm 实时遥测提供按求解器采样时间对齐的曲线与 JSON 导�
 
 ## 工作区训练与后端
 
-正式 CLI 与 Studio 检查点通过同目录临时文件校验后原子发布，CLI 拒绝覆盖已有文件；SB3 参数共享 IPPO 使用同代模型／归一化文件和清单原子切换，其他 SB3 入口的限制见[保存合同](docs/training/MAPPO_SETUP.md#检查点写入与产物选择)。正式 CLI 的协作式中断在完整更新边界保存，`save_interval=0` 也保存，恢复计数不一致时在启动后端前拒绝。
+正式 CLI 与 Studio 检查点通过同目录临时文件校验后原子发布，CLI 拒绝覆盖已有文件；SB3 参数共享 IPPO、单智能体 PPO、多模态和 HornsRev2 入口均通过清单切换同一代模型和归一化统计。各入口的载入条件见[保存合同](docs/training/MAPPO_SETUP.md#检查点写入与产物选择)。正式 CLI 的协作式中断在完整更新边界保存，`save_interval=0` 也保存，恢复计数不一致时在启动后端前拒绝。
 
 Bridge 在 fatal 后停止向当前连接接纳新快照／训练统计，保留可发送的可靠事件供恢复补发；正式进程停止分别核对任务结果与资源清理，Windows 实机尚未验证。详见[Bridge 消息与停止合同](docs/development/BlenderBridge协议.md)。Driver 的缺测、角度单位、交换预算与算例保留见[接口说明](docs/training/MAPPO_SETUP.md#fastfarmdriver-测量与交换预算)。
 
@@ -100,7 +100,7 @@ Bridge 在 fatal 后停止向当前连接接纳新快照／训练统计，保留
 1. 下载 NREL 的专用扩展 ZIP，保留压缩格式。
 2. 在 Blender 的 **Edit → Preferences → Get Extensions → Install from Disk** 安装并启用 WFRL Blender，完全退出后重启。
 3. 按 **N → MAPPO → 打开几何重建示例…**，用模式按钮切换几何与同源纹理；当前文件未保存时按 Blender 提示处理。
-4. 需要普通三机回放时，新建 General 场景并点击 **加载 MAPPO · 60 秒**；在 **View → 三相机 → 三路对照** 观察相机，在 **恢复默认三相机** 恢复默认盒体和三路参数。
+4. 需要普通三机回放时，新建 General 场景后在 **N → MAPPO** 点击 **加载 MAPPO 离线回放**；在 **View → 三相机 · T1 · 研发** 中选 **2×2 展示** 或 **三列对照** 观察三路画面。**恢复默认三相机** 可复位盒体和三路参数。
 
 GW184 使用[独立包操作说明](docs/blender/GW184三相机与缺陷编辑器.md)，不通过扩展安装。
 

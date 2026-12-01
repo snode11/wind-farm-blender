@@ -38,9 +38,11 @@ FLORIS 每次 `step()` 不模拟尾流传播过程，而是直接用解析公式
 - **瞬间生效**：改变偏航角，下一步立刻看到新风况（无传播延迟）
 - **无湍流噪声**：reward 是干净的确定值
 
-对比动态仿真（FAST.Farm）：尾流像烟飘到下游需要几十秒，有延迟和湍流抖动。
+FAST.Farm 按物理时间推进尾流。来流是否含有湍流以及各机组受尾流影响的时刻取决于输入风场、布局与所选工况。
 
 ### 风场布局
+
+下图仅示意沿风向遇到尾流时的读数。Ablaincourt 的七台机组具有不同的 X、Y 坐标，顺风次序随来向变化。实际布局见恢复依赖中的 `wfcrl-env/wfcrl/environments/data_cases.py`。
 
 ```
 来流风 →→→→ [T1] ~~尾流~~ [T2] ~~尾流~~ [T3] ...  共7台
@@ -58,14 +60,14 @@ obs, reward, terminated, truncated, info = env.step({"yaw": action})
 
 | 字段 | 类型 | 含义 |
 |------|------|------|
-| `obs["yaw"]` | (7,) | 执行后 7 台风机当前偏航角 |
+| `obs["yaw"]` | (7,) | 执行后 7 台风机的偏航角 |
 | `obs["freewind_measurements"]` | (2,) | 上游来流 [风速 m/s, 风向°]，全场共享 |
-| `obs["wind_speed"]` | (7,) | ★ 每台风机处局部风速（各不相同） |
-| `obs["wind_direction"]` | (7,) | ★ 每台风机处局部风向（各不相同） |
+| `obs["wind_speed"]` | (7,) | 各机组的局部风速（m/s） |
+| `obs["wind_direction"]` | (7,) | 各机组的局部风向（°） |
 | `reward` | float | 环境奖励经 adapter squeeze；由平均功率/来流立方、可用载荷惩罚和奖励整形决定，不等于 7 台 MW 总功率 |
-| `info["power"]` | (7,) | 每台风机单独功率 |
+| `info["power"]` | (7,) | 各机组的功率（MW） |
 
-**7 台风机局部风况不同**：上游风机接近来流值，下游越来越弱，这正是偏航优化的物理基础。
+FLORIS 根据各转子的速度场计算局部风速与风向。机组间的差别由来流、机位和偏航决定。
 
 reward 的有效要求是用同一步功率与来流归一化。本页 FLORIS 接口直接读取当前稳态功率；FAST.Farm 的 MPI 功率缓冲在 `window=1` 时取最近两条功率、来流只取最新一条，尚不满足严格同步要求。为保持与既有训练结果可比，该偏差暂不修改；[要求、实际状态及来源](MAPPO_SETUP.md#奖励归一化要求与实际状态)分别记录，不与后续 VecNormalize 缩放混同。
 
@@ -87,7 +89,7 @@ SB3 (PPO)  ⇄  WFCRLSB3Wrapper  ⇄  WFCRL WindFarmEnv (FLORIS)
 | action_space 是 Dict | `Dict({"yaw": Box(7)})` | `Box(7,)` | 对外展平成 Box，step 时包回 Dict |
 
 **观测空间保持 Dict 不动**——SB3 的 `MultiInputPolicy` 原生支持 Dict 观测。
-额外提供 `get_inner_env()` 穿透 wrapper 拿 FLORIS 实例，用于画尾流场。
+`get_inner_env()` 遍历包装器的 `.env`，返回底层 WFCRL 风场环境；其 `mdp.interface.fi` 提供绘图使用的 FLORIS 接口。
 
 ---
 
@@ -136,7 +138,7 @@ a ~ N(μ, σ²)
 
 **σ 不是固定值也不是 MLP 输出**：是独立的 `log_std` 参数（初始 log_std=0 → σ=1.0），
 随训练由梯度自动调整。存 log 是为保证 σ>0（σ=exp(log_std)）。
-TensorBoard `train/std` 记录它——训练收敛后 σ 下降；卡在 1.0 说明策略没学到东西。
+TensorBoard 的 `train/std` 记录七个动作分量的标准差均值；策略均值由另一组参数计算。
 
 - 训练：`a ~ N(μ,σ²)` 采样（带随机探索）
 - 推理：`deterministic=True` 直接取 μ，丢掉随机性
@@ -230,7 +232,7 @@ L_entropy = −H(π)
 - **π_new = 当前正在被梯度更新的策略**
 - old **不是**"慢一步的策略"。每步更新时用同版 θ 采样又立刻算 ratio → ratio 恒=1，clip 失效
 - PPO 靠"冻结 old + 对同批数据更新多次"让 new 逐步偏离 old，ratio 才 ≠ 1，clip 才有约束对象
-- clip 目的：同批数据复用多次（80 次）时防止策略被推太猛
+- clip 目的：一批 rollout 样本分小批量训练 10 遍时防止策略被推太猛
 
 ---
 
@@ -253,22 +255,22 @@ norm_obs[key] = clip((obs[key] − mean[key]) / sqrt(var[key]+1e-8), −10, 10)
 norm_obs → CombinedExtractor → features(23)
   → actor MLP → μ(7);  log_std → σ(7);  a ~ N(μ,σ²);  log_prob
   → critic MLP → V(s)
-a 不经过 VecNormalize，直接 → env.step({"yaw": a}) → FLORIS 求解 → obs', reward
-reward 过 VecNormalize(norm_reward=True) 后存 buffer
+SB3 按 Box 边界裁剪 a → 包装器提交 {"yaw": 裁剪后的动作副本} → FLORIS → 新观测、奖励
+奖励经 VecNormalize 缩放；时间截断时 SB3 在写入前加入终点价值的折扣自举项
 ```
 
 ### 采集 rollout（重复 n_steps=1024 步）
 
-每步存 6 个量进 RolloutBuffer：
+采集期间，DictRolloutBuffer 按时间、环境以及各字段自身维度存储下列量。
 
 | 字段 | 形状 | 用途 |
 |------|------|------|
 | observations | Dict；各 key 含 (1024, 1, …) 时间/环境维 | 更新时重新提取并拼接成 23 维特征 |
-| actions | (1024, 7) | 重算 log_prob_new → ratio |
-| rewards | (1024,) | GAE 算 δ |
-| episode_starts | (1024,) | GAE 截断（幕结束不向后累加）|
-| values | (1024,) | critic 当时的 V(s)，GAE 用 |
-| log_probs | (1024,) | 旧策略概率，算 ratio |
+| actions | (1024, 1, 7) | 重算 log_prob_new → ratio |
+| rewards | (1024, 1) | GAE 算 δ |
+| episode_starts | (1024, 1) | GAE 截断（幕结束不向后累加）|
+| values | (1024, 1) | critic 当时的 V(s)，GAE 用 |
+| log_probs | (1024, 1) | 旧策略概率，算 ratio |
 
 **为什么要采集 1024 步**（不是每步更新）：
 1. PPO 是 on-policy，需批量样本降低梯度方差（策略梯度含期望 E[·]）
@@ -320,7 +322,7 @@ model_path, normalization_path = save_checkpoint_pair(model, venv)
 续训和评估先校验清单、摘要，再固定同一代的模型与统计路径；随后校验配对标识、空间、统计量和折扣因子。仅在清单不存在时兼容读取固定名称 `ppo_ablaincourt.zip` 与 `vecnormalize.pkl`；清单或引用文件损坏时明确失败，不回退。保存合同与产物命名见[各入口保存合同](MAPPO_SETUP.md#检查点写入与产物选择)。
 
 **推理**：raw obs → normalize_obs(用 pkl) → actor MLP → μ（deterministic，丢 σ）
-→ {"yaw": μ} → FLORIS → 新尾流场 + 功率
+→ 按动作 Box 边界裁剪 μ → 包装器提交 yaw 增量副本 → WFCRL 执行控制约束 → FLORIS 输出新尾流场与功率
 
 ---
 

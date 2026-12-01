@@ -12,7 +12,7 @@
 
 默认按已完成的 MPI 交换回收旧 VTK 帧，保留当前低分辨率时段、前两个时段及已发布的预读帧。同一接口开始下一回合时，若上一回合的求解器已断开，删除上一回合的 VTK 目录。实时风向回合运行期间，基础算例文件切换为 `Mod_AmbWind=1` 并指向该回合的 VTK 目录；求解器断开后恢复为原来的 `Mod_AmbWind=2` 输入，可被新接口重新打开。`wind_conditions.live_wind` 保存网格、时钟、`frame_retention` 和带交换序号的指令回执。需要保存全部 VTK 输入时，在低层接口启动前使用 `enable_live_wind(keep_frames=True)`，或给下列复算命令加 `--keep-wind-frames`，并保留算例目录。
 
-从仓库根目录运行 `python -m scripts.experiments.live_wind_case --stdin --output /tmp/live-wind-case --fastfarm /path/to/FAST.Farm`。在最后两个交换前，收到功率反馈时可输入角度，回车继续原方向；非数值或非有限的输入会提示并忽略。脚本异常退出时终止本算例的原生求解器。结束后用三个轮毂高度的环境风与扰动风探针核对结果。输出目录须为新路径。见[试验脚本](../../scripts/experiments/live_wind_case.py)及[原生读取实现](https://github.com/OpenFAST/openfast/blob/v3.5.3/modules/awae/src/AWAE.f90)。
+从仓库根目录运行 `python -m scripts.experiments.live_wind_case --stdin --output /tmp/live-wind-case --fastfarm /path/to/FAST.Farm`。在最后两个交换前，收到功率反馈时可输入角度，回车继续原方向；非数值或非有限的输入会提示并忽略。脚本异常退出时终止本算例的原生求解器。结束后用三台机组各自轮毂位置（Z 均为 90 m）的环境风与扰动风探针核对结果。输出目录须为新路径。见[试验脚本](../../scripts/experiments/live_wind_case.py)及[原生读取实现](https://github.com/OpenFAST/openfast/blob/v3.5.3/modules/awae/src/AWAE.f90)。
 
 ## 三层记录与保存
 
@@ -95,7 +95,7 @@ reward 的有效要求是同一步功率与来流归一化；实际 MPI 路径�
 | 入口 | 当前处理 |
 | --- | --- |
 | [train_fastfarm.py](../../scripts/train/train_fastfarm.py) | `--wind-direction` 经 `experiment_config()`、`training_wind_schedule()` 和 `FastFarmSampler` 保留并传到底层；有场景时经过 `SceneRuntime.reset()`，显式方向覆盖场景算例默认方向。无场景时拒绝 `--wind-sched preset:turb`，BTS由 `--scene` 的 `inflow.turbulence` 指定。非场景采样器仍拒绝BTS与标量风速调度并用 |
-| [probe_flex_policy.py](../../scripts/lidar/probe_flex_policy.py) | `--wind` 与 `--turbulence` 是 argparse 互斥参数；选择 BTS 时调用无标量参数的重置，报告的 `wind_mps` 为 null。稳态默认风速14 m/s |
+| [探针](../../scripts/lidar/probe_flex_policy.py)（`python -m scripts.lidar.probe_flex_policy`） | `--wind` 与 `--turbulence` 是 argparse 互斥参数；选择 BTS 时调用无标量参数的重置，报告的 `wind_mps` 为 null。稳态默认风速14 m/s |
 
 训练在 `upstream_request.training` 保存原始 `wind_speed`、`wind_direction`、`wind_sched` 及用途。风速按入口标为 `overridden_by_scene`、`overridden_by_schedule` 或 `solver_request`；方向标为 `solver_request`。显式CLI方向优先于风速调度所带方向，未提供时保留调度方向；场景模式未显式提供方向则使用算例中的 YAML 方向。训练CLI的非场景、稳态场景和BTS场景均沿该求解请求链传递方向，由底层决定接受或拒绝。
 
@@ -156,7 +156,7 @@ export PYTHONDONTWRITEBYTECODE=1
   tests/blender_bridge/test_{messages,farm_power_validity}.py \
   -q -x -p no:cacheprovider --basetemp="$DS_TEST_TMP/backend"
 PYTHONPATH=blender_frontend:. "$DS_PY" -m pytest \
-  blender_frontend/tests/test_{fastfarm_direction,animation_math,backend_inflow,scene_geometry_key,wake_payload,ch_scene_landscape_safety,text_io_encoding,text_encoding_guard,static_names}.py \
+  blender_frontend/tests/test_{frontend_wind_direction,animation_math,backend_inflow,scene_geometry_key,wake_payload,ch_scene_landscape_safety,text_io_encoding,text_encoding_guard,static_names}.py \
   --ignore=blender_frontend/tests/blender -q -x -p no:cacheprovider --basetemp="$DS_TEST_TMP/frontend"
 "$DS_PY" -m pytest tests/test_fastfarm_wind_conditions.py -q -x \
   -p no:cacheprovider --basetemp="$DS_TEST_TMP/wind"

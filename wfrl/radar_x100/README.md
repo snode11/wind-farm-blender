@@ -1,6 +1,6 @@
 # X100 数据与采集接口
 
-本包提供独立于 Blender 和训练 Bridge 的 `x100-frame.v1` 合同、严格 PLY 读取器、显式索引记录／回放、面积材料采样、几何观测、未标定工程检测模型、同帧分析数据类型／数学基准、有限安装排序、叶片拟合／因果估计和本地采集通道。依赖 Python 标准库和 NumPy。厂家 UDP 解码、SDK、航迹字段和实机标定尚未接入。
+本包提供独立于 Blender 和训练 Bridge 的 `x100-frame.v1` 合同、严格 PLY 读取器、显式索引记录／回放、面积材料采样、几何观测、工程检测模型（核心默认未标定，可选无人机 PLY 拟合配置）、同帧分析数据类型／数学基准、有限安装排序、叶片拟合／因果估计和本地采集通道。依赖 Python 标准库和 NumPy。厂家 UDP 解码、SDK、航迹字段和实机标定尚未接入。
 
 本文描述 X100 核心接口。0.5.0.0.1 扩展提供面积采样、几何与工程检测仿真、净空估计、安装报告导入和叶片估计。离线搜索和评价通过配套源码运行。公开包与日常安装的身份及验证范围见[发布状态](../../docs/blender/发布状态与验证范围.md)。
 
@@ -8,7 +8,7 @@
 
 `RadarFrame` 的身份是 `(sensor_id, session_id, stream, sequence)`。`source_kind` 为 `GEOMETRY_SIMULATION`、`ENGINEERING_SIMULATION`、`MEASURED_REPLAY`、`MEASURED_LIVE` 或 `TEST`，文件回放保留记录来源。`NEAR`、`FAR`、`COMBINED`、`TRACK`、`GEOMETRY`、`DETECTIONS`、`UNKNOWN` 使用独立序号与新鲜度；`TRACK` 当前仅保留流身份，尚无航迹对象解码与绘制。
 
-点数组固定为不对齐的 `<fffBfffB`，每点 26 字节，最多 4096 点，字段为 `x/y/z/ms/mag/rcs/snr/label`。`ms` 仅支持资料定义的 0／1，原始 label 字节原样保留，不映射成类别或过滤条件。负 RCS／SNR 保留，非有限坐标不参与显示并报告数量；非有限属性不替换成观测零值。几何仿真的 mag、RCS、SNR 用 NaN 表示未知，label 的占位值不具有厂家语义。仿真的 ms 按径向速度绝对值是否大于 `1e-6 m/s` 派生，不代表厂家动静分类算法。
+点数组固定为不对齐的 `<fffBfffB`，每点 26 字节，最多 4096 点，字段为 `x/y/z/ms/mag/rcs/snr/label`。`ms` 仅支持资料定义的 0／1，原始 label 字节原样保留，不映射成类别或过滤条件。负 RCS／SNR 保留，非有限坐标不参与显示并报告数量；非有限属性不替换成观测零值。几何仿真的 mag、RCS、SNR 用 NaN 表示未知，label 的占位值不具有厂家语义。几何帧的 `ms` 在径向速度绝对值大于 `1e-6 m/s` 时取 1。工程检测帧使用 `ms_velocity_threshold_m_s`，核心默认值为 `1e-6 m/s`，Blender 的无人机拟合配置取 `0.25 m/s`。这两个阈值都用于仿真动静标记。
 
 `schema.PROFILE` 是名义尺寸、方位／俯仰半角、总量程和最大点数的配置来源；PLY 和本地通道的点载荷字节预算从 `POINT_DTYPE.itemsize` 派生。`schema.DISPLAY_DEFAULTS` 只定义视场示意长度与画布显示余量，不能作为探测能力。Blender 经 `radar_x100.core` 导入同一规范核心，安装包通过既有构建清单 vendoring，不维护另一份手工规格。近程／远程／2in1／Track 各模式与独立量程、点数和周期的完整映射及 label 完整编码仍未知。
 
@@ -36,7 +36,7 @@
 }
 ```
 
-`replay_time_s` 是从 0 开始、单调不减的文件呈现时间。已知源时间时，在各项的 `time` 中提供 `FrameTime` 字段；只有用户给出帧率时，可在顶层加 `"fps": 30` 生成 `FPS_DERIVED` 时间，采样区间和硬件同步仍为未知。序号缺口原样保留，不补帧。
+`replay_time_s` 是有限、非负且单调不减的文件呈现时间，首帧可以晚于 0 s。已知源时间时，在各项的 `time` 中提供 `FrameTime` 字段；只有用户给出帧率时，可在顶层加 `"fps": 30` 生成 `FPS_DERIVED` 时间，采样区间和硬件同步仍为未知。序号缺口原样保留，不补帧。
 
 ```bash
 python scripts/radar_x100/import_ply.py /path/to/index.json /path/to/new_recording

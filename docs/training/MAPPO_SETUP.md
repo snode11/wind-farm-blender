@@ -90,7 +90,7 @@ SB3 包装器在自动重置前保存各机组的完整 `terminal_observation`�
 
 ### FAST.Farm 实验身份与 GRU
 
-`train_fastfarm.py` 使用完整有效配置和源码／实际输入的内容身份确定 `experiment_id`，每次执行另有独立 `run_id`。配置包含训练预算、预热、回合、奖励及其参数、PPO 参数、观测、风况、种子和循环 critic 设置；源码身份覆盖项目训练代码、WFCRL、求解器／模板／风文件及运行依赖。产物名由可读标签、实验摘要和运行 UUID 组成，已有检查点和历史文件不会被静默覆盖。
+`train_fastfarm.py` 使用有效配置和来源摘要确定 `experiment_id`，每次执行另有独立 `run_id`。配置包含训练预算、预热、回合、奖励及其参数、PPO 参数、观测、风况、种子和循环 critic 设置。来源摘要包含项目训练代码、WFCRL 包、存在的仓库输入／配置目录、场景文件和指定依赖的版本。场景 BTS 按绝对路径或模板目录下的相对文件名查找，找到时计入摘要。库选择名解析出的 BTS 和环境外部的求解器可执行文件需要另查实际运行记录。产物名由可读标签、实验摘要和运行 UUID 组成，已有检查点和历史文件不会被静默覆盖。
 
 正式 CLI 的 sampler 在初始化、预热或观测打包失败后关闭已获取的 driver；换回合须确认严格关闭成功。关闭失败保留 driver／runtime 归属并阻止下一回合，初始化清理失败的异常携带 `driver` 或 `sampler` 引用。
 
@@ -138,13 +138,13 @@ Studio 的 Replay 与 Interactive 在执行控制步后调用 `monitor()`，事�
 
 ## FAST.Farm 风况合同
 
-工作区驱动返回 `wind_conditions`，分别保存调用方请求、实际解析／回读的输入和文件／运行采样统计。`upstream_request.scene` 保留场景配置，`requested` 保留显式回合请求；YAML方向经算例传入，显式训练方向优先。场景方向在 `upstream_request.scene.wind_direction_role` 中记为 `case_generation`，实际方向以 `application` 为准。稳态风可指定有限正风速；BTS 不接受标量风速覆盖；显式270°记为 `MATCHES_FIXED_COORDINATES`；其他有限方向通过平地布局旋转应用，偏航控制保持风对齐坐标语义。未支持的风况到达接口时以 `WindRequestError` 明确拒绝。BTS 超出时长目前记录警告，场内独立入流统计为 `unavailable`。
+工作区驱动返回 `wind_conditions`，分别保存调用方请求、实际解析／回读的输入和文件／运行采样统计。`upstream_request.scene` 保留场景配置，`requested` 保留显式回合请求；YAML方向经算例传入，显式训练方向优先。固定来向场景在 `upstream_request.scene.wind_direction_role` 中记为 `case_generation`。解析风场景中该角色记为 `live_vtk`，场地保持固定，方向由 VTK 风场施加。实际方向见 `application`。固定来向模式允许有限正稳态风速，BTS 拒绝标量风速覆盖。算例已对齐时显式 270° 记为 `MATCHES_FIXED_COORDINATES`，固定来向的其他方向通过平地布局旋转应用，偏航控制保持风对齐坐标语义。未支持的风况到达接口时以 `WindRequestError` 明确拒绝。BTS 超出时长目前记录警告，场内独立入流统计为 `unavailable`。
 
 `--wind-sched preset:turb` 在无场景配置时被拒绝，BTS 训练通过 `--scene` 的 `inflow.turbulence` 指定。原始方向在部分入口中未保留，不能将入口规范化等同于接口拒绝。完整字段、保存位置、入口冲突及待实现限制见[FAST.Farm 风况](FASTFarm风况.md)。
 
 ## 2. 依赖与安装
 
-安装前先[恢复匹配的 WFCRL 源码](../setup/setup_local.md#2-macos-完整-python-环境)。恢复后的 `wfcrl-env/requirements-floris-local.txt` 提供 Windows + Python 3.11 兼容组合，包括 FLORIS 3.5、Gymnasium 0.29.1、PettingZoo 1.24.3、NumPy 1.26.4、SB3 2.3.2 及训练和 GUI 依赖。根 [pyproject.toml](../../pyproject.toml) 将 PyYAML 与 psutil 声明为核心依赖，普通安装、editable 安装和 wheel 均提供内置机型 YAML。`train` / `gui` / `all` 是功能附加组。FAST.Farm 训练另需匹配环境、外部求解器、MPI 与控制器。
+安装前先[恢复匹配的 WFCRL 源码](../setup/setup_local.md#2-macos-完整-python-环境)。恢复后的 `wfcrl-env/requirements-floris-local.txt` 提供 Windows + Python 3.11 兼容组合，包括 FLORIS 3.5、Gymnasium 0.29.1、PettingZoo 1.24.3、NumPy 1.26.4、SB3 2.3.2 及训练和 GUI 依赖。根 [pyproject.toml](../../pyproject.toml) 将 PyYAML 与 psutil 声明为核心依赖，普通安装、editable 安装和 wheel 均提供内置机型 YAML。根项目提供 `camera-video`、`nrel-reconstruction`、`tip-preview`、`train` 和 `all` 附加组；`all` 与 `train` 的依赖相同。FAST.Farm 训练另需匹配环境、外部求解器、MPI 与控制器。
 
 在独立 Python 3.11 环境、仓库根目录执行以下安装模板：
 
@@ -155,11 +155,11 @@ python -m pip install -e '.[train]'
 python -m pip check
 ```
 
-`train_ppo.py`、`train_mappo_mm.py` 与 `train_ppo_hornsrev2.py` 默认使用普通训练日志；`--progress-bar` 可启用进度条，需另有 `tqdm` 与 `rich`。这些入口的默认训练不依赖可选进度条组件。
+`train_ppo.py`、`train_mappo_mm.py` 与 `train_ppo_hornsrev2.py` 默认使用普通训练日志；`--progress-bar` 可启用进度条，需另有 `tqdm` 与 `rich`。这三个入口的默认训练不依赖进度条组件。参数共享 IPPO 的 `scripts/train/train_mappo.py` 固定启用进度条，运行该入口训练前需安装 `python -m pip install tqdm rich`。
 
 这是源码环境安装模板，不构成全平台验证结果。该 requirements 文件不安装 `mpi4py`、`openfast_toolbox` 或 FAST.Farm / 控制器二进制。FAST.Farm 另需与实际平台匹配的 MPI、求解器和 DLL；不能靠改环境 ID 完成部署。[完整分流见本地配置](../setup/setup_local.md)。
 
-当前 SB3 包装器无需 supersuit；历史部署记录有 generator 序列化问题，因此这条路线使用自定义 `MAParallelVecEnv`。不把当时的问题推定为所有新版本的结论。
+参数共享 IPPO 由自定义 `MAParallelVecEnv` 对接 PettingZoo 的并行接口和 SB3。
 
 ## 3. 当前命令模板
 
@@ -201,7 +201,7 @@ python scripts/train/train_fastfarm.py --n-envs 2 \
 
 FAST.Farm MAPPO 的 `--resume-from` 使用明确的 `new_episode_segment`：从已完成训练迭代恢复模型、优化器、归一化、随机状态、奖励整形、累计控制步／agent 步及下一回合风况序号，并开始新的物理回合。恢复段记录父运行、父实验、父检查点摘要及起始计数，不冒充未中断的物理轨迹。未结束回合的物理状态不恢复，丢弃的回合内步数保留在恢复元数据中；这不支持任意控制步的 FAST.Farm 物理状态续接。
 
-单环境的规范配置省略 `n_envs`，显式传入 `--n-envs 1` 与使用默认值生成相同配置。N 大于 1 时，`n_envs` 进入配置和实验身份。每次训练都用实际运行的源码、输入和依赖版本计算 `source_identity`。续训要求风场数和摘要均匹配，修改训练代码会使已有检查点无法续训。多环境检查点按环境编号保存下一个风况回合序号、舍弃的回合内步数和奖励整形状态，各 worker 从自己的下一个物理回合开始。多环境 worker 忽略 SIGINT，由 learner 在完整更新边界保存后统一关闭。
+单环境的规范配置省略 `n_envs`，显式传入 `--n-envs 1` 与使用默认值生成相同配置。N 大于 1 时，`n_envs` 进入配置和实验身份。每次训练都按上文所列的文件和依赖版本计算 `source_identity`。续训要求风场数和摘要均匹配，修改训练代码会使已有检查点无法续训。多环境检查点按环境编号保存下一个风况回合序号、舍弃的回合内步数和奖励整形状态，各 worker 从自己的下一个物理回合开始。多环境 worker 忽略 SIGINT，由 learner 在完整更新边界保存后统一关闭。
 
 恢复前要求完整、兼容的软件检查点和有效配置／来源身份；只有总目标 `iters` 可以增加，其他有效配置须一致。`validate_resume()` 校验完整迭代数、历史及 `recovery`／`run` 中的累计控制步与 agent 步；`resume_counts()` 还将 `training_progress.step`／`agent_step` 与这两份计数交叉核对。缺少 `training_progress` 时，仅从明确的迭代数、历史配置及维度推导计数。类型非法、计数不一致或参数、模型、优化器、统计不兼容时，在创建后端前拒绝，即使本次没有启用进度输出也执行校验。
 

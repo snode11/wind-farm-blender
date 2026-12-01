@@ -32,7 +32,7 @@
 
 `radar_x100/runtime.py` 保留 `Session`、启动／停止、轮询、历史恢复与公开调用入口；`observations.py` 实现采样、来源更新和显示重试，`mount_presets.py` 实现安装事务，`session_recording.py` 实现记录归属及索引回放，`estimation.py` 实现配对上下文、同帧分析和叶片／净空派生。`runtime.apply_mount_preset()` 及 `Session` 相应方法继续委托这些模块。
 
-`Session.derive_blades()` 在主线程会话更新中派生，不依赖观察窗口；GEOMETRY使用 `tracking.BladeTracker`，DETECTIONS委托 `derive_clearance()` 使用 `clearance.ClearanceTracker`，另需径向速度、位置误差及未加载叶片形状先验。关闭开关清除结果和因果历史，当前帧拒绝时不显示旧净空；派生异常保留合法原始帧。规范模块由 `RADAR_MODULES` 纳入 `_vendor/radar_x100/`。离线 `track_clearance_passage()` 的分段Kalman／RTS结果明确标“跟踪外推”，不改变前端因果更新，阈值与分母见[观测研究](../docs/blender/X100观测研究.md#工程检测净空与离线跟踪)。
+`Session.derive_blades()` 在主线程会话更新中派生，不依赖观察窗口；GEOMETRY使用 `tracking.BladeTracker`，DETECTIONS委托 `derive_clearance()` 使用 `clearance.ClearanceTracker`，另需径向速度、位置误差及无载叶片形状先验。关闭开关清除结果和因果历史，当前帧拒绝时不显示旧净空；派生异常保留合法原始帧。规范模块由 `RADAR_MODULES` 纳入 `_vendor/radar_x100/`。离线 `track_clearance_passage()` 的分段Kalman／RTS结果明确标“跟踪外推”，不改变前端因果更新，阈值与分母见[观测研究](../docs/blender/X100观测研究.md#工程检测净空与离线跟踪)。
 
 工作区 `SideWallQuery` 在同一上下文、帧身份与点数组内共享成功的塔面最近点查询，供叶片跟踪和距离诊断复用。ROI 分别生成有效性与统计，扩大 ROI 只补算未查询点；失败点可重试，换帧或点数组变化使缓存失效，派生叶尖查询独立。离线安装搜索在同一源时刻和候选安装位复用只读 `SceneSample` 与遮挡几何，分别保留各采样配置；面积权重身份、机械筛选、两类观测指标及推荐规则见[X100 安装覆盖搜索](../docs/blender/X100观测研究.md#安装覆盖搜索)。
 
@@ -79,7 +79,7 @@
 - `manual_scene_links.py`：`Scene.wfrl_manual_scene` 是由 `bind()`／`resolve()` 实现的 Python 属性。原场景以稳定的手动归属标识（`wfrl_manual_scene_owner`）查找其独立场景，手动场景以 Scene 指针 `wfrl_manual_return_scene` 保存返回目标，避免双向 Scene ID 引用形成依赖环。名称改变不影响查找；候选手动场景须返回到该原场景，复制的原场景不能认领另一原场景的手动模型，归属不明确时不返回目标。`restore()` 在扩展 `load_post` 与手动控制的加载／撤销／重做恢复回调中规范存储关联；缺少标识的保存文件仅通过唯一返回关系恢复关联，显式解除的关联保持断开。
 - `live_stream.py` 与 `live_stream_view.py`：现场视频分屏。`live_stream.py` 校验流地址并以 FFmpeg 子进程解码为固定尺寸 RGBA 帧，只保留最新一帧，断流后按间隔重连；`live_stream_view.py` 只切换并分割发起调用的 3D 视图，形成左侧手动场景 Down 相机与右侧图像编辑器，其他视口的相机、取景和绘制设置保持。缺少可用的调用视图时报告错误，不选择其他视口。启动前保存调用视图；Down 切换、分屏、解码器或绘制／计时器启动失败时回收已取得的分屏和资源，恢复原相机、透视／正交模式、视图矩阵、位置、旋转、距离、相机缩放偏移、裁剪、着色、叠加层与侧栏状态。图像编辑器以绘制回调显示最新帧，标题栏提供关闭按钮。每个 Blender 进程一个会话。停止、关闭右侧区域、加载文件或停用扩展时释放纹理并在后台结束 FFmpeg，确认进程及读取线程退出后释放占用。Blender 正常退出时回收仍由直播模块持有的 FFmpeg 进程。离开原布局也会停止拉流，返回时按布局标记收回直播区域。布局标记可随 `.blend` 重开。操作器为 `wfrl.live_stream_start`／`wfrl.live_stream_stop`。
 - `blade_root_display.py`：回放外形对应的叶根展示附件事务，`mesh_fingerprint()` 为叶根附件计算网格几何指纹。叶片切换失败时恢复接头，保留原材质及用户数据；不改写运动、载荷或测量资源。
-- `panels/farm_replay.py`：共享播放、单步、复位及功能页；普通三机回放提供进度定位，统一重建对照隐藏进度滑块。View 页组织观察相机，切视角保留回放时刻。
+- `panels/farm_replay.py`：共享播放、单步、复位及功能页；普通三机回放提供进度定位，统一重建对照隐藏进度滑块。净空页提供各机 Down 和机舱相机，工具页的「机组、视角与云台」提供完整视角控制。切换视角保留回放时刻。
 - `split_reconstruction.py`、`split_reconstruction_timing.py`、`split_reconstruction_ui.py`：保存分屏生命周期、完整风机显示、独立视口、固定采样映射、统一入口、模式切换及左下角状态说明；底层样本步进工具保留，统一侧栏使用单帧步进。规范资源为 `assets/examples/mappo_reconstruction_split.blend`。
 - `split_mappo_texture.py` 与 `assets/blade_recon_mappo_tex/`：同源纹理同步回放，使用原两相机实验的 601 个保存状态与动态标定生成固定 RGBA 图集，共用 MAPPO 的 60 Hz 时间轴。`split_texture_settings.py` 保存同源纹理的显示选择并在失败切换时回滚状态。来源、模型等价和安装边界见[发布状态与验证范围](../docs/blender/发布状态与验证范围.md)。
 - `deflection.py`：T1 三叶片独立未受载参考、实际结构叶尖及根系 xyz 分量。参考随同刻塔顶与转子运动；源通道对照按实际可用性显示。
@@ -354,13 +354,13 @@ scripts/blender/run_wfrl_macos.sh \
   --fastfarm /path/to/FAST.Farm
 ```
 
-启动器预检环境并启动自己拥有的 Bridge；Blender 加载**已安装扩展**，停在 MAPPO 的 T1 侧前方首帧。默认状态为 **OFFLINE RESULTS**，Bridge 在 `127.0.0.1:8765` 待用，不自动连接或开始运行。这条入口需要完整后端环境；只看离线演示时直接打开扩展并点击“加载 MAPPO · 60 秒”，或用便携入口，无需 Python 后端、MPI、FAST.Farm 和网络。
+启动器预检环境并启动自己拥有的 Bridge；Blender 加载**已安装扩展**，停在 MAPPO 的 T1 侧前方首帧。默认状态为 **OFFLINE RESULTS**，Bridge 在 `127.0.0.1:8765` 待用，不自动连接或开始运行。这条入口需要完整后端环境；只看离线演示时直接打开扩展并点击“加载 MAPPO 离线回放”，或用便携入口，无需 Python 后端、MPI、FAST.Farm 和网络。
 
 `--python` 和 `WFRL_PYTHON` 选择的解释器入口保留符号链接路径，使虚拟环境的依赖与解释器配置在预检和 Bridge 子进程中生效。`WFRL_LAUNCHER_PYTHON` 单独指定启动器解释器，缺省为 `python3`；启动器与后端解释器都需要项目核心依赖 `psutil>=5.9,<8`，缺失时预检拒绝启动。可将两者设为同一个已安装项目依赖的环境。
 
-0.5.2.1 安装版会同时建立推荐三相机配置，默认关闭叶尖轨迹和挠度辅助物。主视图仍先显示 T1 总览，进入 **View → 三相机 → 三路对照** 查看。仅更新仓库 README 不会改变已运行的 Blender 扩展。
+0.5.2.1 安装版会同时建立推荐三相机配置，默认关闭叶尖轨迹和挠度辅助物。主视图仍先显示 T1 总览，进入 **View → 三相机 · T1 · 研发 → 2×2 展示** 查看。仅更新仓库 README 不会改变已运行的 Blender 扩展。
 
-需要后端时，进入 **Item → WFRL / CONNECTION → 后端连接（高级）**，选择 Replay 或 Interactive，再点 Connect / Reconnect。Item 不可见时先选中一片叶片。启动脚本在握手确认后发送 `scene.load`，自动加载命令指定的 YAML；确认 **CONNECTED / READY** 后，到 **WFRL / 后端运行** 设置参数并点击 Start Replay / Start Training。Replay 需兼容 checkpoint，例如项目中的 `results/checkpoints/mappo_fastfarm_Dec_Turb3_Row1_Fastfarm_mappo_s0_level_E128_none.pt`。
+需要后端时，进入 **Item → WFRL / 后端连接 → 后端连接（高级）**，选择 Replay 或 Interactive，再点“连接 / 重新连接后端”。Item 不可见时先选中一片叶片。启动脚本在握手确认后发送 `scene.load`，自动加载命令指定的 YAML；确认 **后端：已连接 · 就绪**（`CONNECTED / READY`）后，到 **WFRL / 后端运行** 设置参数并按模式点击“开始策略评估（不更新权重）”或“Start Training”。Replay 需兼容 checkpoint，例如项目中的 `results/checkpoints/mappo_fastfarm_Dec_Turb3_Row1_Fastfarm_mappo_s0_level_E128_none.pt`。
 
 切换模式会断开前端，需要重新连接。运行结束先 Stop 并等待后端清理确认，再选择 MAPPO · 60 秒返回离线回放。工作区启动器使用固定运行标识、端点及 PID／创建时间记录进程归属；所属 Bridge 独立写入相邻的 `.bridge.json`，声明当前协议会话与递增代次。前端 bootstrap 不写这些凭据，界面连接到其他 Bridge 不改变启动器归属。启动前和请求停止前核对活进程、运行标识及端点；合法会话轮换只在同一 Bridge 实例内接受。
 
@@ -411,7 +411,7 @@ scene_builder.py（本地文件：`blender_frontend/wfrl_blender/scene_builder.p
 
 基础场景中的叶片对象复用名为 `WFRL.SharedBlade.SourceLoft` 的网格，但保留独立的对象变换与装配父级。基础场景因此可分别表达转子相位和变桨。进入 MAPPO 柔性回放后，`farm_flex.py` 改用 `subdiv=4, ring_points=48` 的展示网格，并为九片叶片分别复制 Mesh、逐帧写入独立形变；不能在这条路径继续共享可变网格。
 
-`turbine_geometry.MODELS` 管理 `nrel5mw` 与 `rootkink` 的几何资产；两者共用 19 站径向位置、预弯、后掠和扭角。rootkink 使用较窄的叶根和靠近轮毂的宽肩部，最大弦长为 **4.85 m**，位于半径 **8.3333 m**。它只改变展示截面的弦长及翼型分配，继续由同一 NREL 保存截面变换驱动；载荷来源和雷达读数保留 NREL 身份，不重新求解，也不代表厂家 CAD 或经过重新验证的物理机型。
+`turbine_geometry.MODELS` 管理 `nrel5mw` 与 `rootkink` 的几何资产；两者共用 19 站径向位置、预弯、后掠和扭角。rootkink 使用较窄的叶根和靠近轮毂的宽肩部，最大弦长为 **4.85 m**，位于半径 **8.3333 m**。除了调整展示截面的弦长及翼型分配，`blade_mesh()` 还按 `ROOT_CANT_DEG` 对 rootkink 顶点施加 5° 迎风倾斜，保留各点的径向坐标。两种外形使用同一套 NREL 保存截面变换、载荷和雷达读数。
 
 场景属性 `wfrl_blade_model` 保存外形选择。每次切换完整校验一次回放包，绑定和失败恢复复用该载荷。叶片、配套叶根展示附件及已验证的重建共享结构引用共同提交或回滚；共享引用完成重绑定后，只回收已无用户且属于相应模块的网格，保留共享、fake-user、shape-key 和无关网格。rootkink 的短颈、法兰和密封圈独立于 NREL 轴承尺寸，二者都只是展示装配。切换保留时刻、所选机组、可见机组、时间轴设置和相机设置。NREL 缺陷编辑或 NREL 重建对照启用时，切换 rootkink 会被拒绝；相机编辑、观察或采集会话也须先结束。相关模板位于 `projects/commercial-rootkink-reference/`，`scripts/blender/make_rootkink_blade.py` 生成叶片站表，`scripts/blender/export_geometry.py` 导出可审计几何资产。
 
@@ -689,7 +689,7 @@ S2/S3 按同一保存时刻、同一叶片的有效命中配对，S1 有效叶�
 
 同一 Blender 进程打开其他 `.blend` 时，已认领的后端会话保留客户端、会话身份及协议序号，连接标为断开且未确认；旧场景的姿态缓存和待确认命令清空。保存的离线回放可以独立恢复几何、读数和位置，不据此认定后端已停止。显式重连使用保留的会话恢复握手，确认前禁用后端运行和配置操作。这些恢复凭据只在当前 Blender 进程内保留，不写入 `.blend`，不保证退出 Blender 后恢复活动后端。
 
-工作区源码的 **连接新后端身份…** 仅在已断开且保留旧身份时可用。用户须在确认框勾选放弃旧连接；此操作只清除本地恢复身份，不停止旧后端或将其状态标为已停止。最近的旧会话、作业与最后状态保存在诊断中，仍标为未确认。普通 Connect / Reconnect 继续恢复原身份；`UNKNOWN_SESSION`／`RESUME_REQUIRED` 握手拒绝不会自动认领新会话。
+工作区源码的 **连接新后端身份…** 仅在已断开且保留旧身份时可用。用户须在确认框勾选放弃旧连接；此操作只清除本地恢复身份，不停止旧后端或将其状态标为已停止。最近的旧会话、作业与最后状态保存在诊断中，仍标为未确认。“连接 / 重新连接后端”恢复原身份；`UNKNOWN_SESSION`／`RESUME_REQUIRED` 握手拒绝不会自动认领新会话。
 
 0.5.2.1 扩展包含前端连接、协议和运行状态处理；后端服务器、训练启动器和 MPI 环境不随扩展 ZIP 安装。后端 [backend_session.py](../wfrl/blender_bridge/backend_session.py) 只在新的控制步边界处理暂停和单步，预热或重复第 0 步的进度通知不能重复消耗单步许可。[server.py](../wfrl/blender_bridge/server.py) 的 `BridgeServer._accept_client()` 在旧连接仍占用时接收一个新连接到等待槽，不读取其握手或命令；旧连接读到 EOF 或出错断开后，等待连接才能取得归属并开始握手。
 
@@ -736,11 +736,11 @@ Interactive 的 **Episode steps** 对应 `episode_steps`：`0` 保持单长回�
 扩展源码（`_vendor/` 与 `assets/` 除外）的文件系统文本读写显式使用 `encoding='utf-8'`，包括 `Path.read_text`、`Path.write_text` 和文本模式 `open`，不依赖平台默认编码；宿主测试 `test_text_io_encoding.py` 以 AST 扫描强制该约定，二进制读写及 `os.open` 不在范围内。产品代码的 `blender_frontend/wfrl_blender/`、`wfrl/` 和 `scripts/` 另由 `test_text_encoding_guard.py::test_product_text_io_has_explicit_encoding` 扫描：文本文件、socket 文本流和启用文本模式的 subprocess 调用须显式指定编码；未指定的调用统一使用 UTF-8，既有明确格式编码保留。本地编码例外在该测试的逐调用白名单中说明原因，并拒绝失效条目；测试目录不纳入产品守卫。JSON 结果与状态文件统一通过 [atomic_json.py](wfrl_blender/atomic_json.py) 的 `write_json(path, value, *, mkdir=False)` 写入：按 UTF-8、`ensure_ascii=False`、`indent=2`、`allow_nan=False` 和末尾换行写出。已编码的姿态 JSON 等文本使用同模块的 `write_text(path, text, *, mkdir=False)`，按 UTF-8 保留原字符串，不追加或转换换行；调用方可将其导入为 `write_atomic_text`，与文件系统文本 API 区分。逐帧记录使用 `write_json_array(path, metadata, key)`，在上下文中逐条追加指定数组的样本，成功退出时完成 JSON 并提交。三个接口共用目标目录内的随机临时文件、`flush`、`fsync`、`os.replace` 与失败清理逻辑；Windows 上目标文件被其他句柄占用而 `os.replace` 抛出 `PermissionError` 时，按 0.05／0.1／0.2／0.4 s 退避最多再试 4 次，仍失败则抛出原异常并删除临时文件，POSIX 不重试；临时文件以 `os.open(..., 0o666)` 创建，新文件权限按进程 umask 确定，与普通文本写入一致，覆盖已有普通文件时保留其权限位，不修改进程 umask；需要保密的作业文件由其所在的 0700 目录限制访问；仅需要创建父目录的调用方传 `mkdir=True`。
 
 ```bash
-python3 scripts/blender/build_extension.py --output <新目录>
-python3 scripts/blender/validate_frontend_package.py --output <新目录> --blender <Blender可执行文件>
+python3 scripts/blender/build_extension.py --output outputs/frontend-extension-build
+python3 scripts/blender/validate_frontend_package.py --output outputs/frontend-extension-validation --blender "/Applications/Blender.app/Contents/MacOS/Blender"
 ```
 
-构建生成 ZIP、SHA-256 与逐文件 inventory，默认拒绝任一同名产物已存在的输出，包括断符号链接。使用新目录保留各包身份；明确需要替换时使用 `build_extension.py --output <目录> --overwrite`。文件在同一文件系统的临时目录中完成后逐个发布，ZIP 最后发布；普通发布异常恢复原产物，恢复冲突保留备份并报告位置，不保证断电或进程强制终止时三文件整体原子性。验证工具默认构建、隔离安装并执行后台检查；`--build-only` 仍会构建 ZIP。包验证在所有平台拒绝 inventory 中的绝对路径、`..`、反斜杠、驱动器前缀、`<>:"|?*`、以空格或点结尾的路径分量及 Windows 保留名（`CON`、`PRN`、`AUX`、`NUL`、`COM1`–`COM9`、`LPT1`–`LPT9`，不分大小写与扩展名），并按 `casefold()` 判定重名。纯文档任务仅检查格式、引用、身份与要求一致性。
+从仓库根目录按需要选择打包命令或隔离验证命令。验证使用独立的新目录或空目录，并自行构建待检 ZIP。其他平台须将 `--blender` 指向本机的可执行文件。构建生成 ZIP、SHA-256 与逐文件 inventory，默认拒绝任一同名产物已存在的输出，包括断符号链接。使用新目录保留各包身份；明确需要替换时使用 `python3 scripts/blender/build_extension.py --output outputs/frontend-extension-build --overwrite`。文件在同一文件系统的临时目录中完成后逐个发布，ZIP 最后发布；普通发布异常恢复原产物，恢复冲突保留备份并报告位置，不保证断电或进程强制终止时三文件整体原子性。验证工具默认构建、隔离安装并执行后台检查；`--build-only` 仍会构建 ZIP。包验证在所有平台拒绝 inventory 中的绝对路径、`..`、反斜杠、驱动器前缀、`<>:"|?*`、以空格或点结尾的路径分量及 Windows 保留名（`CON`、`PRN`、`AUX`、`NUL`、`COM1`–`COM9`、`LPT1`–`LPT9`，不分大小写与扩展名），并按 `casefold()` 判定重名。纯文档任务仅检查格式、引用、身份与要求一致性。
 
 `build_farm_flex_delivery.py` 的自定义风场交付按源 manifest 身份选择结果载荷：规范源保留匹配的叶片响应、同源纹理及默认双束／TLS；其他来源不继承这些固定源结果。显式提供的双束结果仍须与自定义源完整匹配。同源纹理入口只有在场景源身份匹配且载荷存在时可用，已经激活的纹理仍可退出到几何模式；省略结果不表示其精度通过。
 
@@ -764,12 +764,12 @@ ZIP 包括 MAPPO 源、旧法和 TLS 结果层、规范示例、NREL 缺陷编�
 
 ### Windows 支持范围
 
-- 扩展构建产物发布依赖硬链接及相应排他提交语义，目标卷需支持。见 [`_publish_outputs()`](../scripts/blender/build_extension.py#L55)。`test_extension_output.py`、`test_extension_package.py` 中依赖该发布语义的用例在 `os.name == 'nt'` 时跳过；这不表示 Windows 发布链路已验证，其他宿主用例仍运行。手动 Down 视频由 `manual_down_jobs.py` 在私有目录完成 MP4 与逐帧 JSON，经 `video_output.publish_staged()` 暂存至目标文件系统后排他提交；发布合同与失败回滚见[手动 Down 导出](#手动-down-相机与导出)。
+- 扩展构建产物发布依赖硬链接及相应排他提交语义，目标卷需支持。见 [`_publish_outputs()`](../scripts/blender/build_extension.py#L61)。`test_extension_output.py`、`test_extension_package.py` 中依赖该发布语义的用例在 `os.name == 'nt'` 时跳过；这不表示 Windows 发布链路已验证，其他宿主用例仍运行。手动 Down 视频由 `manual_down_jobs.py` 在私有目录完成 MP4 与逐帧 JSON，经 `video_output.publish_staged()` 暂存至目标文件系统后排他提交；发布合同与失败回滚见[手动 Down 导出](#手动-down-相机与导出)。
 - `.command` 和 macOS shell 入口只适用于 macOS。见 [`.command` 入口示例](../scripts/blender/打开净空雷达演示.command#L4)、[`run_wfrl_macos.sh`](../scripts/blender/run_wfrl_macos.sh#L1) 和 [`verify_macos.sh`](../scripts/blender/verify_macos.sh#L1)。
 - 已有 MP4 导出在 Windows 上按设备、inode、大小和 mtime 判定源文件身份，不比较 ctime；POSIX 另比较 ctime，以发现保留 mtime 的内容修改。
 - Launcher 在 Windows 上以 `CREATE_NEW_PROCESS_GROUP` 启动并发送 `signal.CTRL_BREAK_EVENT` 请求停止，接收进程须与发送者共享控制台。Bridge 的 `__main__` 注册 SIGBREAK 并等待后端清理确认；前后端联合验收仍以进程退出和 `EMPTY_CONFIRMED` 为准，不能仅凭信号发送成功或某个退出码判断清理完成。
 - Formal 训练进程在 Windows 上同样以 `CREATE_NEW_PROCESS_GROUP` 启动。停止时先向其根进程组发送 `CTRL_BREAK_EVENT`，超时后结束全部归属进程；Windows 没有 SIGKILL，强制阶段使用 TerminateProcess。该路径只有模拟 Windows 的宿主测试覆盖。
-- `wfcrl` 在所有平台优先使用 `WFCRL_FASTFARM_EXECUTABLE` 指定的 FAST.Farm；Windows 未配置时依次查找 Python 所在目录、相对仓库根的 `simulators/fastfarm/bin/FAST.Farm_x64_OMP_2023.exe` 和 `PATH`。
+- `wfcrl` 优先检查 `WFCRL_FASTFARM_EXECUTABLE` 指定的文件。Windows 随后依次检查 Python 解释器所在目录、相对进程工作目录的 `simulators/fastfarm/bin/FAST.Farm_x64_OMP_2023.exe`、解释器目录下的 `Library/bin/FAST.Farm.exe` 和 `PATH` 中的候选文件。
 - [.gitattributes](../.gitattributes) 对 `wfrl_blender/assets/` 与 `wfrl_blender/_vendor/` 关闭换行转换，保证检出字节与完整性摘要一致。
 - 宿主测试的 venv 路径、Python 工具夹具和符号链接辅助位于 [tests/_platform.py](tests/_platform.py)；无法创建符号链接时相关用例跳过并附原因。
 - Windows 上的前端宿主测试在 `windows-host` 任务中非阻塞运行。见 [Windows 前端宿主检查](../docs/development/自动检查.md#windows-前端宿主检查)和[工作流任务](../.github/workflows/checks.yml#L165)。
@@ -790,7 +790,7 @@ ZIP 包括 MAPPO 源、旧法和 TLS 结果层、规范示例、NREL 缺陷编�
 
 整机取景使用塔筒、机舱与三叶片的完整范围；退出右侧相机后，绕转枢轴位于对应显示坐标系中的源 T1 转子中心。两侧可用画布宽度计入侧栏占用，手动近景不因播放或侧栏展开而重新对准运动中的材料点。
 
-`split_reconstruction.py` 管理布局生命周期，`split_reconstruction_timing.py` 定义固定映射，`split_reconstruction_ui.py` 提供统一控制与左下角 HUD。601 个保存状态来自 10 Hz 重建，使用固定 60 Hz 时间轴，每个样本保持 6 帧；MAPPO 源为 40 Hz。两侧共同播放、暂停、步进与循环。
+`split_reconstruction.py` 管理布局生命周期，`split_reconstruction_timing.py` 定义固定映射，`split_reconstruction_ui.py` 提供统一控制与左下角 HUD。601 个保存状态来自 10 Hz 重建，使用固定 60 Hz 时间轴，每个样本保持 6 帧；MAPPO 源为 40 Hz。两侧同步播放、暂停和步进，在末帧停止。点击“重新播放”从起点同步播放。
 
 当前源码的 `split_mappo_texture.refresh()` 复用已校验的对象与结构绑定；来源对象、网格、保存清单或摘要变化时完整校验，文件加载、撤销与重做清缓存。只在矩阵、网格或全局可见性变化时写入，不重复激活显示设置或扫描全部场景。研究用 `split_surface_texture.py` 只存在于工作区，不进入安装包；它已被导入时，`split_reconstruction` 的文件加载与撤销／重做处理同样清除其运行时会话，使其从恢复后的 ID 重新读取，未导入时不加载该模块。
 

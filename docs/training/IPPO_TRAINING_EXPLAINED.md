@@ -22,27 +22,19 @@ MAWindFarmEnv (PettingZoo AEC, env_id = "Dec_Ablaincourt_Floris")
                  └─ PPO("MultiInputPolicy")   # 一套网络，所有机组共享参数
 ```
 
-新训练的核心配置如下；加载模型及归一化的完整分支见 `wfrl/mappo_sb3.py::make_venv/build_model`：
+新训练使用 `make_venv()` 创建带运行统计的风场，由 `build_model()` 创建共享 PPO。以下代码使用项目函数并在退出时关闭环境。
 
 ```python
-def make_venv(norm_reward=True, training=True):
-    raw  = envs.make(ENV_ID, controls=["yaw"], max_num_steps=MAX_STEPS)
-    par  = aec_to_parallel(raw)                    # AEC → Parallel
-    venv = MAParallelVecEnv(par)                   # 7 agent → 7 个"并行 env"
-    return VecNormalize(venv, norm_obs=True, norm_reward=norm_reward,
-                        clip_obs=10.0, gamma=0.99, training=training)
+from wfrl.mappo_sb3 import build_model, make_venv
 
-def build_new_model(venv):
-    return PPO(
-        policy="MultiInputPolicy",   # Dict 观测 → 每个 key 一个特征提取分支
-        env=venv,
-        n_steps=1024, batch_size=128, n_epochs=10,
-        gamma=0.99, gae_lambda=0.95, clip_range=0.2,
-        ent_coef=0.005, vf_coef=0.5, max_grad_norm=0.5,
-        policy_kwargs=dict(net_arch=[128, 128]),
-        ...
-    )
+venv = make_venv(norm_reward=True, training=True)
+try:
+    model = build_model(venv, resume=False)
+finally:
+    venv.close()
 ```
+
+`build_model()` 使用 `MultiInputPolicy`，学习率为 `3e-4`。每台机组采 1024 步，每个小批量含 128 条样本，每轮优化 10 遍。共享网络的 actor 和 critic 各有两个 128 单元的隐藏层。折扣因子、GAE、PPO 裁剪、熵权重、价值损失权重及梯度上限见[模型配置](../../wfrl/mappo_sb3.py)。
 
 **为什么这么设计**：SB3 是单智能体框架，没有原生多智能体接口。它有一个现成的抽象叫 `VecEnv`（向量化环境：N 个环境并行采样，喂一套网络）。我们把「N 台同构机组」**伪装成**「N 个并行环境」，就能零改动复用 SB3 成熟的 PPO——这正是参数共享的落地技巧。
 
@@ -106,7 +98,7 @@ def _pack_obs(self, obs_dict):
     return result
 ```
 
-- 输入：`{turbine_0: {"yaw": .., "wind_speed": ..}, turbine_1: {...}, ...}`（按机组组织）。
+- 输入：`{turbine_1: {"yaw": .., "wind_speed": ..}, turbine_2: {...}, ...}`（按机组组织）。
 - 输出：`{"yaw": (7,1), "wind_speed": (7,1), ...}`（按 key 组织，每个 key 把 7 台**堆叠成一个批**）。
 - **为什么**：网络前向要的是「批张量」。把 7 台同一个 key 堆成 `(7, dim)`，就能一次前向同时算 7 台——批里的第 i 行就是第 i 台机组。这一步是「7 台共用一次前向」的物理形态。
 
@@ -124,7 +116,7 @@ n_steps = 1024, num_envs = 7
 # —— 采样阶段 ——
 for t in 1..1024:
     obs: {key: (7, ...)}
-      → policy 一次前向(批大小7) → actions (7,1), values (7,1), log_probs (7,1)
+      → policy 一次前向(批大小7) → actions (7,1), values (7,1), log_probs (7,)
     venv.step(actions)  → 7 条 (obs, action, reward, done) 进 RolloutBuffer
 
 # 采样结束：buffer 里有 1024 × 7 = 7168 条 transition
@@ -163,7 +155,7 @@ for epoch in 1..10:
 
 `make_venv` 里裹了一层 `VecNormalize(norm_obs=True, norm_reward=True, clip_obs=10.0)`：
 
-- **观测归一化**：各 key 量纲差异大（yaw 是几十度、wind_speed 是个位数、功率是 1e6 量级）。用滑动均值/方差把它们拉到相近尺度，梯度才稳。
+- **观测归一化**：每台机组的 `yaw`、`wind_speed` 和 `wind_direction` 分别使用运行均值及方差归一化。每机功率随 `info["power"]` 返回。
 - **回报归一化**：稳定 advantage 的尺度，让 `learning_rate` 好调。
 - `training=False` 时冻结统计量（评估/部署用训练期的均值方差，不再更新）。
 
@@ -190,7 +182,7 @@ while not done.all():
     ep_ret += float(rew[0])
 ```
 
-- `deterministic=True`：用策略分布的均值而非采样，评估性能时去掉探索噪声。
+- `deterministic=True` 选取策略分布的均值，再按动作空间边界裁剪，随后执行机组控制约束。
 - `rew[0]`：当前 `multiagent_env.py` 明确向每台机组分配同一份团队奖励，因此取一台累计是该实现的统计口径；不是由同构本身推出奖励相同。
 - `--eval-only` 必须加载已保存的模型和归一化文件，不需要额外指定 `--resume`。评估冻结统计，关闭奖励归一化；缺文件或不兼容时失败，不创建随机策略作为评估对象。
 
@@ -204,7 +196,7 @@ while not done.all():
 | 伪装成 VecEnv | 零改动复用 SB3 成熟 PPO | 受限于 SB3 单智能体抽象 |
 | aec_to_parallel（同时 step） | 一次 FLORIS 求解出全场，无等待 | 需要 Parallel 语义 |
 | **局部 critic V(o_i)** | SB3 限制，实现简单 | **非平稳、信用分配弱 → 这是 IPPO 而非 MAPPO** |
-| 不用 supersuit | 其 cloudpickle 无法序列化 FLORIS 的 generator | 自己写 VecEnv |
+| 自定义 VecEnv | 将同一风场各机组的观测与动作映射为 SB3 的批维 | 包装器需要维护同步结束与重置 |
 
 ---
 

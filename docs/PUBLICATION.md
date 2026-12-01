@@ -60,7 +60,7 @@ python -m pip install -r requirements.txt
 
 恢复脚本在临时目录合并两个通过 SHA-256 核对的归档。已有 `wfcrl-env/` 时逐文件核对，内容不同即列出差异并退出。可用 `--destination` 指定一个新目录恢复独立副本。复现 `v0.5.1` 标签时，直接在标签源码根目录解压同版公开依赖基础包。macOS 的 Python、OpenMPI、编译工具和应用程序准备方式见[本地配置](setup/setup_local.md#2-macos-完整-python-环境)。根项目的最小包可使用 `python -m pip install .`，源码开发使用 `python -m pip install -e .`，两者均提供内置机型 YAML。
 
-macOS 通过 conda-forge 安装 OpenFAST 3.5.3（含 FAST.Farm）与 OpenMPI，并从恢复的 WFCRL 资源源码编译机组控制器和 supercontroller；简要命令见根目录 [requirements.txt](../requirements.txt)，完整步骤见[本地配置](setup/setup_local.md#3-fastfarm-动态后端与实时-bridge)。pip 只安装 Python 依赖，生成新来流另需可用的 TurbSim。求解脚本接受 `WFCRL_FASTFARM_EXECUTABLE`、`WFCRL_OPENFAST_EXECUTABLE`、`WFCRL_TURBSIM_EXECUTABLE`，否则在 `PATH` 中寻找可执行文件。Python 包安装和后端源码变更不更新公开扩展附件或本机已安装扩展；Interactive、Formal Training 与 SB3 的入口及统计定义见[算法配置](training/MAPPO_SETUP.md)。
+macOS 通过 conda-forge 安装 OpenFAST 3.5.3（含 FAST.Farm）与 OpenMPI，并从恢复的 WFCRL 资源源码编译机组控制器和 supercontroller；简要命令见根目录 [requirements.txt](../requirements.txt)，完整步骤见[本地配置](setup/setup_local.md#3-fastfarm-动态后端与实时-bridge)。pip 只安装 Python 依赖，生成新来流另需可用的 TurbSim。在 WFCRL 接口中，`WFCRL_FASTFARM_EXECUTABLE` 优先指定 FAST.Farm，接口还检查 Python 环境、平台默认位置和 `PATH`。独立 OpenFAST 验证脚本支持 `WFCRL_OPENFAST_EXECUTABLE`，随机阵风预览支持 `WFCRL_TURBSIM_EXECUTABLE`。湍流盒生成入口 `scripts/inflow/generate_turbsim.py` 用 `--turbsim` 指定程序，默认先查当前 Python 环境，再查 `PATH`。Python 包安装和后端源码变更不更新公开扩展附件或本机已安装扩展；Interactive、Formal Training 与 SB3 的入口及统计定义见[算法配置](training/MAPPO_SETUP.md)。
 
 仅离线使用公开扩展时，按[安装说明](blender/INSTALL.md)安装专用 ZIP 即可，无需恢复研究数据和后端环境。源码扩展可在新输出目录构建；源码发布不证明新生成 ZIP 已通过公开安装版的所有窗口和平台验收。
 

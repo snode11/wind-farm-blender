@@ -37,18 +37,20 @@
 
 ```bash
 PY=/opt/anaconda3/envs/wfrl-mac/bin/python
-$PY scripts/nrel_single_blade.py pack --capture <完整采集目录> --output <新运行目录> --start 120 --duration 5 --fps 20
-$PY scripts/nrel_single_blade.py inspect --input <运行目录>/algorithm-input --output <运行目录>/inspection --frames 42 43 44 45
-$PY scripts/nrel_single_blade.py observe --input <运行目录>/algorithm-input --output <运行目录>/observations --fit-frames 42 43 --heldout-frames 44 45 --reference-frame 43
-$PY scripts/nrel_single_blade.py fit --input <运行目录>/algorithm-input --observations <运行目录>/observations --output <新的模型结果目录> --config <冻结配置.json>
-$PY scripts/nrel_single_blade.py score --reconstruction <模型结果目录> --truth <评分网格.ply> --truth-metadata <评分元数据.json> --config <评分配置.json> --output <独立评分目录>
+run_dir='/path/to/new-run'
+model_dir='/path/to/new-model'
+"$PY" scripts/nrel_single_blade.py pack --capture '/path/to/capture' --output "$run_dir" --start 120 --duration 5 --fps 20
+"$PY" scripts/nrel_single_blade.py inspect --input "$run_dir/algorithm-input" --output "$run_dir/inspection" --frames 42 43 44 45
+"$PY" scripts/nrel_single_blade.py observe --input "$run_dir/algorithm-input" --output "$run_dir/observations" --fit-frames 42 43 --heldout-frames 44 45 --reference-frame 43
+"$PY" scripts/nrel_single_blade.py fit --input "$run_dir/algorithm-input" --observations "$run_dir/observations" --output "$model_dir" --config '/path/to/frozen-config.json'
+"$PY" scripts/nrel_single_blade.py score --reconstruction "$model_dir" --truth '/path/to/truth.ply' --truth-metadata '/path/to/truth-metadata.json' --config '/path/to/scoring-config.json' --output '/path/to/new-score'
 ```
 
 `observe` 只适用于该输入的成像与已确认的 B1 过境。其颜色阈值、C1 遮挡排除框、连通域和不确定边界都必须在新的 RGB 中重新审核。自动生成的 annotation/reference 默认 `NOT_REVIEWED`，annotation 绑定当前 RGB 摘要；历史审查证据只适用于其原对象。不能把它当通用分割器或自动身份识别器。该静态链路使用轮廓，不提供通用身份跟踪。
 
 v2使用 `observe --with-contours`，从 RGB 连通域在 F/B/U 不确定环生成之前提取可信轮廓。另存的 `contour_valid_path` 仅排除裁切和已审核遮挡；不能用 F/B/U 的 U 环删除真实边界。点采用原生图像像素中心坐标；缩放时使用 `(xy+0.5)*scale-0.5`，原生 3 px 不确定度同步缩放。`fit` 核验三摄与冻结帧的完整笛卡尔积、原生标定尺寸、轮廓坐标/有效域、RGB 来源与非真值分割声明。
 
-可选配置 `model_interpolation: "bspline"` 和 `image_objective: "projected_contour"` 保留原始默认值。前者只平滑中心线偏移和弦长比例，独立初始模板不变；后者用双向稳健边界距离，正式拟合缺少有效轮廓时报错。硬可见性选择在反向传播时固定，已验证范围为闭合凸体和轻弯叶片，不保证任意强折叠网格的全局可微性。外轮廓仍不能单独确定厚度、背面与扭转。
+`OptimizationConfig` 默认使用 `model_interpolation: "linear"` 和 `image_objective: "soft_silhouette"`。显式选择 `bspline` 时只平滑中心线偏移和弦长比例。显式选择 `projected_contour` 时使用双向稳健边界距离，正式拟合缺少有效轮廓时报错。硬可见性选择在反向传播时固定，已验证范围为闭合凸体和轻弯叶片，不保证任意强折叠网格的全局可微性。外轮廓仍不能单独确定厚度、背面与扭转。
 
 研究输出以叶根局部米制坐标保存：x 轴向/厚度、y 弦向、z 展向；叶根为 Blender 原轮毂局部 z=1.5 m。输出是 t_ref 附近的受载近似表面；允许刚体位姿不含精确柔性形变。
 

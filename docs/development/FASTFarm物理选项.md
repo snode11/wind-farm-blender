@@ -124,7 +124,7 @@ MPLCONFIGDIR="$DQ_RUN/mpl" TMPDIR="$DQ_RUN" OMP_NUM_THREADS=1 \
   --output "$DQ_RUN/results"
 ```
 
-`--seconds` 支持 6、12、30、45、60；`--turbines` 支持 1、3；`--wind-speed` 支持 8、12 m/s，默认 8；`blade_torsion` 组只开叶片弹性，`all_on` 组开四项，`all` 组保留三项塔架／气动组合；`--variants off all` 可只比较关闭与全开，所选组必须含 `off` 且不能重复；`--prepare-only` 只生成并检查输入，不初始化 MPI。每组子进程有超时和进程组清理。每组原始输出、日志和元数据都在指定目录；提取所需证据后清理该临时目录。
+`--seconds` 接受 3 s 的正整数倍，默认 45 s。`--turbines` 可取 1 或 3，`--wind-speed` 可取 8 或 12 m/s，默认 8 m/s。`blade_torsion` 组只开叶片弹性，`all` 组开启塔架柔性、动态失速和塔影。要比较四项全关与四项全开，使用 `--variants off all_on`。所选组必须含 `off` 且不能重复。`--prepare-only` 只生成并检查输入，不初始化 MPI。运行求解时，每组子进程有超时和进程组清理，原始输出、日志和元数据保存在指定目录。提取所需证据后可清理该临时目录。[参数与工况定义](../../scripts/experiments/compare_fastfarm_physics.py#L16)
 
 `comparison.json` 记录求解器摘要、初始化至原生进程退出的耗时（`wall_seconds`）、初始化至最后一次 MPI 交换返回的耗时（`mpi_wall_seconds`）、等待收尾耗时（`completion_wait_seconds`）及相对关闭组的变化。读取输出要求日志中有 `FAST.Farm terminated normally.` 且所属 FAST.Farm 进程确认退出。45 s 算例的输出间隔为 0.25 s，末行应在四位小数打印精度内到达 45 s。[完整表读取器](../../wfrl/solver_outputs.py)按块读取超过 16 MiB 的文本输出，校验字段、时间顺序、末时刻以及有限数值，拒绝残缺行。
 

@@ -13,7 +13,7 @@ PYTHONDONTWRITEBYTECODE=1 /opt/anaconda3/envs/wfrl-mac/bin/python \
   --duration 300 --simulation-seconds 60 --scale-iec 2 --threads 2
 ```
 
-`--ti` 的单位是百分数：`8` 表示 8%，不是 `0.08`。用 `--iec-class A B C` 替代 `--ti` 可选择 IEC 61400-1 Ed.3 NTM 类别；两者互斥。`--seeds` 设置有符号 32 位 `RandSeed1`；`RandSeed2` 固定为模板的 `-75384093`。同一组种子可用于不同强度的配对对照。
+`--ti` 的单位是百分数：`8` 表示 8%，不是 `0.08`。用 `--iec-class A B C` 替代 `--ti` 可选择 IEC 61400-1 Ed.3 NTM 类别；两者互斥。`--seeds` 设置有符号 32 位 `RandSeed1`；生成器将 `RandSeed2` 写为固定常数 `-75384093`，自选模板也使用该值。同一组种子可用于不同强度的配对对照。
 
 默认库目录为仓库 `data/turbulence/`，在外层 `.gitignore` 中忽略。`WFRL_TURBULENCE_DIR` 可指定另一目录，`--output-dir` 优先于该环境变量。BTS、对应 `.inp`、TurbSim 原始 `.sum` 和 `manifest.json` 是保留的运行输入与来源资料，不提交 Git。分发到服务器时应将它们一起复制，并设置相同的库目录；不依赖机器上其他环境的风文件。
 
@@ -35,7 +35,7 @@ TurbSim 的 `HubHt=180` 用于扩展网格，不表示风机轮毂升高。其 I
 
 ### 风向覆盖
 
-`--grid-width` 指定横向宽度，默认 680 m。`--directions` 按气象来向列出必须覆盖的方向，生成前及发布前分别检查三台转子、高低分辨率域和平流时长。实际 BTS 的布局和网格保存在 `coverage.directions`。
+`--grid-width` 指定横向宽度，默认 680 m。`--directions` 按气象来向列出必须覆盖的方向，生成前及发布前分别检查三台转子、高低分辨率域和平流时长。指定方向时，各方向的求解机位和实际高低分辨率网格写在 `coverage.directions`。默认布局与网格保存在 `coverage` 的 `layout_coordinates_m`、`low_domain` 和 `high_domain`。
 
 对既有库执行 `python -m scripts.inflow.audit_direction_coverage --library /path/to/library`。默认按各盒清单中的时长预算核验 0° 至 345° 的 24 个离散方向，可用 `--directions` 指定角度。脚本核对实际 BTS，将通过角度、拒绝原因和文件摘要写入 `coverage.heading_scan`，持有库的生成锁并原子更新清单。[覆盖审计脚本](../../scripts/inflow/audit_direction_coverage.py)
 

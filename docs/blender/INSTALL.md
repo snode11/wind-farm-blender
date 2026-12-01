@@ -38,9 +38,9 @@
 
 ## 原三机回放与雷达入口
 
-需要原三机展示时，新建 General 场景，在 **N → MAPPO → 加载 MAPPO · 60 秒** 加载随包数据。主视图先显示 T1 总览；**View → 三相机 → 三路对照** 打开默认 2×2（三路相机和一格静态安装示意），也可切三列、放大单路、播放／暂停或单步。
+需要原三机展示时，新建 General 场景，在 **N → MAPPO → 加载 MAPPO 离线回放** 加载随包数据。主视图先显示 T1 总览；**View → 三相机 · T1 · 研发 → 2×2 展示** 打开默认 2×2（三路相机和一格静态安装示意），也可切三列、放大单路、播放／暂停或单步。
 
-需要恢复默认安装位置和取景时，在 **N → View → 三相机 · T1 · 研发 → 1 安装整个盒体 → 恢复默认三相机** 复位。它恢复整盒位置、朝向及 C1/C2/C3 参数，支持撤销，保留当前帧、子帧和自由观察视角；须先结束预览修改、采集、选点安装或待处理的后端暂停。具体操作见[三相机说明](T1三相机使用说明.md)。
+需要恢复默认安装位置和取景时，在 **N → View → 三相机 · T1 · 研发 → 盒体安装与复位 → 恢复默认三相机** 复位。它恢复整盒位置、朝向及 C1/C2/C3 参数，支持撤销，保留当前帧、子帧和自由观察视角；须先结束预览修改、采集、选点安装或待处理的后端暂停。具体操作见[三相机说明](T1三相机使用说明.md)。
 
 在 **MAPPO → 净空 → 双束净空 / S1** 加载默认 `hub-axis.v1` 记录；显式选择 **TLS 候选 / S1** 加载 `hub-tls.v1`，仍可切回原 B2 回放。
 
@@ -66,7 +66,7 @@ ZIP 内置预弯 v3 三机 60 秒回放、旧法与 TLS 两份双束结果层、
 
 ## 从项目源码构建
 
-0.5.2.1 发布源码使用 [项目仓库的 `v0.5.2.1` 标签](https://github.com/snode11/wind-farm-blender/tree/v0.5.2.1)，标签源码与安装包的身份关系见[交付身份](../../publication/blender-0.5.2.1.json)；GitHub 默认分支为 `merge/0.3.42.8`，构建产物按实际检出内容分别识别。NREL 扩展构建所需正式载荷随 Git 提供，须保留完整 `blender_frontend/wfrl_blender/assets/`、`_vendor/` 与仓库级 `wfrl/`；缺少正式资产不能生成等价的离线扩展，无需为该构建下载全部研究资源。其他用途的资源按[分发说明](../PUBLICATION.md)取得。使用 Python 3.11+，从仓库根目录运行：
+0.5.2.1 发布源码使用 [项目仓库的 `v0.5.2.1` 标签](https://github.com/snode11/wind-farm-blender/tree/v0.5.2.1)，标签源码与安装包的身份关系见[交付身份](../../publication/blender-0.5.2.1.json)；GitHub 默认分支为 `merge/0.3.42.8`，构建产物按实际检出内容分别识别。NREL 扩展构建所需正式载荷随 Git 提供，须保留完整 `blender_frontend/wfrl_blender/assets/`、`blender_frontend/wfrl_blender/_vendor/` 与仓库级 `wfrl/`；缺少正式资产不能生成等价的离线扩展，无需为该构建下载全部研究资源。其他用途的资源按[分发说明](../PUBLICATION.md)取得。使用 Python 3.11+，从仓库根目录运行：
 
 ```bash
 python3 scripts/blender/build_extension.py --output /path/to/new-build-directory

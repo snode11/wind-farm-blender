@@ -22,7 +22,7 @@ git switch -c feature/your-feature
 python3 scripts/blender/build_extension.py --output /absolute/path/new-package
 ```
 
-构建目录须为新输出；构建 ZIP、源码、公开附件和已安装扩展分别识别。在 Blender 的 **Install from Disk** 中选择专用扩展 ZIP，更新后完全重启。实际加载来源可在 Blender Python 控制台核对：
+构建工具可使用现有输出目录。目录中的目标 ZIP、校验和或 inventory 已存在时，默认拒绝构建；显式传入 `--overwrite` 可替换这些文件。构建 ZIP、源码、公开附件和已安装扩展分别识别。在 Blender 的 **Install from Disk** 中选择专用扩展 ZIP，更新后完全重启。实际加载来源可在 Blender Python 控制台核对：
 
 ```python
 import sys
@@ -46,7 +46,7 @@ print([m.__file__ for n, m in sys.modules.items() if n.endswith('wfrl_blender')]
 | `wfrl/lidar/` | 规范雷达计算、数据包与读取器源码 |
 | `scripts/blender/` | 构建、检查及研究脚本 |
 
-构建时从规范源码生成 `protocol.py` 和 `_vendor/lidar/`；源码运行与已构建扩展的依赖路径不同。不要手工修改生成副本以绕过规范验证。
+构建时从规范源码生成 `protocol.py`、`_vendor/lidar/` 和 `_vendor/radar_x100/`；X100 模块按 `scripts/blender/build_extension.py` 的 `RADAR_MODULES` 清单打包。源码运行与已构建扩展的依赖路径不同。不要手工修改生成副本以绕过规范验证。
 
 FAST.Farm 结果须满足[前端实现与数据合同](../../blender_frontend/README.md)和[雷达回放格式](../../wfrl/lidar/REPLAY_FORMAT.md)。按当前 `farm_flex._load_package()` 与 manifest 校验 schema、文件摘要、几何、运动及结果层来源；先验证完整内置包，再接入独立外部输出，不用单个示例字段推定完整格式。
 

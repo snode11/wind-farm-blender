@@ -11,7 +11,7 @@ Blender 的后端 Replay 模式加载 checkpoint，以确定性动作 `dist.mean
 ## Blender 操作
 
 1. 按[本地配置](../setup/setup_local.md#3-fastfarm-动态后端与实时-bridge)准备完整环境，通过项目启动器或手动连接 Bridge。
-2. 在 **Item → WFRL / CONNECTION → 后端连接（高级）** 选择 **Replay**。手动连接时在环境与路径中设置 Default scene，并执行 **SCENE CONFIGURATION → Load & Validate Scene**；修改 YAML 或覆盖参数后重新校验。
+2. 在 **Item → WFRL / 后端连接** 选择 **Replay**。当前显示离线结果时，先展开 **后端连接（高级）**。手动连接时在 **环境与路径（高级）** 设置 Default scene，连接 Bridge 后执行 **SCENE CONFIGURATION → Load & Validate Scene**；修改 YAML 或覆盖参数后重新校验。
 3. 在 **Item → WFRL / 后端运行** 设置 Checkpoint、Replay steps、Warmup steps 和 Seed。checkpoint 使用匹配场景的完整路径。
 4. 点击 **开始策略评估（不更新权重）**，等待后端进入 RUNNING。Pause／Resume／Step 受当前状态约束；Stop 后核对 STOPPED／FAILED 结果并等待独立清理确认，不能仅凭状态名判断进程已退出，见[停止结果与清理确认](../development/BlenderBridge协议.md#停止结果与清理确认)。
 

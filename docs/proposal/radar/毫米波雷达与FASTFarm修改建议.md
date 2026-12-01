@@ -6,7 +6,7 @@
 
 | 对象 | 实际入口 | 当前实现 | 待实现与限制 |
 | --- | --- | --- | --- |
-| 雷达观测 | [simulation.py](../../../wfrl/radar_x100/simulation.py)、[detection.py](../../../wfrl/radar_x100/detection.py)、[sampling.py](../../../wfrl/radar_x100/sampling.py)、[schema.py](../../../wfrl/radar_x100/schema.py) | `simulate()` 提供几何对照；`simulate_detections()` 使用带参考面积权重的非相干工程检测模型，输出独立模型诊断；前端可选GEOMETRY／DETECTIONS，检测与净空核心纳入构建清单 | 默认 UNCALIBRATED；实际发布／安装验证按载荷记录；实机标定、厂家字段映射、波形／chirp处理待实现 |
+| 雷达观测 | [simulation.py](../../../wfrl/radar_x100/simulation.py)、[detection.py](../../../wfrl/radar_x100/detection.py)、[sampling.py](../../../wfrl/radar_x100/sampling.py)、[schema.py](../../../wfrl/radar_x100/schema.py) | `simulate()` 提供几何对照；`simulate_detections()` 使用带参考面积权重的非相干工程检测模型，输出独立模型诊断；前端可选GEOMETRY／DETECTIONS，检测与净空核心纳入构建清单 | 核心默认 `UNCALIBRATED`，Blender 使用无人机 PLY 拟合的 `USER_CALIBRATED` 配置。实际载荷验证见各自记录。叶片散射标定、厂家标签解码及波形／chirp 处理待实现 |
 | 安装与评价 | [scene.py](../../../blender_frontend/wfrl_blender/radar_x100/scene.py)、[installation.py](../../../wfrl/radar_x100/installation.py)、[optimize_mount.py](../../../scripts/radar_x100/optimize_mount.py)、[coverage.py](../../../scripts/radar_x100/coverage.py) | 有限位姿候选、机械与离散运动筛选；以完整叶片经过期间的检测为主排序，几何覆盖为辅；严格导入 v2 报告 | 厂家支架／开孔／线缆 CAD、相位中心、连续运动净空及实机安装验证待实现或取得依据 |
 | 风况 | [FastFarmDriver](../../../wfrl/fastfarm_driver.py)、[风况接口](../../training/FASTFarm风况.md) | 场景／训练请求、实际输入与统计三层记录。平地回合风向及陆上解析风回合内指令，BTS 内容、覆盖与时长核对 | 专项原生探针可测环境风和扰动风，常规记录的 `statistics.farm_inflow` 仍待实现 |
 | 叶片响应 | [export_blade_response.py](../../../scripts/analysis/export_blade_response.py)、[imbalance.py](../../../blender_frontend/wfrl_blender/imbalance.py)、[farm_replay.py](../../../blender_frontend/wfrl_blender/panels/farm_replay.py) | 三叶位移、根部力／力矩的相位对齐统计；r 系标签；无效通道拒绝；明确不提供弹性扭转数值 | 弹性扭转分离、展向内力、材料应力和认证级疲劳评价待实现；已有研究用根部弯矩 DEL，不能由显示截面补造结构通道 |
@@ -17,19 +17,19 @@
 
 面积不是 RCS：参考面积权重乘有效散射密度和双面入射余弦幂得到模型 RCS，在单站远场自由空间假设下计算期望功率。相同物体增加积分点数不应人为增加总响应。距离四次方衰减描述功率，不能当作检测点数的衰减规则。
 
-模型使用77 GHz载频，按方向图归一化和0.7效率推导天线增益；热噪声为 kT₀·B·NF。约43.1 dB处理增益反推自假设锚点：10 m²、396 m、Swerling 0、Pd=0.9、单元Pfa=1e-12。手册未给出参考RCS和Pd标定指标，锚点不能当厂家标定。
+核心默认配置使用77 GHz载频，按方向图归一化和0.7效率推导天线增益；热噪声为 kT₀·B·NF。约43.1 dB处理增益反推自假设锚点：10 m²、396 m、Swerling 0、Pd=0.9、单元Pfa=1e-12。手册未给出参考RCS和Pd标定指标，锚点不能当厂家标定。
 
-距离／方位／俯仰／径向速度按0.2 m／1°／2°／0.1 m/s的四维分辨率聚类，完整簇的各维跨度均受限；角度在正弦空间比较，离轴角分辨率约按1/cos增宽，是阵列近似假设。默认Swerling 0目标叠加复高斯噪声，随后门限、可选漏检、四维空单元虚警、最强输出截取和独立测量误差；Swerling 1是显式可选模型。测量误差默认标准差为0.025 m／0.05°／0.1°／0.025 m/s，将手册名义精度解释为±2σ仅是研究假设。没有相干干涉、极化、近场电磁、多径或厂家跟踪，分辨单元也不是坐标量化步长。
+核心默认配置的距离／方位／俯仰／径向速度按0.2 m／1°／2°／0.1 m/s的四维分辨率聚类，完整簇的各维跨度均受限；角度在正弦空间比较，离轴角分辨率约按1/cos增宽，是阵列近似假设。默认Swerling 0目标叠加复高斯噪声，随后门限、可选漏检、四维空单元虚警、最强输出截取和独立测量误差；Swerling 1是显式可选模型。测量误差默认标准差为0.025 m／0.05°／0.1°／0.025 m/s，将手册名义精度解释为±2σ仅是研究假设。没有相干干涉、极化、近场电磁、多径或厂家跟踪，分辨单元也不是坐标量化步长。
 
 `integration_budget` 默认16384、上限1,000,000，`output_point_limit` 默认及上限4096，二者独立。`DetectionConfig` 默认 `UNCALIBRATED`；允许带引用的 `USER_CALIBRATED` 声明，但不自动核验标定质量。完整[参数表与模型假设](../../../wfrl/radar_x100/README.md#工程检测模型)以本地默认值为准，全部研究参数不能写成厂家指标。
 
-模型 `model_power_w`、`model_observed_power_w`、`model_snr_linear`、`model_rcs_m2` 分别为期望目标功率、抽样总功率、线性模型 SNR 和有效散射截面；单位分别为 W、W、1、m²。它们保存在独立诊断中，厂家 `mag/rcs/snr` 仍为 NaN。合并及虚警使输出点不再一一对应材料点；纯噪声标记只供评价，不作为在线目标身份。
+模型 `model_power_w`、`model_observed_power_w`、`model_snr_linear`、`model_rcs_m2` 分别为期望目标功率、抽样总功率、线性模型 SNR 和有效散射截面；单位分别为 W、W、1、m²。这些量保存在独立诊断中。`vendor_snr_offset_db` 未设置时，点的 `mag/rcs/snr` 为 NaN。Blender 的无人机拟合配置启用映射，在这三个字段保存仿真值。合并及虚警使输出点不再一一对应材料点；纯噪声标记只供评价，不作为在线目标身份。
 
 采样计划保存 `area_weights_m2`，身份摘要包含面积度量与权重字节摘要，因此权重改变时 `sampling_plan_id` 改变。相同种子的材料坐标可保留预算前缀，积分权重及计划身份仍按实际预算核对。
 
 数值边界不改变模型标定：零RCS保持零功率，极小非零检测概率保留，分辨单元范围非零时至少计一个单元；RCS、接收功率或诊断合计溢出拒绝，不写成有效无穷值。材料三角面索引须为合法整数，拟合计数与叶片编号不以小数或布尔值替代。
 
-**待实现：**真实输入／模式对应的方向图、波形、时序、噪声与有效散射参数标定，厂家字段映射和真实检测概率验证。现有工程模型保留几何对照，不能代替这些证据。工作区交互入口的 `wfrl_x100_observation_mode` 已支持默认GEOMETRY和显式DETECTIONS，编辑后须应用：前者显示确定性几何点，后者显示含聚类、噪声、门限、漏检和虚警的工程检测点，并保留UNCALIBRATED状态，检测帧没有 `material_ids`。当前 [构建清单](../../../scripts/blender/build_extension.py) 的 `RADAR_MODULES` 包含 `detection.py` 和 `clearance.py`，隔离包验证核对这两条功能路径及包内模块／数据来源；工具覆盖不作为公开ZIP或日常安装已通过的结论。
+**待实现与待验证的要求**包括按设备模式标定方向图、波形、时序、噪声和叶片散射参数，取得厂家字段定义，并用实测数据验证检测概率。现有工程模型保留几何对照，不能代替这些证据。工作区交互入口的 `wfrl_x100_observation_mode` 已支持默认GEOMETRY和显式DETECTIONS，编辑后须应用：前者显示确定性几何点，后者显示含聚类、噪声、门限、漏检和虚警的工程检测点，并按 `calibrated_config()` 记录 `USER_CALIBRATED` 状态，检测帧没有 `material_ids`。当前 [构建清单](../../../scripts/blender/build_extension.py) 的 `RADAR_MODULES` 包含 `detection.py` 和 `clearance.py`，隔离包验证核对这两条功能路径及包内模块／数据来源；工具覆盖不作为公开ZIP或日常安装已通过的结论。
 
 ## 安装、视场与评价
 
@@ -51,7 +51,7 @@
 
 ## 检测净空与经过跟踪
 
-`clearance.ClearanceTracker.update()` 在观测位置、径向速度、观测功率／噪声比、声明误差、同刻塔面、根部姿态与未加载叶片形状先验上进行因果估计；真值只供独立评价。当前帧拒绝时不输出旧净空，退化拟合、负塔距、非有限最近点或过大不确定度均保持不可用。
+`clearance.ClearanceTracker.update()` 在观测位置、径向速度、观测功率／噪声比、声明误差、同刻塔面、根部姿态与无载叶片截面先验上进行因果估计；真值只供独立评价。当前帧拒绝时不输出旧净空，退化拟合、负塔距、非有限最近点或过大不确定度均保持不可用。
 
 离线 `track_clearance_passage()` 在每片叶片的同一经过内运行局部位置／速度Kalman／RTS平滑，保留受支持单帧值；缺测结果含未来锚点插值，统一标“跟踪外推”／`TRACKING_EXTRAPOLATED`。默认局部窗0.20 s、至少3个锚点，距最近锚点超过0.20 s或净空标准差超过0.45 m不出数；时间后退、重复或间隔超过0.12 s时分段，数值奇异不补值。`evaluate_blades.py --detections` 分别报告单帧支持、含跟踪的估计和仅跟踪外推，以全部经过帧为比例分母；这不改变前端因果更新，也不证明设备检测率或实机精度。命令和输入边界见[观测研究](../../blender/X100观测研究.md#独立评价)。
 
@@ -59,7 +59,7 @@
 
 `FastFarmDriver.reset()` 与后续测量返回 `wind_conditions` 深拷贝，分别记录 requested、loaded_inputs、statistics；驱动在仓库 `results/runs/` 下按需创建 `wind_conditions` 子目录保存记录 ID 对应的 JSON，实际位置为 `record_path`。算例清理保留记录，异常也携带记录。输入路径／摘要核对不等于求解器回传了文件哈希，也不等于测到了独立场内来流。
 
-`WindRequestError` 在求解前拒绝无效方向或旋转域覆盖不足、TI、剪切、阵风、种子、输入模式／坐标及无效／不一致输入；稳态仅接受有限正标量风速，BTS 不接受标量覆盖。270°及其模360°等价值只标为 `MATCHES_FIXED_COORDINATES`，布局、风向量均不旋转。BTS 时长不足写入警告和 `exceeds_bts_duration`，当前仍允许交给 InflowWind 处理，不能写成已拒绝或已保证周期回绕安全。
+`WindRequestError` 在求解前拒绝无效方向或旋转域覆盖不足、TI、剪切、阵风、种子、输入模式／坐标及无效／不一致输入；稳态仅接受有限正标量风速，BTS 不接受标量覆盖。固定来向模式下，显式请求 270°（含等价角）且当前布局已对齐时记录 `MATCHES_FIXED_COORDINATES`。从其他来向恢复至 270° 时，系统写回并核对基准布局，成功后记录 `applied`。实时解析风模式使用固定场地的 VTK 风场。BTS 时长不足写入警告和 `exceeds_bts_duration`，当前仍允许交给 InflowWind 处理，不能写成已拒绝或已保证周期回绕安全。
 
 训练 CLI 的 `--wind-direction` 设置回合初始来向，BTS 通过场景 `inflow.turbulence` 选择。固定来向记录标为 `case_generation`，陆上解析风标为 `live_vtk`。启用后可在 Python 提交回合内指令。以原生输入与 `application` 核对实际方向。见[FAST.Farm 风况](../../training/FASTFarm风况.md)。
 

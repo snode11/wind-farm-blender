@@ -14,7 +14,7 @@
 
 单机叶片健康研究已用已知来流和实际控制推演 10 秒，校验了一个区段的刚度导数。本计划的预测器需用三机历史和候选动作比较各机响应，并与 Persistence 基线对照，两项研究的输入、预测时长及验收对象各自独立。[单机可微模型及其验证范围](../../development/blade-world-model/README.md)
 
-依据 `wfrl/fastfarm_driver.py`、`wfrl/mappo_central.py`、`scripts/train/train_fastfarm.py` 及保存结果包，项目已有 FLORIS/FAST.Farm 驱动和算法管线。`scripts/train/train_mappo.py` 的 SB3 路线是参数共享 IPPO；另外的集中式实现才是 MAPPO。固定来流 +5.3% 是[历史报告](../../training/WAKE_STEERING_BREAKTHROUGH.md)，当前对应原始结果缺失；动态控制收益、记忆必要性、跨后端迁移三个研究问题仍不能按架构推定已回答。其他仓库的测量、策略或执行合同不能替代本项目证据。
+依据 `wfrl/fastfarm_driver.py`、`wfrl/mappo_central.py`、`scripts/train/train_fastfarm.py` 及保存结果包，项目已有 FLORIS/FAST.Farm 驱动和算法管线。`scripts/train/train_mappo.py` 的 SB3 路线是参数共享 IPPO；另外的集中式实现才是 MAPPO。固定来流 +5.3% 是[历史报告](../../training/WAKE_STEERING_BREAKTHROUGH.md)，seed 0 的策略轨迹、训练历史与权重可从本地提交 `d6979f49` 取得，匹配的零偏航基线轨迹缺失。动态控制收益、记忆必要性、跨后端迁移三个研究问题仍不能按架构推定已回答。其他仓库的测量、策略或执行合同不能替代本项目证据。
 
 依据 `前端readme.md`，已有 Blender Extension、Bridge、场景与运行面板、遥测、回放、历史导出和训练看板；部分真实后端生命周期已验证，完整可见 UI 验收仍有缺口。因此本期复用这些模块，补齐数据与用户流程，而非重建展示系统。
 
@@ -43,7 +43,7 @@
 
 上述 PitchRef 语义来自本项目场景注释、安全层和驱动代码；加载的控制器二进制与该合同的一致性仍须以运行响应复核。
 
-第一周需分别验证基线控制器主导区间和外部桨距下界可生效区间，记录命令、实际桨距、转速、功率与可用载荷。当前 snapshot_adapter 将 FAST.Farm 的 rotor_speed 标记为由功率和转矩推导的量；不得据此声称独立转速传感器验证或超速保护验收。若实际桨距无法响应或响应语义不清，变桨验收判失败，优先解决底层问题，不以界面演示代替。
+控制基线须分别验证内置控制器主导区间与外部桨距下界可生效区间，记录命令、实际桨距、转速、功率与可用载荷。Bridge 的 `rotor_speed` 读取 OpenFAST `RotSpeed` 通道，同时保留原生采样时间和有效性。独立转速传感器及超速保护仍待单独验收。若实际桨距无法响应或响应语义不清，变桨验收判失败，优先解决底层问题，不以界面演示代替。
 
 ## 4. 4D 与三驱动的最小实现
 
