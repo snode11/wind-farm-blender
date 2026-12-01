@@ -24,7 +24,7 @@ def rotation(axis, degrees):
 
 
 def rigid_frame(scalars, pose, blade, nacelle=None):
-    """World origin, unpitched coned axes (TipDxc/yc/zc), pitched axes.
+    """Hub and unpitched coned / pitched axes in the source turbine frame.
 
     Three blades, zero skew/teeter. A supplied nacelle transform carries support
     motion; otherwise the support is fixed. See ElastoDyn v3.5.3 SetCoordSy
@@ -300,16 +300,19 @@ class ComparisonView:
                 from .tower_motion import interpolate_transform
                 nacelle = interpolate_transform(data['nacelle'][i], data['nacelle'][i+1], alpha)
         for b in (1, 2, 3):
-            obj = self.owner.blades[b - 1][0]
+            obj, _, _, _, _, _, _, layout_offset = self.owner.blades[b - 1]
             if 'tip_local_m' in data:
                 hub, axes = interpolated_beamdyn_root_frame(
                     data['scalars'], b, self.owner.transforms[i, 0, b - 1, 0],
                     self.owner.transforms[i + 1, 0, b - 1, 0], alpha)
                 pitched = axes
-                reference = hub + pitched @ data['tip_local_m']
+                tip_offset = pitched @ data['tip_local_m']
             else:
                 hub, axes, pitched = rigid_frame(data['scalars'], pose, b, nacelle)
-                reference = hub + axes[:, 2] * data['scalars']['TipRad']
+                tip_offset = axes[:, 2] * data['scalars']['TipRad']
+            # The bound mesh and hidden structural tip both include the turbine layout.
+            hub = hub + layout_offset
+            reference = hub + tip_offset
             # -2 is the structural reference vertex, -1 remains the cosmetic apex.
             actual = (self.owner.world_matrix(obj) @ obj.data.vertices[-2].co
                       if 0 in self.owner.mesh_turbines()

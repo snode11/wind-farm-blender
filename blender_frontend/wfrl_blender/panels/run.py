@@ -1,6 +1,7 @@
 """Four business modes with launch contracts and authoritative control state."""
 import bpy
 from .. import runtime
+from ..home_state import can_start
 
 START_LABELS = {'demo': 'Start Backend Demo', 'interactive_training': 'Start Training',
                 'formal_training': 'Submit Formal Training', 'replay': '开始策略评估（不更新权重）'}
@@ -36,7 +37,8 @@ class WFRL_PT_WorkflowRun(bpy.types.Panel):
             layout.label(text='Live telemetry unavailable from formal CLI', icon='INFO')
         for action in ('start', 'pause', 'resume', 'step', 'stop', 'reset'):
             row = layout.row()
-            row.enabled = runtime.allows_command(action)
+            row.enabled = runtime.allows_command(action) and (
+                action != 'start' or can_start('replace_scene', context.scene)[0])
             row.operator('wfrl.backend_run', text=START_LABELS[mode] if action == 'start' else action.title()).action = action
         layout.label(text='Real yaw / pitch / torque: backend policy only')
         layout.label(text='Trainer has no manual command override API', icon='INFO')

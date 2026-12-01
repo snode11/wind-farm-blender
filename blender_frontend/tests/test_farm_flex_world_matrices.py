@@ -251,6 +251,57 @@ def test_same_frame_update_view_mutation_and_rebind_invalidate_world_cache(repla
     assert calls == []
 
 
+@pytest.mark.parametrize('visible', [True, False], ids=['mesh', 'hidden'])
+@pytest.mark.parametrize('beamdyn', [False, True], ids=['elastodyn', 'beamdyn'])
+def test_translated_t1_reference_matches_structural_tip_and_overlays(replay, visible, beamdyn):
+    from test_ct_panel_display_truth import Layout
+
+    active, scene, _ = replay
+    view = active.comparison
+    scalars = view.data['scalars']
+    tip = np.array([-1. if beamdyn else 0., 0., scalars['TipRad']])
+    offset = np.array([100., -24., 8.])
+    active.manifest = {'layout_m': [offset.tolist(), [504., 0., 0.], [1008., 0., 0.]]}
+    if beamdyn:
+        view.data.update(tip_local_m=tip, simulation=np.zeros((2, 3, 3)))
+    active.visible_turbines = {0} if visible else set()
+    scene.wfrl_deflection_visible = True
+    view.rest = np.array([[0., 0., 0.], tip])
+    view.ghost = SimpleNamespace(data=SimpleNamespace(vertices=Vertices(view.rest), update=lambda: None))
+    view.markers = {key: SimpleNamespace() for key in ('Actual', 'Reference')}
+    view.lines = {key: SimpleNamespace(data=SimpleNamespace(splines=[
+        SimpleNamespace(points=[SimpleNamespace(), SimpleNamespace()])]))
+        for key in ('Total', 'OoP', 'IP', 'Axial')}
+    expected = {}
+    for blade in (1, 2, 3):
+        obj, _, world, _, _, _, _, bound_offset = active.blades[blade - 1]
+        hub, _, axes = deflection.rigid_frame(scalars, [0.] * 6, blade)
+        bound_offset[:] = offset
+        obj.parent = None
+        obj.basis.values[:3, :3] = axes
+        obj.basis.values[:3, 3] = hub + offset
+        obj.data.vertices[-2].co = tip.astype(np.float32)
+        world[-2] = hub + axes @ tip
+        expected[blade] = hub + offset + axes @ tip
+
+    view.update(scene, 0, 0., 0.)
+    for blade, row in view.rows.items():
+        assert row['distance'] == pytest.approx(0., abs=2e-5)
+        np.testing.assert_allclose(row['components'], 0., atol=2e-5)
+        np.testing.assert_allclose(row['actual'], expected[blade], atol=2e-5, rtol=0)
+        np.testing.assert_allclose(row['reference'], expected[blade], atol=1e-10, rtol=0)
+        scene.wfrl_deflection_blade = blade
+        layout = Layout()
+        deflection.draw_panel(layout, scene)
+        assert ('', '总位移   0.0000 m') in layout.labels
+    if visible:
+        for marker in view.markers.values():
+            np.testing.assert_allclose(marker.location, expected[1], atol=2e-5, rtol=0)
+        np.testing.assert_allclose(view.ghost.data.vertices[-1].co, expected[1], atol=2e-5, rtol=0)
+        for point in view.lines['Total'].data.splines[0].points:
+            np.testing.assert_allclose(point.co[:3], expected[1], atol=2e-5, rtol=0)
+
+
 @pytest.mark.parametrize('mode', ['other_scene', 'export'])
 def test_other_scene_and_export_keep_explicit_evaluation(replay, mode):
     active, scene, calls = replay

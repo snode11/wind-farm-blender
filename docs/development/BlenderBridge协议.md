@@ -8,6 +8,10 @@
 
 `BridgeServer.poll()` 在断连或握手等待期间仍调用会话 `tick()`，推进任务完成、失败、进度读取及资源清理。会话可靠队列真正溢出时报告 `EVENT_OVERFLOW`，将任务置为 `FAILED` 并请求停止；这与单帧无法编码的处理不同。
 
+新连接在 `accept()` 时中止（`ECONNABORTED`），同一次轮询继续处理当前客户端的命令与事件，下次轮询继续接收连接。监听套接字失效（如 `EBADF`）时，服务循环报告错误并进入关闭流程。
+
+`run.start` 进入 `STARTING` 后，遇到缺少 `mpiexec`、无法启动训练线程等可预期的错误，Bridge 在原连接上返回非致命的 `COMMAND_REJECTED`，其中 `command_sequence` 对应启动请求。同一作业的 `FAILED` 生命周期携带原因，客户端可继续发送 `session.sync` 查询清理状态。
+
 ### fatal 后的连接收尾
 
 `error.fatal=True` 入发送队列后，当前连接进入 `close_after_flush`：清空延后的观察，不再接纳新的 `snapshot` 或 `training_stats`，排完已排队数据后断开。后台生命周期仍继续推进。可编码的可靠事件保留在会话队列或服务器 backlog，在同一会话恢复连接后补发；fatal 不构成物理后端已停止或已清理的证明。
@@ -50,7 +54,9 @@ Formal Training 运行独立的 `scripts/train/train_fastfarm.py`。其协作式
 | 超时或请求失败，所属进程已被强制终止 | `FAILED`，注明“应用层收尾未确认”；进程资源仍可能完成独立清理确认。 |
 | 所属进程仍存活、身份不确定，或进度读取器／临时资源仍未释放 | `cleanup_confirmed=False`；禁止新启动、复位或重配。 |
 
-`cleanup_confirmed=True` 要求状态为 `READY`、`STOPPED` 或 `FAILED`，无存活任务、停止线程结束、进度读取器和所属临时资源全部释放。`FAILED` 可以与已确认清理同时出现；仅看到退出码、`STOPPED` 或 `FAILED` 都不能替代这组条件。排空期间只接受 `run.stop` 与 `session.sync`。
+`cleanup_confirmed=True` 要求状态为 `READY`、`STOPPED` 或 `FAILED`，无存活任务，停止线程已结束，进度读取器及所属资源均已释放。隔离 worker 跟踪暂存目录、其报告的直属 FAST.Farm 算例目录及 IPC 套接字。任一项清理失败时保留重试所需的资源，阻止复位与重设场景。FLORIS worker 退出时若 driver 关闭失败，也保留该 driver。
+
+重发 `run.stop` 会重试释放仍持有的资源。已有停止线程正在清理时，重复请求只回报当前状态。每个有效的 Stop 请求都会得到带递增 `state_revision` 的生命周期。失败作业清理成功后仍为 `FAILED`，此时允许复位或重新加载场景。排空期间只接受 `run.stop` 与 `session.sync`。
 
 ### Windows 控制台与验证范围
 

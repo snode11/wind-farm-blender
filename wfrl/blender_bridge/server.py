@@ -8,7 +8,7 @@ import select
 import socket
 import time
 import uuid
-from .backend_session import BackendSession, _aged_payload
+from .backend_session import BackendSession, CommandRejected, _aged_payload
 from .messages import (FrameDecoder, FrameTooLarge, SessionSequenceGuard, ProtocolError, encode_message,
                        TRAINING_STATS_CAPABILITY, bounded_diagnostic)
 
@@ -292,7 +292,7 @@ class BridgeServer:
         if self._waiting_client is None:
             try:
                 conn, _ = self.listener.accept()
-            except BlockingIOError:
+            except (BlockingIOError, ConnectionAbortedError):
                 return
             conn.setblocking(False)
             self._waiting_client = conn
@@ -364,7 +364,7 @@ class BridgeServer:
                                     message['payload']['command'] not in {'run.stop', 'session.sync'}):
                                 raise ValueError('Bridge shutdown is pending; only cleanup and synchronization commands are available')
                             self.session.command(message['payload'])
-                        except (ValueError, TypeError, OSError) as exc:
+                        except (CommandRejected, ValueError, TypeError, OSError) as exc:
                             payload = dict(code='COMMAND_REJECTED', message=bounded_diagnostic(str(exc)), fatal=False,
                                            command_sequence=message['sequence'])
                             try:

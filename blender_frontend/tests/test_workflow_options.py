@@ -7,11 +7,12 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from wfrl_blender import runtime
+from wfrl_blender import home_state, runtime
 
 
 @pytest.fixture
 def workflow(monkeypatch):
+    monkeypatch.setattr(home_state, "foreground_tasks", lambda scene: ())
     props = NS(**{name: lambda **kwargs: kwargs for name in (
         "BoolProperty", "EnumProperty", "FloatProperty", "StringProperty", "IntProperty")})
     bpy = NS(types=NS(PropertyGroup=object, Operator=object, Panel=object), props=props,

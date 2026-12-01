@@ -7,6 +7,10 @@ from unittest.mock import Mock
 import pytest
 
 from wfrl.blender_bridge import fake_backend
+from wfrl.blender_bridge.backend_session import BackendSession
+from wfrl.blender_bridge.server import BridgeServer
+from wfrl.scene.schema import Scene, Turbine
+from test_disconnect_progress import Peer
 
 
 def test_constructor_binds_scene_callback_and_initial_state():
@@ -18,6 +22,34 @@ def test_constructor_binds_scene_callback_and_initial_state():
     assert trainer.error is None
     assert not trainer._stop.is_set()
     callback.assert_not_called()
+
+
+def test_cli_fake_trainer_starts_streams_synth_and_stops():
+    farm = Scene(turbines=[Turbine('T1', 0, 0)])
+    session = BackendSession(farm, trainer_factory=fake_backend.FakeTrainer)
+    session.fake = True
+    server = BridgeServer(port=0, session=session)
+    peer = Peer(server)
+    try:
+        peer.connect()
+        peer.command('run.start', mode='demo')
+        messages = peer.until(lambda rows: any(m['type'] == 'snapshot' for m in rows))
+        assert any(m['type'] == 'lifecycle' and m['payload']['run_status'] == 'RUNNING' for m in messages)
+        snapshot = next(m['payload'] for m in messages if m['type'] == 'snapshot')
+        assert snapshot['run_id'] == session.run_id and snapshot['mode'] == 'demo'
+        assert len(snapshot['turbines']) == 1 and snapshot['channel_table'] == []
+        assert snapshot['turbines'][0]['channels']['power']['fidelity'] == 'SYNTH'
+        assert session.status == 'RUNNING' and session._trainer.running
+        assert session._trainer.runtime is None
+        peer.command('run.stop')
+        peer.until(lambda rows: any(m['type'] == 'lifecycle' and m['payload']['run_status'] == 'STOPPED'
+                                    and m['payload']['cleanup_confirmed'] for m in rows))
+        assert not session._trainer.running and session._trainer.error is None
+    finally:
+        peer.close()
+        if session._trainer is not None:
+            session._trainer.stop(timeout=2)
+        server.close()
 
 
 @pytest.mark.parametrize("turbine_count", [0, 1, 3])

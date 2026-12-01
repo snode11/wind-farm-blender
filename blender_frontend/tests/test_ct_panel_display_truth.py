@@ -68,3 +68,28 @@ def test_home_surfaces_capture_manifest_failure(frontend_module, stub_module, mo
     error = 'Manifest write failed: disk full'
     _status, _busy, issues = panel.snapshot(NS(scene=Scene(wfrl_capture_status=error)))
     assert ('窗口录制', error) in issues
+
+
+@pytest.mark.parametrize('source,ids', [('OpenFAST', ['T1']), ('FAST.Farm', ['T1', 'T2', 'T3'])])
+def test_replay_tools_identify_manifest_source_and_turbines(frontend_module, monkeypatch, source, ids):
+    panel = frontend_module('wfrl_blender.panels.farm_replay')
+    flex = NS(readers=dict.fromkeys(ids), manifest=dict(
+        source=source, status='REVIEW_ONLY', turbine_ids=ids, interface_only=len(ids) == 1))
+    monkeypatch.setattr(panel.farm_flex, 'active_for', lambda scene: flex)
+    scene = Scene(wfrl_farm_flex_path='result')
+
+    class ToolsLayout(Layout):
+        def panel(self, name, **kwargs):
+            section = Layout(self.labels, name)
+            return section, section if name in ('wfrl_farm_telemetry', 'wfrl_farm_data') else None
+
+    layout = ToolsLayout()
+    panel.draw_tools(layout, NS(scene=scene))
+    telemetry = [text for section, text in layout.labels if section == 'wfrl_farm_telemetry']
+    data = [text for section, text in layout.labels if section == 'wfrl_farm_data']
+    assert all(tid in telemetry[0] for tid in ids)
+    assert [text for text in telemetry if text in ('T1', 'T2', 'T3')] == ids
+    assert any(source in text and 'REVIEW_ONLY' in text for text in telemetry)
+    assert any(source in text and 'REVIEW_ONLY' in text for text in data)
+    if len(ids) == 1:
+        assert all('三机' not in text and 'FAST.Farm' not in text for text in telemetry + data)

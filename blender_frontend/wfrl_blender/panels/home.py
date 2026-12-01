@@ -262,10 +262,11 @@ class WFRL_PT_Home(bpy.types.Panel):
             else:
                 controls = layout.column()
                 controls.enabled = not busy
-                WFRL_PT_connection.draw(SimpleNamespace(layout=controls), context)
+                panel = SimpleNamespace(layout=controls)
+                WFRL_PT_connection.draw(panel, context)
                 if WFRL_PT_WorkflowRun.poll(context):
-                    WFRL_PT_WorkflowScene.draw(self, context)
-                    WFRL_PT_WorkflowRun.draw(self, context)
+                    WFRL_PT_WorkflowScene.draw(panel, context)
+                    WFRL_PT_WorkflowRun.draw(panel, context)
 
 
 CLASSES = (WFRL_PT_Home,)

@@ -16,22 +16,33 @@ class HistoryWindow:
 
     def clear(self, run_id=None):
         self.run_id = run_id
+        self._explicit_run_id = run_id
         self.series = {}
         self.dropped = {}
         self.last_sequence = None
         self.session_id = None
 
+    def accepts_curve(self, run_id):
+        return run_id is None or self._explicit_run_id in (None, run_id)
+
     def ingest(self, message, *, copy_records=True):
         """copy_records=False consumes records detached from caller-owned data."""
         p = message['payload']
-        run_id = p.get('run_id') or message.get('session_id') or 'local-demo'
+        explicit_run_id = p.get('run_id')
+        if message['type'] == 'curve' and not self.accepts_curve(explicit_run_id):
+            return False
+        session = message.get('session_id')
+        if explicit_run_id is None and self.session_id in (None, session):
+            explicit_run_id = self._explicit_run_id
+        run_id = explicit_run_id or session or 'local-demo'
         if self.run_id != run_id:
             self.clear(run_id)
         sequence = message.get('sequence')
         if sequence is not None and self.last_sequence is not None and sequence <= self.last_sequence:
             return False
+        self._explicit_run_id = explicit_run_id
         self.last_sequence = sequence
-        self.session_id = message.get('session_id')
+        self.session_id = session
         now = self.clock()
         context = {key: deepcopy(p[key]) for key in
                    ('mode', 'step', 'agent_step', 'iteration', 'phase', 'episode', 'timestamp',

@@ -3,6 +3,9 @@ import bpy
 from ..diagnostics import report
 
 
+_OWNER_KEY = 'wfrl_diagnostic_details_owned'
+
+
 class WFRL_OT_DiagnosticDetails(bpy.types.Operator):
     bl_idname = 'wfrl.diagnostic_details'
     bl_label = 'Full Diagnostic Details'
@@ -13,8 +16,13 @@ class WFRL_OT_DiagnosticDetails(bpy.types.Operator):
         if context.area is None:
             self.report({'WARNING'}, 'Open details from a panel, or use Copy Error')
             return {'CANCELLED'}
-        document = bpy.data.texts.get('WFRL Diagnostic Details') or bpy.data.texts.new('WFRL Diagnostic Details')
-        document.clear()
+        document = next((text for text in bpy.data.texts
+                         if text.library is None and text.get(_OWNER_KEY)), None)
+        if document is None:
+            document = bpy.data.texts.new('WFRL Diagnostic Details')
+            document[_OWNER_KEY] = True
+        else:
+            document.clear()
         document.write('Return to the 3D view: Shift F5 (cursor over this editor).\n\n' + self.report_text)
         context.area.type = 'TEXT_EDITOR'
         context.area.spaces.active.text = document

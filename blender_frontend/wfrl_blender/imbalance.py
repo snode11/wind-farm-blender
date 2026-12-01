@@ -178,18 +178,25 @@ def latest_turn(row, time_s):
 
 
 def plot_enabled(scene):
-    return (scene.get('wfrl_scene_kind') != 'manual'
+    return selected_plot_data(scene) is not None
+
+
+def selected_plot_data(scene):
+    if (scene.get('wfrl_scene_kind') != 'manual'
             and getattr(scene, 'wfrl_farm_panel_page', None) == 'IMBALANCE'
-            and getattr(scene, 'wfrl_imbalance_curve', False))
+            and getattr(scene, 'wfrl_imbalance_curve', False)):
+        return plot_data(scene)
+    return None
 
 
 def plot_data(scene):
     from . import farm_flex, charts
     active = farm_flex.active_for(scene)
     data = getattr(active, 'imbalance', None)
+    if data is None:
+        return None
     tid, metric = scene.wfrl_imbalance_turbine, scene.wfrl_imbalance_metric
-    if (data is None or tid not in data['turbines']
-            or metric not in data['turbines'][tid]['metrics']):
+    if tid not in data['turbines'] or metric not in data['turbines'][tid]['metrics']:
         return None
     cache = active.imbalance_plots
     if (tid, metric) not in cache:

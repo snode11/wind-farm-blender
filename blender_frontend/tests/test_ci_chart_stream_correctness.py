@@ -54,6 +54,119 @@ def test_curve_episode_boundary_is_retained_even_when_time_increases(chart_histo
     assert [point.episode for point in points] == [0, 1]
 
 
+def _power_snapshot(sequence):
+    from test_animation_math import record
+    return dict(protocol_version=1, type='snapshot', session_id='ci-chart', sequence=sequence,
+                payload=dict(mode='replay', run_id='ci-run', step=sequence, episode=0,
+                             timestamp=dict(value=float(sequence), timebase='simulation_seconds'),
+                             turbines=[dict(turbine_id='T1', channels={'power': record(1., 'MW')})],
+                             farm={}))
+
+
+@pytest.mark.parametrize('entry', ['runtime', 'chart'])
+def test_late_curve_preserves_current_run_plot_and_export(chart_history, monkeypatch, entry):
+    from wfrl_blender import runtime
+    from wfrl_blender.state import FrontendState
+
+    scene = object()
+    monkeypatch.setattr(runtime, '_backend_scene', scene)
+    monkeypatch.setattr(runtime, '_state', FrontendState(session_id='ci-chart', run_id='ci-run'))
+    monkeypatch.setattr(charts, '_scene_histories', {})
+    current = _power_snapshot(1)
+    validate_message(current)
+    runtime._apply_messages([current])
+    plotted, raw = charts.history_for(scene), charts.raw_history_for(scene)
+    original = raw.snapshot()
+    revision = plotted.revision
+
+    late = _curve(2, [[2., 9.]])
+    late['payload']['run_id'] = 'old-run'
+    validate_message(late)
+    if entry == 'runtime':
+        runtime._apply_messages([late])
+    else:
+        charts.record_curve(late, scene=scene)
+    assert not raw.ingest(late)
+    assert plotted.revision == revision
+    assert [p.value for p in plotted.points('T1', 'power')] == [1.]
+    assert raw.snapshot() == original and raw.last_sequence == 1
+
+    for sequence in (3, 4):
+        curve = _curve(sequence, [[float(sequence), 2.]])
+        if sequence == 4:
+            del curve['payload']['run_id']
+        validate_message(curve)
+        runtime._apply_messages([curve])
+    assert raw.run_id == 'ci-run'
+    assert raw.series[('snapshot', None, 'T1', 'power')][0]['sequence'] == 1
+    assert [r['sequence'] for r in raw.series[('curve', None, 'T1', 'power')]] == [3, 4]
+    assert [p.value for p in plotted.points('T1', 'power')] == [1., 2., 2.]
+
+
+def test_untagged_frames_keep_the_run_confirmed_by_lifecycle(monkeypatch):
+    scene = object()
+    monkeypatch.setattr(charts, '_scene_histories', {})
+    charts.clear('ci-run', scene=scene)
+    first = _curve(1, [[1., .5]])
+    tagged = _power_snapshot(2)
+    untagged = _power_snapshot(3)
+    del first['payload']['run_id'], untagged['payload']['run_id']
+    for frame in (first, tagged, untagged):
+        validate_message(frame)
+        if frame['type'] == 'curve':
+            charts.record_curve(frame, scene=scene)
+        else:
+            charts.record_snapshot(frame, scene=scene)
+    raw = charts.raw_history_for(scene).snapshot()
+    assert raw['run_id'] == 'ci-run'
+    assert sorted((r['sequence'], r['run_id']) for series in raw['series'] for r in series['records']) == [
+        (1, 'ci-run'), (2, 'ci-run'), (3, 'ci-run')]
+    assert [p.value for p in charts.history_for(scene).points('T1', 'power')] == [.5, 1., 1.]
+
+
+def test_unix_curve_without_snapshot_labels_its_own_axis(chart_history):
+    message = _curve(1, [[1700000000., 2.], [1700000001., 3.]])
+    message['payload']['timestamp'] = dict(timebase='unix_seconds', value=1700000001.)
+    validate_message(message)
+    charts.record_curve(message)
+    data = charts._plot_data('power', 'T1')
+    assert data.timebase == 'unix_seconds'
+    assert data.bounds == (1700000000., 1700000001., 2., 3.)
+    blf = NS(size=lambda *_: None, dimensions=lambda _, text: (len(text) * 5, 10))
+    labels = [c[3] for c in charts._plot_commands(data, 1., 660., blf) if c[0] == 'label']
+    assert any('Unix' in label for label in labels)
+
+
+@pytest.mark.parametrize('curve_first', [False, True], ids=['snapshot-first', 'curve-first'])
+def test_mixed_curve_clocks_have_separate_segments_and_axes(chart_history, curve_first):
+    snapshot = _power_snapshot(2 if curve_first else 1)
+    curve = _curve(1 if curve_first else 2, [[1700000000., 2.], [1700000001., 3.]])
+    curve['payload']['timestamp'] = dict(timebase='unix_seconds', value=1700000001.)
+    later = _curve(3, [[3., 4.], [4., 5.]])
+    for message in ([curve, snapshot, later] if curve_first else [snapshot, curve, later]):
+        validate_message(message)
+        if message['type'] == 'snapshot':
+            charts.record_snapshot(message)
+        else:
+            charts.record_curve(message)
+    unix = [(1700000000., 2.), (1700000001., 3.)]
+    simulation = [(3., 4.), (4., 5.)]
+    expected = [unix, [(2., 1.), *simulation]] if curve_first else [[(1., 1.)], unix, simulation]
+    assert charts.segments(chart_history.points('T1', 'power')) == expected
+    data = charts._plot_data('power', 'T1')
+    blf = NS(size=lambda *_: None, dimensions=lambda _, text: (len(text) * 5, 10))
+    commands = charts._plot_commands(data, 1., 660., blf)
+    labels = [c[3] for c in commands if c[0] == 'label']
+    assert 'simulation_seconds' in labels and any('Unix' in label for label in labels)
+    strokes = [c[1] for c in commands if c[0] == 'line' and c[3] > 1]
+    assert sorted(map(len, strokes)) == sorted(map(len, expected))
+    for coords in strokes:
+        if len(coords) > 1:
+            assert coords[-1][0] - coords[0][0] > 5
+    records = charts.raw_history.series[('curve', None, 'T1', 'power')]
+    assert [r['timestamp']['timebase'] for r in records] == ['unix_seconds', 'simulation_seconds']
+
+
 @pytest.mark.parametrize(('source_age', 'validity'), [(29.99, 'valid'), (30., 'stale'), (31., 'stale')])
 def test_training_curve_respects_each_statistic_source_expiry(chart_history, source_age, validity):
     stats = {name: dict(value=2., validity='valid', unit='MW' if name == 'mean_power' else '',

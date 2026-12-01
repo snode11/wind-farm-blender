@@ -35,7 +35,10 @@ class WFRL_PT_WorkflowScene(bpy.types.Panel):
             inflow = data.get('inflow', {})
             layout.label(text=f"Requested: {inflow.get('speed')} m/s @ {inflow.get('direction')} deg")
             if data.get('backend') == 'fastfarm':
-                layout.label(text='FAST.Farm ignores requested direction', icon='INFO')
+                if inflow.get('live_direction'):
+                    layout.label(text='Live analytic wind starts from this direction', icon='INFO')
+                else:
+                    layout.label(text='Case generation aligns the layout to this direction', icon='INFO')
             if inflow.get('turbulence'):
                 layout.label(text='Turbulence box overrides requested speed', icon='INFO')
         layout.label(text='Terrain affects rendering only / SYNTH', icon='INFO')

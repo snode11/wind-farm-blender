@@ -5,7 +5,7 @@ plotting never interpolates over missing/invalid records or across unit changes.
 """
 from collections import OrderedDict, deque
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 import sys
 import uuid
@@ -63,6 +63,7 @@ class Point:
     validity: str
     provenance: object
     episode: object = None
+    timebase: str = 'simulation_seconds'
 
 
 def scalar(value):
@@ -85,15 +86,19 @@ class ChartHistory:
         self.last_step = None
         self.last_sequence = None
 
-    def ingest(self, message):
+    def ingest(self, message, *, run_id=None):
         payload = message.get('payload', message)
-        identity = (payload['mode'], payload['timestamp']['timebase'], payload.get('run_id'))
+        run_id = payload.get('run_id') or run_id
+        identity = (payload['mode'], payload['timestamp']['timebase'], run_id)
         session = message.get('session_id')
         step = payload['step']
         sequence = message.get('sequence')
         if session == self.session and identity == self.identity and sequence is not None and self.last_sequence is not None and sequence <= self.last_sequence:
             return False
-        if session != self.session or identity != self.identity or (self.last_step is not None and step < self.last_step):
+        # Curves can arrive before the first snapshot establishes its clock.
+        curve_identity = (payload['mode'], None, run_id)
+        if (session != self.session or self.identity not in (identity, curve_identity)
+                or (self.last_step is not None and step < self.last_step)):
             self.clear()
         self.session, self.identity = session, identity
         self.last_step, self.last_sequence = step, sequence
@@ -116,12 +121,13 @@ class ChartHistory:
                 point = Point(step, stamp['value'], value if validity == 'valid' else None,
                               record.get('unit', ''), record.get('fidelity', 'UNKNOWN'), validity,
                               _copy_metadata(record.get('provenance', {})),
-                              episode)
+                              episode, stamp['timebase'])
                 key = (tid, channel)
                 values = self.series.get(key)
                 if values is None:
                     values = self.series[key] = deque(maxlen=self.capacity)
-                if values and values[-1].step == step and values[-1].episode == point.episode:
+                if (values and values[-1].step == step and values[-1].episode == point.episode
+                        and values[-1].timebase == point.timebase):
                     if values[-1] != point:
                         values[-1] = point
                         changed = True
@@ -143,13 +149,13 @@ def _plottable(point):
     return point.validity == 'valid' and scalar(point.value) and scalar(point.time)
 
 
-def segments(points):
-    """Split gaps, episode/time resets and source/unit changes."""
+def segments(points, *, timebase=None):
+    """Split at gaps and changes of clock, episode, fidelity or unit."""
     result, current, previous = [], [], None
     previous_time = None
     for point in points:
-        signature = (point.unit, point.fidelity, point.episode)
-        valid = _plottable(point)
+        signature = (point.unit, point.fidelity, point.episode, point.timebase)
+        valid = _plottable(point) and (timebase is None or point.timebase == timebase)
         if (not valid or (previous is not None and signature != previous)
                 or (previous_time is not None and point.time < previous_time)):
             if current:
@@ -227,8 +233,9 @@ def clear(run_id=None, *, scene=None):
 
 
 def record_snapshot(message, *, scene=None):
-    raw_history_for(scene).ingest(dict(message, type='snapshot'))
-    return history_for(scene).ingest(message)
+    raw = raw_history_for(scene)
+    raw.ingest(dict(message, type='snapshot'))
+    return history_for(scene).ingest(message, run_id=raw.run_id)
 
 
 def record_training(message, *, scene=None):
@@ -245,15 +252,21 @@ def record_training(message, *, scene=None):
             validity = 'stale'
         value = record['value'] if validity == 'valid' and scalar(record['value']) else None
         point = Point(p['step'], p['timestamp']['value'], value, record['unit'], record['fidelity'],
-                      validity, deepcopy(record['provenance']))
+                      validity, deepcopy(record['provenance']), timebase=p['timestamp']['timebase'])
         history.series.setdefault((FARM, key), deque(maxlen=600)).append(point)
 
 
 def record_curve(message, *, scene=None):
     """Keep missing records and episode boundaries as gaps without changing raw data."""
-    history = history_for(scene)
-    raw_history_for(scene).ingest(message)
     p = message['payload']
+    raw = raw_history_for(scene)
+    if not raw.accepts_curve(p.get('run_id')):
+        return
+    raw.ingest(message)
+    history = history_for(scene)
+    if history.identity is None:
+        history.session = message.get('session_id')
+        history.identity = (p['mode'], None, raw.run_id)
     record = p['data']
     validity = record['validity']
     if (validity == 'valid' and
@@ -267,7 +280,13 @@ def record_curve(message, *, scene=None):
     episode = p['episode'] if 'episode' in p else p.get('context', {}).get('episode')
     for stamp, value in samples:
         values.append(Point(p['step'], stamp, value if validity == 'valid' else None,
-                            record['unit'], record['fidelity'], validity, deepcopy(record['provenance']), episode))
+                            record['unit'], record['fidelity'], validity, deepcopy(record['provenance']),
+                            episode, p['timestamp']['timebase']))
+
+
+def farm_source_label(manifest):
+    source = manifest.get('source')
+    return source if isinstance(source, str) and source.strip() else 'UNKNOWN'
 
 
 def record_farm(time_s, poses, manifest, extra=None, *, scene=None):
@@ -282,14 +301,15 @@ def record_farm(time_s, poses, manifest, extra=None, *, scene=None):
         state.sequence += 1
         sequence, run_id = state.sequence, state.run_id
         chart, raw = state.history, state.raw
-    provenance = {'source': manifest.get('source','FAST.Farm'), 'status': manifest['status'],
+    source_label = farm_source_label(manifest)
+    provenance = {'source': manifest.get('source', source_label), 'status': manifest['status'],
                   'policy_sha256': manifest.get('policy', {}).get('sha256'),
                   'geometry_sha256': manifest['files']['geometry.npz'],
                   'pitch': 'mean of three measured blade pitches'}
     flat_provenance = all(type(value) in (str, int, float, bool, type(None)) for value in provenance.values())
     def record(value, unit):
         return dict(value=float(value), unit=_copy_metadata(unit), validity='valid', error=None,
-                    fidelity='FAST.Farm', source_age_seconds=0., stale_after_seconds=2.,
+                    fidelity=source_label, source_age_seconds=0., stale_after_seconds=2.,
                     provenance=provenance.copy() if flat_provenance else deepcopy(provenance))
     turbines = []
     for tid, pose in zip(manifest['turbine_ids'], poses):
@@ -359,6 +379,7 @@ class _PlotData:
     channel: str
     selected: str
     title: str = ''
+    additional_axes: tuple = ()
 
 
 class _PlotResources:
@@ -410,18 +431,29 @@ def _plot_data(channel, selected, scene=None):
         all_ids = tuple(series_id(tid, key) for tid in all_ids for key in GROUPS[channel])
     else:
         series = tuple((tid, history.points(tid, channel)) for tid in ids)
-    available = [point for _, points in series for point in points if _plottable(point)]
-    bounds = None
-    if available:
-        bounds = (min(p.time for p in available), max(p.time for p in available),
-                  min(p.value for p in available), max(p.value for p in available))
-    data = _PlotData(
-        tuple((tid, tuple(tuple(segment) for segment in segments(points)),
-               '/'.join(sorted({p.fidelity for p in points if _plottable(p)})) or 'UNKNOWN')
-              for tid, points in series),
-        all_ids, tuple(sorted({p.unit for p in available})), bounds,
-        'unix_seconds' if channel in STAT_LABELS else (history.identity[1] if history.identity else 'simulation_seconds'),
-        channel, selected)
+    by_clock = {}
+    for _, points in series:
+        for point in points:
+            if _plottable(point):
+                by_clock.setdefault(point.timebase, []).append(point)
+    axes = []
+    for timebase, available in (by_clock or {'': []}).items():
+        bounds = None
+        if available:
+            bounds = (min(p.time for p in available), max(p.time for p in available),
+                      min(p.value for p in available), max(p.value for p in available))
+        runs = []
+        for tid, points in series:
+            sources = {p.fidelity for p in points if p.timebase == timebase and _plottable(p)}
+            if len(by_clock) > 1 and not sources:
+                continue
+            lines = tuple(tuple(line) for line in segments(points, timebase=timebase))
+            runs.append((tid, lines, '/'.join(sorted(sources)) or 'UNKNOWN'))
+        axes.append(_PlotData(tuple(runs), all_ids, tuple(sorted({p.unit for p in available})),
+                              bounds, timebase, channel, selected))
+    data = axes[0]
+    if len(axes) > 1:
+        data = replace(data, additional_axes=tuple(axes[1:]))
     _data_cache[key] = data
     if len(_data_cache) > _CACHE_LIMIT:
         _data_cache.popitem(last=False)
@@ -437,20 +469,38 @@ def tick_labels(ticks):
     return tuple(str(value) for value in ticks)
 
 
-def _plot_commands(data, scale, panel_width, blf):
-    """Build geometry and text layout once for the selected data and dimensions."""
+def _plot_commands(data, scale, panel_width, blf, region_height=None):
+    """Give each observed clock its own axes within the viewport."""
+    axes = (data, *data.additional_axes)
+    columns = min(len(axes), max(1, int(panel_width // (230 * scale))))
+    rows = math.ceil(len(axes) / columns)
+    gap = 8 * scale
+    width = (panel_width - (columns - 1) * gap) / columns
+    height = 246 * scale  # Full plot with a two-row legend.
+    if region_height is not None:
+        height = min(height, (region_height - 24 * scale - (rows - 1) * gap) / rows)
+    axis_scale = min(scale, height / 172)  # Keep room for ticks and a 44-pixel plot.
+    commands = []
+    for index, axis in enumerate(axes):
+        x = 12 * scale + (index % columns) * (width + gap)
+        y = 12 * scale + (rows - 1 - index // columns) * (height + gap)
+        commands.extend(_axis_commands(axis, axis_scale, width, height, x, y, blf))
+    return tuple(commands)
+
+
+def _axis_commands(data, scale, panel_width, panel_height, x, y, blf):
     commands = []
     def label(x, y, text, color=(.95, .97, 1, 1), size=11):
         commands.append(('label', x, y, text, color, size * scale))
     def line(coords, color, thickness=1, kind='LINE_STRIP'):
         commands.append(('line', coords, color, thickness, kind))
-    x, y = 12 * scale, 12 * scale
     left, bottom = x + 66 * scale, y + 54 * scale
-    width, height = panel_width - 92 * scale, 118 * scale
+    width = panel_width - 92 * scale
     columns = max(1, int((panel_width - 24 * scale) // (175 * scale)))
     # Every selected series is drawn; only the legend is limited to two rows.
     shown = data.series[:columns * 2]
     rows = max(1, math.ceil(len(shown) / columns))
+    height = min(118 * scale, panel_height - (88 + rows * 20) * scale)
     top = bottom + height + (rows * 20 + 34) * scale
     line([(x,y),(x+panel_width,y),(x+panel_width,top),(x,y),(x+panel_width,top),(x,top)],
          (.025,.041,.061,.96), kind='TRIS')
@@ -566,7 +616,7 @@ def _plot_resources(context, data, scale, panel_width, gpu, blf, batch_for_shade
     # Only a draw callback may construct GPU resources, in its owning window.
     shader = gpu.shader.from_builtin('UNIFORM_COLOR')
     commands = []
-    for command in _plot_commands(data, scale, panel_width, blf):
+    for command in _plot_commands(data, scale, panel_width, blf, context.region.height):
         if command[0] == 'line':
             _, coords, color, thickness, kind = command
             commands.append(('line', batch_for_shader(shader, kind, {'pos': coords}), color, thickness))
@@ -593,8 +643,10 @@ def draw_plot():
         return
     _prune_plot_resources(context)
     from . import imbalance
-    response_plot = imbalance.plot_enabled(scene)
-    if scene.get('wfrl_scene_kind') == 'manual' or not (scene.wfrl_chart_visible or response_plot):
+    if scene.get('wfrl_scene_kind') == 'manual':
+        return
+    data = imbalance.selected_plot_data(scene)
+    if data is None and not scene.wfrl_chart_visible:
         return
     scale = max(1., context.preferences.system.ui_scale)
     region_width = region.width
@@ -604,11 +656,8 @@ def draw_plot():
     if panel_width < 280 * scale or region.height < 300 * scale:
         _forget_resources(_owner_key(_owner(context)))
         return
-    data = (imbalance.plot_data(scene) if response_plot else
-            _plot_data(scene.wfrl_chart_channel, scene.wfrl_selected_turbine, scene))
     if data is None:
-        _forget_resources(_owner_key(_owner(context)))
-        return
+        data = _plot_data(scene.wfrl_chart_channel, scene.wfrl_selected_turbine, scene)
     resources = _plot_resources(context, data, scale, panel_width, gpu, blf, batch_for_shader)
     if resources is None:
         return

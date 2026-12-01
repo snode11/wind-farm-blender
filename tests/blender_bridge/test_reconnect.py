@@ -1,5 +1,6 @@
 """Single-owner handover preserves command watermarks and bounds waiting sockets."""
 from collections import deque
+import errno
 import socket
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -77,6 +78,47 @@ def connected_owner(server, listener):
     server.poll()
     assert receive(peer)['type'] == 'hello_ack'
     return connection, peer
+
+
+def test_aborted_accept_preserves_owner_job_and_next_handshake(bridge, monkeypatch):
+    server, listener, _ = bridge
+    owner, peer = connected_owner(server, listener)
+    session = server.session
+    trainer = SimpleNamespace(runtime=None, error=None, running=True)
+    session._trainer = trainer
+    session.lifecycle('RUNNING')
+    session.poll()
+    stop = Mock(wraps=session.stop)
+    monkeypatch.setattr(session, 'stop', stop)
+    accept = listener.accept
+    monkeypatch.setattr(listener, 'accept', Mock(side_effect=ConnectionAbortedError(
+        errno.ECONNABORTED, 'incoming peer aborted')))
+    try:
+        peer.sendall(command(session.session_id, 1))
+        server.poll()
+        assert receive(peer)['payload']['run_status'] == 'RUNNING'
+        assert server.client is owner and server.ready and not server.closed
+        monkeypatch.setattr(listener, 'accept', accept)
+        replacement, resumed = listener.connect()
+        resumed.sendall(hello(session.session_id))
+        peer.shutdown(socket.SHUT_WR)
+        server.poll()
+        server.poll()
+        ack = receive(resumed)['payload']
+        assert ack['resumed'] and ack['worker_alive'] and ack['run_status'] == 'RUNNING'
+        assert server.client is replacement
+        stop.assert_not_called()
+    finally:
+        trainer.running = False
+
+
+def test_invalid_listener_still_raises_from_poll(bridge, monkeypatch):
+    server, listener, _ = bridge
+    failure = OSError(errno.EBADF, 'invalid listener')
+    monkeypatch.setattr(listener, 'accept', Mock(side_effect=failure))
+    with pytest.raises(OSError) as caught:
+        server.poll()
+    assert caught.value is failure
 
 
 @pytest.mark.parametrize('name,event', [('session.sync', 'lifecycle'), ('channel.set', 'error')])

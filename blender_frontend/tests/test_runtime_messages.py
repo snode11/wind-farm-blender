@@ -57,6 +57,18 @@ def test_curve_messages_reach_chart_history(backend):
     assert backend.recorded.curves == [curve]
 
 
+def test_only_current_curves_reach_history_after_lifecycle_switch(backend):
+    backend.batch.extend([
+        message('lifecycle', 2, dict(run_status='RUNNING', mode='interactive_training',
+                                     capabilities=['pause'], run_id='r2')),
+        message('curve', 3, dict(run_id='r1', points=[])),
+        message('curve', 4, dict(run_id='r2', points=[])),
+    ])
+    runtime.tick()
+    assert backend.ui.run_id == 'r2'
+    assert backend.recorded.curves == [backend.batch[-1]]
+
+
 def test_matching_rejection_clears_pending_command_and_reports(backend, monkeypatch):
     monkeypatch.setattr(runtime, '_pending_command', 'pause')
     monkeypatch.setattr(runtime, '_pending_command_sequence', 7)

@@ -1,6 +1,7 @@
 """Native workflow configuration; launch options map directly to existing backends."""
 import bpy
 from .. import runtime
+from ..home_state import can_start
 from ..preferences import get_preferences
 
 
@@ -59,7 +60,8 @@ class WFRL_OT_LoadConfiguredScene(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        return runtime.configuration_editable() and runtime.get_state().connection == 'CONNECTED'
+        return (runtime.get_state().connection == 'CONNECTED' and runtime.configuration_editable()
+                and can_start('replace_scene', context.scene)[0])
 
     def execute(self, context):
         try:

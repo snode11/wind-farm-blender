@@ -295,9 +295,12 @@ def test_response_plot_reuses_resources_and_returns_to_telemetry(plot, monkeypat
     resources = next(iter(charts._resource_cache.values()))
     assert resources.data is data
     before = plot.calls['batch']
+    plot.labels.clear()
+    scene.wfrl_chart_visible = False
     charts.draw_plot()
     assert plot.calls['batch'] == before
     assert 'Offline blade comparison' in plot.labels
+    scene.wfrl_chart_visible = True
     scene.wfrl_farm_panel_page = 'RADAR'
     _record_snapshot(plot, snapshot(1))
     charts.draw_plot()
@@ -306,4 +309,36 @@ def test_response_plot_reuses_resources_and_returns_to_telemetry(plot, monkeypat
     scene.wfrl_farm_panel_page = 'IMBALANCE'
     monkeypatch.setattr(imbalance, 'plot_data', lambda owner: None)
     charts.draw_plot()
+    assert next(iter(charts._resource_cache.values())).data.channel == 'power'
+    scene.wfrl_chart_visible = False
+    charts.draw_plot()
     assert not charts._resource_cache
+
+
+@pytest.mark.parametrize('available', ['no replay', 'missing turbine', 'missing metric'])
+def test_stale_imbalance_selection_keeps_selected_telemetry(plot, monkeypatch, available):
+    from wfrl_blender import farm_flex
+
+    scene = plot.context.scene
+    scene.wfrl_scene_kind = 'live' if available == 'no replay' else 'clearance_replay'
+    scene.wfrl_farm_panel_page = 'IMBALANCE'
+    scene.wfrl_imbalance_curve = True
+    scene.wfrl_imbalance_turbine, scene.wfrl_imbalance_metric = 'T1', 'root_Fx'
+    scene.wfrl_selected_turbine = 'T1'
+    turbines = {'T2' if available == 'missing turbine' else 'T1': {'metrics': {'tip_x': {}}}}
+    active = None if available == 'no replay' else SimpleNamespace(imbalance={'turbines': turbines})
+    monkeypatch.setattr(farm_flex, 'active_for', lambda owner: active if owner is scene else None)
+    _record_snapshot(plot, snapshot(1, value=1.))
+    _record_snapshot(plot, snapshot(2, value=2.))
+    charts.draw_plot()
+    assert plot.calls['draw'] > 0
+    resource, = charts._resource_cache.values()
+    assert resource.data.series == (('T1', (((.1, 1.), (.2, 2.)),), 'DIRECT'),)
+    assert resource.data.channel == 'power' and resource.data.units == ('MW',)
+
+    scene.wfrl_chart_visible = False
+    charts._prune_plot_resources(plot.context)
+    assert not charts._resource_cache
+    before = plot.calls['draw']
+    charts.draw_plot()
+    assert plot.calls['draw'] == before

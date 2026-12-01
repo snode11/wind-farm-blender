@@ -33,6 +33,7 @@ class FlorisDemoSession:
         self._driver_factory = driver_factory
         self.runtime = None
         self._driver = None
+        self._close_lock = threading.Lock()
         self._thread = None
         self._stop = threading.Event()
         self._paused = threading.Event()
@@ -42,6 +43,10 @@ class FlorisDemoSession:
     @property
     def running(self):
         return self._thread is not None and self._thread.is_alive()
+
+    @property
+    def pending_cleanup_resources(self):
+        return ('driver',) if self._driver is not None else ()
 
     def latest(self):
         return self._latest
@@ -63,11 +68,19 @@ class FlorisDemoSession:
     def stop(self, timeout=120):
         self._stop.set()
         self._paused.clear()
-        if self.running and threading.current_thread() is not self._thread:
-            self._thread.join(timeout)
+        if self.running:
+            if threading.current_thread() is not self._thread:
+                self._thread.join(timeout)
+        else:
+            self._close_driver()
+
+    def _close_driver(self):
+        with self._close_lock:
+            if self._driver is not None:
+                self._driver.close(drain_cap=0)
+                self._driver = None
 
     def _run(self):
-        driver = None
         try:
             factory = self._driver_factory
             if factory is None:
@@ -105,11 +118,8 @@ class FlorisDemoSession:
         except Exception as exc:
             self.error = str(exc) or type(exc).__name__
         finally:
-            if driver is not None:
-                try:
-                    driver.close(drain_cap=0)
-                except Exception as exc:
-                    cleanup = 'FLORIS cleanup failed: ' + (str(exc) or type(exc).__name__)
-                    self.error = self.error + '; ' + cleanup if self.error else cleanup
-                else:
-                    self._driver = None
+            try:
+                self._close_driver()
+            except Exception as exc:
+                cleanup = 'FLORIS cleanup failed: ' + (str(exc) or type(exc).__name__)
+                self.error = self.error + '; ' + cleanup if self.error else cleanup

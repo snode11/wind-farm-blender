@@ -3,6 +3,15 @@ from pathlib import Path
 import unicodedata
 
 
+def owns_backend_scene(scene):
+    from .. import runtime
+    try:
+        owner = runtime.backend_scene()
+        return owner is not None and owner == scene
+    except (ValueError, ReferenceError):
+        return False
+
+
 def message(layout, text, icon='INFO', *, context=None, max_lines=None):
     if context is None:
         import bpy

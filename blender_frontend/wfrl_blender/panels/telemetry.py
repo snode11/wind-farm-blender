@@ -2,6 +2,7 @@
 import bpy
 from .. import runtime, charts
 from .diagnostics import draw_diagnostic
+from .ui_helpers import owns_backend_scene
 
 
 class WFRL_OT_select_telemetry_curve(bpy.types.Operator):
@@ -51,11 +52,7 @@ class WFRL_PT_live_telemetry(bpy.types.Panel):
         row.operator('wfrl.export_history', icon='EXPORT')
         layout.label(text=scene.get('wfrl_history_export_status', 'History export ready'))
         state = runtime.kinematics
-        try:
-            owner = runtime.backend_scene()
-        except (ValueError, ReferenceError):
-            owner = None
-        owned = owner is not None and owner == scene
+        owned = owns_backend_scene(scene)
         data = state.snapshot if owned else None
         if not data:
             layout.label(text='WAITING / no backend snapshot')

@@ -85,6 +85,37 @@ def test_removed_owner_cards_keep_snapshot_hidden(live_cards):
     assert not any(text.startswith('Step ') for text in labels)
 
 
+def test_safety_history_follows_telemetry_scene_ownership(frontend_module, live_cards, monkeypatch):
+    from wfrl_blender.protocol import validate_message
+    from test_animation_math import record
+
+    panel = frontend_module('wfrl_blender.panels.safety').WFRL_PT_WorkflowSafety
+    event = dict(protocol_version=1, type='safety_event', session_id='s', sequence=1,
+                 payload=dict(event_id='owner-warning', severity='warning', message='Owner only', turbine_id='T1',
+                              mode='demo', step=1, timestamp=dict(value=1., timebase='simulation_seconds'),
+                              data=record({'rule': 'yaw_limit'}, '', stale_after_seconds=10)))
+    validate_message(event)
+    monkeypatch.setattr(runtime, 'backend_events', [])
+    monkeypatch.setattr(runtime, 'safety_events', [])
+    runtime._apply_messages([event])
+
+    def safety_labels(scene):
+        live_cards.bpy.context.scene = scene
+        layout = Layout()
+        panel.draw(NS(layout=layout), live_cards.bpy.context)
+        return layout.labels
+
+    owner, other = live_cards.owner, live_cards.other
+    before = safety_labels(owner)
+    assert 'Retained events: 1 / 256' in before and 'Owner only' in before and 'yaw_limit: 1' in before
+    assert 'Safety events retained: 0' in labels_for(live_cards, other)
+    assert safety_labels(other) == ['No backend safety events for this scene']
+    assert safety_labels(owner) == before
+    live_cards.bpy.data.scenes.remove(owner)
+    assert safety_labels(other) == ['No backend safety events for this scene']
+    assert runtime.safety_events == [event]
+
+
 def test_selected_native_group_precedes_core_cards_and_hides_other_groups(live_cards):
     owner = live_cards.owner
     owner.wfrl_chart_channel = 'tip_dx'

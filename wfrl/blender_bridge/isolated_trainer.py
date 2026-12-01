@@ -68,16 +68,30 @@ class IsolatedTrainer:
     def running(self):
         return bool((self._thread and self._thread.is_alive()) or self._group_alive())
 
+    @property
+    def pending_cleanup_resources(self):
+        retained = []
+        if self._directory is not None:
+            retained.append('worker directory')
+        if self._cases:
+            retained.append('case directories')
+        if self._connection is not None:
+            retained.append('IPC connection')
+        if self._listener is not None:
+            retained.append('IPC listener')
+        return retained
+
     def start(self):
         if self.running:
             return
+        if self.pending_cleanup_resources:
+            raise RuntimeError('Interactive worker cleanup unconfirmed; restart blocked')
         from wfrl.scene.schema import dump_scene
         self.error = None
         self._cancelled = False
         self._channels = []
         self._channel_states.clear()
         self._thread = self._process = self._processes = None
-        self._listener = self._connection = None
         self._directory = tempfile.TemporaryDirectory(prefix='wfrl-interactive-')
         try:
             scene_path = str(Path(self._directory.name) / 'scene.yaml')
@@ -107,11 +121,7 @@ class IsolatedTrainer:
             except Exception as cleanup:
                 exc.add_note('Interactive worker cleanup failed: ' + str(cleanup))
             finally:
-                if self._listener is not None:
-                    try:
-                        self._listener.close()
-                    except OSError as cleanup:
-                        exc.add_note('Interactive listener cleanup failed: ' + str(cleanup))
+                self._close_sockets()
             raise
 
     def _record_error(self, message):
@@ -122,10 +132,11 @@ class IsolatedTrainer:
 
     def _send(self, command, **values):
         with self._write_lock:
-            if self._connection is None:
+            connection = self._connection
+            if connection is None:
                 return
             try:
-                self._connection.sendall((json.dumps(dict(command=command, **values)) + '\n').encode())
+                connection.sendall((json.dumps(dict(command=command, **values)) + '\n').encode())
             except OSError:
                 if not self._cancelled:
                     self._record_error('Interactive worker command connection closed')
@@ -165,17 +176,24 @@ class IsolatedTrainer:
             if not self._cancelled:
                 self._record_error(f'Interactive worker transport: {exc}')
         finally:
-            for resource in (self._connection, self._listener):
-                if resource is not None:
-                    try:
-                        resource.close()
-                    except OSError as exc:
-                        self._record_error(f'Interactive worker socket cleanup failed: {exc}')
+            self._close_sockets()
             try:
                 if not self._group_alive():
                     self._cleanup()
             except Exception as exc:
                 self._record_error(f'Interactive worker cleanup failed: {exc}')
+
+    def _close_sockets(self):
+        with self._cleanup_lock:
+            for name in ('_connection', '_listener'):
+                resource = getattr(self, name)
+                if resource is not None:
+                    try:
+                        resource.close()
+                    except OSError as exc:
+                        self._record_error(f'Interactive worker socket cleanup failed: {exc}')
+                    else:
+                        setattr(self, name, None)
 
     def _cleanup(self):
         with self._cleanup_lock:
@@ -185,17 +203,23 @@ class IsolatedTrainer:
         # Only this worker's reported immediate FAST.Farm case directories.
         root = Path(__file__).resolve().parents[2] / '__simul__' / 'fastfarm'
         for name in tuple(self._cases):
-            path = Path(name).resolve()
-            if path.parent == root.resolve() and path.is_dir():
-                shutil.rmtree(path)
-            self._cases.discard(name)
+            try:
+                path = Path(name).resolve()
+                if path.parent == root.resolve() and path.is_dir():
+                    shutil.rmtree(path)
+            except OSError as exc:
+                self._record_error(f'Interactive worker case cleanup failed: {exc}')
+            else:
+                self._cases.discard(name)
         if self._directory is not None:
             self._directory.cleanup()
+            self._directory = None
 
     def stop(self, timeout=120):
         self._remember_children()
         self._cancelled = True
-        self._send('stop')
+        if self._thread is not None and self._thread.is_alive():
+            self._send('stop')
         # Allow short natural cleanup; never drain a whole long training budget.
         deadline = time.monotonic() + min(2.0, max(0., timeout))
         while self.running and time.monotonic() < deadline:
@@ -213,4 +237,7 @@ class IsolatedTrainer:
             self._thread.join(3)
         if self.running:
             raise RuntimeError('Interactive worker cleanup unconfirmed; restart blocked')
+        self._close_sockets()
         self._cleanup()
+        if self.pending_cleanup_resources:
+            raise RuntimeError('Interactive worker cleanup unconfirmed; restart blocked')

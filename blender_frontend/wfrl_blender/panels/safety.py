@@ -2,6 +2,7 @@
 from collections import Counter
 import bpy
 from .. import runtime
+from .ui_helpers import owns_backend_scene
 
 
 class WFRL_PT_WorkflowSafety(bpy.types.Panel):
@@ -14,9 +15,10 @@ class WFRL_PT_WorkflowSafety(bpy.types.Panel):
 
     def draw(self, context):
         layout = self.layout
-        events = [item.get('payload', item) for item in runtime.safety_events]
+        events = ([item.get('payload', item) for item in runtime.safety_events]
+                  if owns_backend_scene(context.scene) else [])
         if not events:
-            layout.label(text='No backend safety events received')
+            layout.label(text='No backend safety events for this scene')
             return
         counts = Counter((event.get('data', {}).get('value') or {}).get('rule', 'unknown') for event in events)
         layout.label(text=f'Retained events: {len(events)} / 256')

@@ -577,7 +577,7 @@ def _on_hello_ack(message, payload, batch):
         kinematics = KinematicState()
         safety_events.clear()
         from . import charts
-        charts.clear(scene=_backend_scene)
+        charts.clear(payload.get('run_id'), scene=_backend_scene)
     _state.synchronize(message['session_id'], payload['run_status'],
                        payload['mode'], payload['capabilities'],
                        state_revision=payload.get('state_revision'),
@@ -609,6 +609,8 @@ def _on_training_stats(message, payload, batch):
 
 
 def _on_curve(message, payload, batch):
+    if payload.get('run_id') is not None and not _belongs_to_run(payload):
+        return
     from . import charts
     charts.record_curve(message, scene=_backend_scene)
 

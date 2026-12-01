@@ -88,4 +88,7 @@ def draw(layout, scene):
                      '叶尖使用随变桨的根系 xyz；叶根载荷包含结构动力学作用。',
                      '风况、转速、变桨变化尚未分离；当前无故障阈值。'):
             message(details, text)
-        message(details, '保存的 OpenFAST 输出：' + row['source']['file'])
+        filename = row['source'].get('file')
+        if not isinstance(filename, str) or not filename.strip():
+            filename = '未提供檔名'
+        message(details, '保存的 OpenFAST 输出：' + filename)

@@ -1,5 +1,6 @@
 """Bounded progress delivery and reliable lifecycle handling across disconnects."""
 import queue
+from functools import partial
 import socket
 import sys
 import threading
@@ -20,6 +21,44 @@ from wfrl.blender_bridge.training_progress import interactive_progress
 def scene():
     return SimpleNamespace(turbines=[SimpleNamespace(id='A'), SimpleNamespace(id='B')],
                            dt=3., backend='fastfarm', to_dict=lambda: None)
+
+
+@pytest.mark.parametrize('failure', ['missing_mpiexec', 'trainer_start'])
+def test_start_failure_rejects_command_and_keeps_session_usable(tmp_path, monkeypatch, failure):
+    from wfrl.blender_bridge import isolated_trainer
+    from wfrl.scene.schema import load_scene
+
+    factory = partial(isolated_trainer.IsolatedTrainer, mpi_launcher=str(tmp_path / 'missing-mpiexec'))
+    session = BackendSession(load_scene('scenes/turb3_ctrl3.yaml'), trainer_factory=factory)
+    if failure == 'missing_mpiexec':
+        monkeypatch.setattr(isolated_trainer, 'socket', Mock())
+        detail = 'mpiexec'
+    else:
+        detail = 'worker thread unavailable'
+        monkeypatch.setattr(isolated_trainer.IsolatedTrainer, 'start', Mock(side_effect=RuntimeError(detail)))
+    server = BridgeServer(port=0, session=session)
+    peer = Peer(server)
+    try:
+        peer.connect()
+        owner = server.client
+        peer.command('run.start', mode='interactive_training')
+        messages = peer.until(lambda rows: any(m['type'] == 'lifecycle' and
+                              m['payload']['run_status'] == 'FAILED' for m in rows))
+        rejected, = [m['payload'] for m in messages if m['type'] == 'error']
+        assert rejected['code'] == 'COMMAND_REJECTED' and not rejected['fatal']
+        assert rejected['command_sequence'] == peer.command_sequence and detail in rejected['message']
+        states = [m['payload'] for m in messages if m['type'] == 'lifecycle']
+        assert [p['run_status'] for p in states] == ['STARTING', 'FAILED']
+        assert states[-1]['run_id'] == session.run_id and detail in states[-1]['reason']
+        assert states[-1]['cleanup_confirmed'] and not states[-1]['worker_alive']
+        peer.clear()
+        peer.command('session.sync')
+        sync = peer.until(lambda rows: bool(rows))[0]
+        assert sync['type'] == 'lifecycle' and sync['payload']['run_status'] == 'FAILED'
+        assert server.ready and server.client is owner and sync['session_id'] == peer.session_id
+    finally:
+        peer.close()
+        server.close()
 
 
 @pytest.mark.parametrize('field', ['dt', 'x', 'y', 'sensor'])

@@ -285,5 +285,25 @@ def test_curve_source_expiry_creates_gaps_without_rewriting_raw_observations(mon
     assert charts.raw_history.snapshot()['series'][0]['records'][0]['data'] == data
 
 
+@pytest.mark.parametrize('source,ids', [('OpenFAST', ['T1']), ('FAST.Farm', ['T1', 'T2', 'T3'])])
+def test_replay_source_matches_manifest_in_legend_and_export(monkeypatch, source, ids):
+    from wfrl_blender import charts
+    from wfrl_blender.history import export_document
+
+    monkeypatch.setattr(charts, '_scene_histories', {})
+    scene = object()
+    manifest = dict(source=source, interface_only=len(ids) == 1, turbine_ids=ids,
+                    status='REVIEW_ONLY', files={'geometry.npz': 'geometry'})
+    charts.record_farm(1., [(0., 0., 9., 0., 0., 0.)] * len(ids), manifest, scene=scene)
+    plot = charts._plot_data('rotor_speed', 'ALL', scene)
+    assert [(tid, legend) for tid, _, legend in plot.series] == [(tid, source) for tid in ids]
+    document = export_document(charts.raw_history_for(scene).snapshot())
+    speeds = [series['records'][0] for series in document['series'] if series['key'][-1] == 'rotor_speed']
+    assert [r['turbine_id'] for r in speeds] == ids
+    for record in speeds:
+        assert record['data']['fidelity'] == record['data']['provenance']['source'] == source
+        assert record['data']['provenance']['status'] == 'REVIEW_ONLY'
+
+
 if __name__ == '__main__':
     unittest.main()

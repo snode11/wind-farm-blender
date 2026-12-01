@@ -34,6 +34,10 @@ _STOP_TIMEOUT_REASON = 'Stop timeout: backend cleanup unconfirmed; restart block
 _LATE_CLEANUP_REASON = 'Stop timeout: backend cleanup finished after the stop deadline'
 
 
+class CommandRejected(RuntimeError):
+    """An operational command failed within the current protocol session."""
+
+
 def _aged_payload(payload, elapsed):
     payload = deepcopy(payload)
     def age(value):
@@ -247,13 +251,14 @@ class BackendSession:
         trainer = self._trainer
         if trainer is None:
             return None
-        runtime = getattr(trainer, 'runtime', None)
-        retained = []
-        # IsolatedTrainer exposes itself as a channel proxy, not a SceneRuntime.
-        if runtime is not None and runtime is not trainer:
-            retained.append('runtime')
-        if any(getattr(trainer, name, None) is not None for name in ('driver', '_driver')):
-            retained.append('driver')
+        retained = getattr(trainer, 'pending_cleanup_resources', None)
+        if retained is None:
+            retained = []
+            runtime = getattr(trainer, 'runtime', None)
+            if runtime is not None and runtime is not trainer:
+                retained.append('runtime')
+            if any(getattr(trainer, name, None) is not None for name in ('driver', '_driver')):
+                retained.append('driver')
         if retained:
             return 'Cleanup unconfirmed: trainer retains ' + '/'.join(retained) + '; restart blocked'
         return None
@@ -538,12 +543,23 @@ class BackendSession:
     def command(self, command):
         name, args = command['command'], command.get('arguments', {})
         with self._condition:
-            if name == 'run.stop': return self.stop(float(args.get('timeout_seconds', 120)))
+            if name == 'run.stop':
+                revision = self.state_revision
+                self.stop(float(args.get('timeout_seconds', 120)))
+                if self.state_revision == revision:
+                    self.lifecycle(self.status)
+                return
             if name == 'session.sync': return self.lifecycle(self.status)
             if (self.status == 'DRAINING' or (self._stop_worker is not None and self._stop_worker.is_alive())
                     or (self._stopping and self.alive())):
                 raise ValueError('Backend cleanup is still finishing')
-            if name == 'run.start': return self.start(args.get('mode', self.mode), args.get('options', {}))
+            if name == 'run.start':
+                try:
+                    return self.start(args.get('mode', self.mode), args.get('options', {}))
+                except (RuntimeError, ImportError) as exc:
+                    if self.status != 'FAILED' or self._overflowed:
+                        raise
+                    raise CommandRejected(str(exc) or type(exc).__name__) from exc
             if name == 'channel.set':
                 topic, enabled = args.get('topic'), args.get('enabled')
                 runtime = self._trainer.runtime if self._trainer is not None else None
@@ -629,7 +645,7 @@ class BackendSession:
                 error = self._backend_error()
                 if error:
                     self._fail(error)
-            if not self.alive():
+            if not self.alive() and not getattr(self._trainer, 'pending_cleanup_resources', ()):
                 if self.status == 'FAILED':
                     self.synchronization_state()
                     return

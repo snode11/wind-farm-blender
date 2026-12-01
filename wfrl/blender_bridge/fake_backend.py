@@ -10,6 +10,12 @@ class FakeTrainer:
         self._stop = threading.Event()
         self._thread = None
         self.error = None
+        self.runtime = None
+
+    @property
+    def running(self):
+        return self._thread is not None and self._thread.is_alive()
+
     def start(self):
         def run():
             try:

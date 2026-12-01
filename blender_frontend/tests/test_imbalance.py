@@ -1,4 +1,5 @@
 """Offline response identity, numerical meaning and playback-window contracts."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -396,6 +397,32 @@ class _ResponseLayout:
     def label(self, *, text='', **kwargs): self.labels.append(text)
     def prop(self, data, name, **kwargs): self.properties.append(name)
     def prop_enum(self, data, name, value, *, text='', **kwargs): self.choices.append((name, value, text))
+
+
+@pytest.mark.parametrize('filename', [None, '', '  ', 'Case.T1.out'])
+def test_source_details_allow_an_omitted_filename(tmp_path, frontend_module, monkeypatch, filename):
+    panel = frontend_module('wfrl_blender.panels.imbalance')
+    result = json.loads((ANALYSIS / 'results.json').read_bytes())
+    source = result['turbines']['T1']['source']
+    if filename is None:
+        del source['file']
+    else:
+        source['file'] = filename
+    raw = json.dumps(result, ensure_ascii=False).encode('utf-8')
+    (tmp_path / 'results.json').write_bytes(raw)
+    manifest = json.loads((ANALYSIS / 'manifest.json').read_bytes())
+    manifest['files']['results.json'] = hashlib.sha256(raw).hexdigest()
+    (tmp_path / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+    data = imbalance.read_package(tmp_path, SOURCE)
+
+    scene = SimpleNamespace(wfrl_imbalance_turbine='T1', wfrl_imbalance_metric='tip_x')
+    monkeypatch.setattr(farm_flex, 'active_for', lambda owner: SimpleNamespace(imbalance=data))
+    monkeypatch.setattr(panel.clearance_replay, 'sample', lambda owner: None)
+    monkeypatch.setattr(panel, 'message', lambda layout, text: layout.label(text=text))
+    layout = _ResponseLayout()
+    panel.draw(layout, scene)
+    expected = filename if filename and filename.strip() else '未提供檔名'
+    assert '保存的 OpenFAST 输出：' + expected in layout.labels
 
 
 @pytest.mark.parametrize('forces', [False, True])

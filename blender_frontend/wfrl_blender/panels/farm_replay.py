@@ -1,4 +1,4 @@
-"""One sidebar entry for the dedicated three-turbine recorded-result player."""
+"""Sidebar controls for the loaded farm replay package."""
 import bpy
 from .. import clearance_replay, farm_flex
 from .clearance import number, playback_control, selected_installation_label, dual_method_label
@@ -244,18 +244,21 @@ def draw_turbine_views(layout, scene):
 
 
 def draw_tools(layout, context):
+    from .. import charts
     scene = context.scene
     flex = farm_flex.active_for(scene)
+    turbine_ids = flex.manifest['turbine_ids']
+    source = charts.farm_source_label(flex.manifest)
+    status = flex.manifest['status']
     views = section(layout, 'wfrl_farm_tools_views', '机组、视角与云台')
     if views is not None:
         draw_views(views, context)
 
-    telemetry = section(layout, 'wfrl_farm_telemetry', '三机遥测、曲线与导出')
+    telemetry = section(layout, 'wfrl_farm_telemetry', '遥测、曲线与导出 · ' + ' / '.join(turbine_ids))
     if telemetry is not None:
         telemetry.prop(scene, 'wfrl_channel_telemetry', text='采样遥测与曲线')
-        from .. import charts
         chart_history = charts.history_for(scene)
-        for tid in flex.readers:
+        for tid in turbine_ids:
             card = telemetry.box()
             card.label(text=tid)
             for key in ('yaw', 'pitch', 'rotor_speed', 'power', 'torque', 'load'):
@@ -266,7 +269,7 @@ def draw_tools(layout, context):
         telemetry.label(text='风场功率：' + (f'{power[-1].value:.2f} MW' if power and power[-1].value is not None else '—'))
         telemetry.label(text='变桨为三叶片平均；载荷为 B1 叶根弯矩')
         telemetry.label(text='奖励未记录；不填补缺失通道')
-        telemetry.label(text='FAST.Farm / REVIEW_ONLY · 关闭采样时读数冻结')
+        telemetry.label(text=f'{source} / {status} · 关闭采样时读数冻结')
         telemetry.prop(scene, 'wfrl_chart_visible', text='显示曲线')
         telemetry.prop(scene, 'wfrl_chart_channel', text='曲线通道')
         telemetry.prop(scene, 'wfrl_selected_turbine', text='曲线机组')
@@ -296,11 +299,12 @@ def draw_tools(layout, context):
     data = section(layout, 'wfrl_farm_data', '数据来源与重新加载')
     if data is not None:
         if flex.manifest.get('interface_only'):
-            data.label(text='OpenFAST · 单机接口验证 · REVIEW_ONLY')
+            scope = '单机接口验证' if len(turbine_ids) == 1 else '接口验证'
+            data.label(text=f'{source} · {scope} · {status}')
             data.label(text='8 m/s 恒定风 · 规定 9 rpm')
         else:
-            data.label(text='FAST.Farm · 离线结果 · REVIEW_ONLY')
-            data.label(text='三机随机阵风 · 九片叶片独立形变')
+            data.label(text=f'{source} · 离线结果 · {status}')
+            data.label(text=f'{len(turbine_ids)} 台机组随机阵风 · {3 * len(turbine_ids)} 片叶片独立形变')
             data.label(text='MAPPO 控制偏航；基线负责转矩、变桨')
         data.label(text='轨迹为形变网格叶尖位置，非相机测量')
         data.label(text="红 / 绿 / 蓝：叶片 1 / 2 / 3")
@@ -359,7 +363,7 @@ def draw(layout, context, *, show_playback=True):
                 from ..turbine_geometry import model_label
                 model.label(text='单机预弯接口验证' if flex.manifest.get('interface_only')
                             else model_label(flex.model) + ' · BeamDyn')
-            model.label(text='外形切换复用同一份保存运动，不重跑 FAST.Farm')
+            model.label(text='外形切换复用同一份保存运动')
     tabs = layout.column(align=True)
     for pages in (('DEFLECTION', 'RADAR', 'IMBALANCE'), ('VIDEO', 'TOOLS')):
         row = tabs.row(align=True)
@@ -673,7 +677,7 @@ class WFRL_OT_FarmSplitView(bpy.types.Operator):
 
 
 class WFRL_PT_FarmFlex(bpy.types.Panel):
-    bl_label='三机 MAPPO 回放'
+    bl_label='风机结果回放'
     bl_idname='WFRL_PT_FarmFlex'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'
