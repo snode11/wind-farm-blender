@@ -11,20 +11,42 @@ from scripts.lidar._atomic_output import new_directory
 import sys
 import numpy as np
 
-from scripts.experiments.calib_blade_flex import read_fast_out
-from wfrl.blender_bridge.blade_flex_export import fit_sections
 from wfrl.lidar.physics import read_surface, first_hit, tip_reference
 from wfrl.lidar.moving_tower import horizontal_clearance, background_hit
 from wfrl.lidar.physics import Calibration
 from wfrl.lidar.physics import simplified_estimate
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT/'blender_frontend'))
-from wfrl_blender.deflection import rigid_frame, beamdyn_root_frame
-from wfrl_blender.turbine_geometry import geometry_data
+def probe_first_return(origin, direction, blade_id, surfaces, tower, tower_triangles, calibration,
+                       *, ambiguity_m=None):
+    """Classify the nearest surface before applying the target blade's range gate."""
+    candidates = []
+    for other, (points, triangles) in enumerate(surfaces, 1):
+        hit = first_hit(origin, direction, points, triangles)
+        if hit:
+            candidates.append((hit[0], hit[1], 'valid' if other == blade_id else 'other_blade'))
+    background = background_hit(origin, direction, tower, tower_triangles)
+    if background:
+        candidates.append(background)
+    if not candidates:
+        return None, None, 'no_return'
+    distance, point, reason = min(candidates, key=lambda candidate: candidate[0])
+    if ambiguity_m is not None and any(kind != reason and abs(d - distance) <= ambiguity_m
+                                       for d, _, kind in candidates):
+        raise ValueError('Competing first returns within the saved surface fit error')
+    if reason == 'valid' and not calibration.min_range_m <= distance <= calibration.max_range_m:
+        reason = 'out_of_range'
+    return distance, point, reason
 
 
 def export(run, reference, output):
+    from scripts.experiments.calib_blade_flex import read_fast_out
+    from wfrl.blender_bridge.blade_flex_export import fit_sections
+    frontend = str(Path(__file__).resolve().parents[2] / 'blender_frontend')
+    if frontend not in sys.path:
+        sys.path.insert(0, frontend)
+    from wfrl_blender.deflection import rigid_frame, beamdyn_root_frame
+    from wfrl_blender.turbine_geometry import geometry_data
+
     run, reference, output = map(Path, (run, reference, output))
     config = json.loads((run/'probe-config.json').read_text(encoding='utf-8'))
     rest_config = json.loads((reference/'probe-config.json').read_text(encoding='utf-8'))
@@ -90,20 +112,14 @@ def export(run, reference, output):
                 row = dict(time_s=float(t),blade_id=b,angle_deg=float(angle),truth_m=truth,beams={})
                 for j, direction in enumerate(calibration.directions(),1):
                     direction = nr[0]@direction
-                    candidates = []
-                    for other,(pts,tris) in enumerate(surfaces,1):
-                        hit = first_hit(origin,direction,pts,tris)
-                        if hit: candidates.append((hit[0],other,hit))
-                    hit = background_hit(origin,direction,tw,triangles_tower)
-                    if hit: candidates.append((hit[0],hit[2],hit))
-                    nearest = min(candidates,key=lambda h:h[0]) if candidates else None
-                    valid = bool(nearest and nearest[1]==b and calibration.min_range_m<=nearest[0]<=calibration.max_range_m)
-                    distance = nearest[0] if nearest else None
+                    distance, point, reason = probe_first_return(
+                        origin, direction, b, surfaces, tw, triangles_tower, calibration)
+                    valid = reason == 'valid'
                     estimate = simplified_estimate(distance,valid,calibration.angles_deg[j-1],calibration.y_lidar_m,calibration.r_tip_m)
-                    row['beams'][f'B{j}'] = dict(valid=valid,slant_range_m=distance,estimate_m=estimate,
+                    row['beams'][f'B{j}'] = dict(valid=valid,reason=reason,slant_range_m=distance,estimate_m=estimate,
                         error_m=estimate-truth if valid else None,
                         origin_m=origin.tolist(),direction=direction.tolist(),
-                        hit_point_m=list(nearest[2][1]) if nearest else None)
+                        hit_point_m=point)
                 measurements.append(row)
         errors = np.asarray(deltas)-solver
         if max_fit > .002 or np.max(np.abs(errors)) > .005:

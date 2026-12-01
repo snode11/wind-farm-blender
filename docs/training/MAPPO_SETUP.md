@@ -58,7 +58,7 @@ Replay 在后端启动、预热和控制步边界响应暂停与停止。最终�
 
 [FastFarmDriver](../../wfrl/fastfarm_driver.py) 的测量同时提供逐机组 `duty` 与逐控制量 `duty_limit`。yaw 默认使用最近 20 个控制步的滑动窗口，上限直接读取运行配置 `yaw_duty_limit`（默认 `0.30`）；pitch 使用 env 累计版 `0.10`，关闭 yaw 滑动窗口时 yaw 也使用累计版 `0.10`。torque 不受该占空比约束，因此没有对应条目。清零判据为动作前的 `duty >= duty_limit`，不是按本步动作幅度提前限幅。
 
-[SafetyLimiter](../../wfrl/safety.py) 的 `budget()`、动作门控和事件说明均使用测量中的逐控制量上限；测量没有 `duty_limit` 或缺少该控制量时回退既有 `DUTY_LIMIT=0.1`。Studio 默认 `enforce_duty=True`：窗口 yaw 占空比为 `0.2` 时放行，为 `0.3` 时清零，与默认 Driver 一致；pitch 在 `0.1` 清零。关闭强制时保留请求，只对达到相应上限的控制量报告后端清零事件。`sustainable()`、`reachable()`、`notes()` 不读取测量，仍为上限 `0.1` 的 env 累计模型估算；`notes()` 明示此口径，可达量不含状态边界，也不代表 yaw 滑动窗口的可达上界。
+[SafetyLimiter](../../wfrl/safety.py) 的 `budget()`、动作门控和事件说明均使用测量中的逐控制量上限；测量没有 `duty_limit` 或缺少该控制量时回退既有 `DUTY_LIMIT=0.1`。Studio 默认 `enforce_duty=True`：窗口 yaw 占空比为 `0.2` 时放行，为 `0.3` 时清零，与默认 Driver 一致；pitch 在 `0.1` 清零。关闭强制时保留下发指令并报告清零事件。两种模式均按后端门控后的增量累计状态。一批控制量与相关测量全部通过检查后，限制器才提交状态、步号和事件。`sustainable()`、`reachable()`、`notes()` 不读取测量，仍为上限 `0.1` 的 env 累计模型估算；`notes()` 明示此口径，可达量不含状态边界，也不代表 yaw 滑动窗口的可达上界。
 
 正式 CLI 开启 `--obs-duty` 后，从初始运行测量取得 yaw 上限，在训练期间固定使用，并在定期和最终 checkpoint 中保存 `obs_duty_limit`。换回合的上限必须一致。余量列统一调用 [duty_headroom()](../../wfrl/policy_actions.py)，计算 `clip((limit - duty_yaw) / limit, 0, 1)`；默认窗口上限 `0.30` 下 duty 为 `0.20` 时余量约为 `1/3`。余量是占空比比例，不是可下发增量的幅度。Studio 自身训练不启用 `obs_duty`。
 
@@ -66,7 +66,7 @@ Studio Replay、`rollout_ckpt.py` 和 `FlexPolicy` 均读取 checkpoint 的 `obs
 
 ### 检查点写入与产物选择
 
-[training_integrity.atomic_write()](../../wfrl/training_integrity.py) 在目标文件的同一目录创建临时文件，写完并 `fsync` 后读取校验，再以 `os.replace()` 原子发布；失败时移除临时文件。各入口的保存范围如下。
+[training_integrity.atomic_write()](../../wfrl/training_integrity.py) 在目标文件的同一目录创建临时文件，写完并 `fsync` 后读取校验，再发布。可覆盖的目标用 `os.replace()` 原子替换，独占目标用同文件系统的 `os.link()` 原子创建。并发独占写入同一目标时仅一个成功，其余收到 `FileExistsError`。两种方式都移除临时文件。各入口的保存范围如下。
 
 | 入口 | 当前保存行为与限制 |
 | --- | --- |
@@ -86,11 +86,13 @@ Studio Replay、`rollout_ckpt.py` 和 `FlexPolicy` 均读取 checkpoint 的 `obs
 
 SB3 包装器在自动重置前保存各机组的完整 `terminal_observation`，包括派生观测字段；只有截断且没有真正终止时才设置 `TimeLimit.truncated=True`，供 SB3 用终点观测计算价值自举。共用风场要求机组同步结束，不能在部分机组结束后把其复位状态当作普通下一步。
 
+集中式 FLORIS MAPPO 的正步数预算按完整 rollout 向上取整，单位为 agent transition。检查点记录请求的 `requested_agent_steps` 和实际的 `agent_steps`。非正预算直接返回，不创建采样器或写入检查点。
+
 集中式 FLORIS MAPPO 分开处理价值自举和 GAE 递推边界：真正终止的下一状态价值为零；步数上限截断使用重置前终点的 critic 值；两种回合边界都截断优势递推，避免下一回合的奖励传播回来。普通 rollout 切片使用连续轨迹的下一状态价值。`--seed` 同时设定 PyTorch、NumPy 小批量打乱及每回合环境重置种子，同一种子重复相同的抽样来流序列。这些规则分别由对应入口实现，不代替其他训练路线的算法定义。
 
 ### FAST.Farm 实验身份与 GRU
 
-`train_fastfarm.py` 使用有效配置和来源摘要确定 `experiment_id`，每次执行另有独立 `run_id`。配置包含训练预算、预热、回合、奖励及其参数、PPO 参数、观测、风况、种子和循环 critic 设置。来源摘要包含项目训练代码、WFCRL 包、存在的仓库输入／配置目录、场景文件和指定依赖的版本。场景 BTS 按绝对路径或模板目录下的相对文件名查找，找到时计入摘要。库选择名解析出的 BTS 和环境外部的求解器可执行文件需要另查实际运行记录。产物名由可读标签、实验摘要和运行 UUID 组成，已有检查点和历史文件不会被静默覆盖。
+`train_fastfarm.py` 使用有效配置和来源摘要确定 `experiment_id`，每次执行另有独立 `run_id`。配置包含训练预算、预热、回合、奖励及其参数、PPO 参数、观测、风况、种子和循环 critic 设置。来源摘要包含项目训练代码、WFCRL 包、存在的仓库输入／配置目录、场景文件和指定依赖的版本。场景指定 BTS 时，输入识别与后端共用 `resolve_bts()` 解析绝对路径、模板文件名、库名称或 `bts:风速,TI,种子`，解析出的文件字节参与 SHA-256。显式来源缺失或库校验失败时终止。环境外部的求解器可执行文件仍需核对实际运行记录。产物名由可读标签、实验摘要和运行 UUID 组成，已有检查点和历史文件不会被静默覆盖。
 
 正式 CLI 的 sampler 在初始化、预热或观测打包失败后关闭已获取的 driver；换回合须确认严格关闭成功。关闭失败保留 driver／runtime 归属并阻止下一回合，初始化清理失败的异常携带 `driver` 或 `sampler` 引用。
 

@@ -388,6 +388,9 @@ def main(argv=None):
     args=p.parse_args(argv)
     configs,integrity=verify_run_inputs(args.coarse_run,args.fine_run)
     bundles=[load_comparison(args.coarse_comparison,args.coarse_package),load_comparison(args.fine_comparison,args.fine_package)]
+    for name in METHODS:
+        compare_dual_beam_methods.require_matching_calibration(
+            bundles[0]['packages'][name]['overlay'], bundles[1]['packages'][name]['overlay'])
     windows=[c.get('evaluation_window_s',c.get('evaluation_segment_s')) for c in configs]
     if windows[0] is None or windows[0]!=windows[1] or len(windows[0])!=2:
         raise ValueError('Different or missing evaluation windows')

@@ -13,6 +13,7 @@ import pytest
 from wfcrl import environments  # Initialize the package's registration imports.
 from wfcrl import interface, simul_utils
 from wfrl import fastfarm_driver as driver_module
+from wfrl import paths
 
 
 class InputFile(dict):
@@ -29,7 +30,7 @@ class InputFile(dict):
 def case(tmp_path, monkeypatch):
     monkeypatch.setattr(interface, "FASTInputFile", InputFile)
     monkeypatch.setattr(simul_utils, "FASTInputFile", InputFile)
-    monkeypatch.setattr(driver_module.paths, "RUNS", str(tmp_path / "runs"))
+    monkeypatch.setattr(paths, "RUNS", str(tmp_path / "runs"))
     input_dir = tmp_path / "__simul__" / "fastfarm" / "fixture" / "FarmInputs"
     input_dir.mkdir(parents=True)
     farm_path = input_dir / "Case.fstf"
@@ -691,11 +692,20 @@ def test_invalid_episode_duration_rejected_before_inputs_change(case, wind_type,
     assert not case.spawns
 
 
-def test_driver_audit_survives_generated_case_purge(case, monkeypatch):
+def test_driver_audit_survives_generated_case_purge(case, monkeypatch, tmp_path):
     driver = make_driver(case)
+    monkeypatch.chdir(tmp_path)
+    case_dir = case.path.parent.parent
+    prepared = case_dir.rename(tmp_path / "prepared-inputs")
+    env = driver.env
+
+    def create_case():
+        prepared.rename(case_dir)
+        return env
+
+    driver._create_environment(create_case)
     record = driver.reset(wind_speed=11.)["wind_conditions"]
-    driver.case_dir = str(case.path.parent.parent)
-    monkeypatch.setattr(driver_module, "_PENDING_PURGE", [])
+    monkeypatch.setattr(driver_module, "_PENDING_PURGE", {})
     driver._purge_case()
     assert not case.path.exists()
     assert saved(record) == record

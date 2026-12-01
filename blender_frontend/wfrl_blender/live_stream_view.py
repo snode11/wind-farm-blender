@@ -119,15 +119,15 @@ def _draw():
     font = 0
     blf.size(font, 14)
     blf.color(font, 1, 1, 1, .9)
-    label = {'LIVE': f'LIVE  {stream.fps:.1f} fps', 'CONNECTING': 'CONNECTING',
-             'RECONNECTING': 'RECONNECTING', 'ERROR': 'ERROR'}.get(stream.state, stream.state)
+    state, detail = stream.status()
+    label = f'LIVE  {stream.fps:.1f} fps' if state == 'LIVE' else state
     blf.position(font, 12, region.height - 24, 0)
     blf.draw(font, f'{label}   {_SESSION["label"]}')
     errors = stream.diagnostics()
-    if stream.state != 'LIVE' and errors:
+    if state != 'LIVE' and (errors or state == 'STALLED'):
         blf.size(font, 12)
         blf.position(font, 12, region.height - 44, 0)
-        blf.draw(font, errors[-1][:160])
+        blf.draw(font, (detail if state == 'STALLED' else errors[-1])[:160])
 
 
 def _texture(frame, width, height):
@@ -521,7 +521,7 @@ def _on_load_post(*_args):
 
 
 _LOAD_HANDLERS = (('load_pre', _on_load_pre), ('load_post', _on_load_post), ('load_post_fail', _on_load_post))
-_STATE_TEXT = {'CONNECTING': '正在连接', 'LIVE': '正在播放', 'RECONNECTING': '重连中',
+_STATE_TEXT = {'CONNECTING': '正在连接', 'LIVE': '正在播放', 'STALLED': '画面停滞', 'RECONNECTING': '重连中',
                'STOPPING': '正在停止', 'ERROR': '错误', 'STOPPED': '已停止'}
 
 

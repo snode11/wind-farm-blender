@@ -247,9 +247,14 @@ def test_temporal_report_failure_leaves_no_partial_directory(tmp_path, monkeypat
     source_path = tmp_path / 'source'; source_path.mkdir()
     (source_path / 'source-surfaces.json').write_text(json.dumps({'reference_surfaces': {'rest': 'a' * 64}}))
     source = SimpleNamespace(path=source_path, manifest={})
-    package = dict(sources={'T1': source}, overlay=dict(manifest=dict(segment=dict(start_s=0., end_s=1.)), results={}))
+    calibration = json.loads((module.ROOT/'configs/lidar/dual-beam-diagnostic.json').read_text())
+    manifest = dict(segment=dict(start_s=0., end_s=1.), reference_definition='structural tip',
+                    clearance_definition='same-height tower clearance')
+    packages = {role: dict(sources={'T1': source}, overlay=dict(manifest=manifest,
+                    config=dict(calibration, reconstruction_method=method), results={}))
+                for role, method in [('baseline', 'hub-axis.v1'), ('candidate', 'hub-tls.v1')]}
     report = dict(source_fps=40, complete_passage_minima=[], passage_minimum_statistics={}, metrics={}, coverage={})
-    bundle = dict(packages={'baseline': package, 'candidate': package}, report=report, sha256='b' * 64)
+    bundle = dict(packages=packages, report=report, sha256='b' * 64)
     monkeypatch.setattr(module, 'verify_run_inputs', lambda *args: ([dict(evaluation_window_s=[0., 1.], fps=40)] * 2,
         dict(run_config_hashes={'coarse': 'c' * 64, 'fine': 'd' * 64})))
     monkeypatch.setattr(module, 'load_comparison', lambda *args: bundle)
@@ -324,22 +329,17 @@ def test_legacy_report_write_failure_preserves_old_result(tmp_path, monkeypatch,
     probe.write_text(json.dumps(dict(status='CONTROL_PROBE_COMPLETE', tower='flexible', case_dir=str(tmp_path))))
     log.write_text('FAST.Farm terminated normally.')
     if module in ('audit_tower_run', 'validate_farm_run'):
-        times = np.linspace(117., 177., 2401)
-        columns = {'Time': times, 'RotSpeed': np.full(len(times), 9.), 'YawPzn': np.zeros(len(times))}
-        for name in ('YawBrTDxt', 'YawBrTDyt', 'YawBrTDzt', 'BlPitch1', 'BlPitch2', 'BlPitch3'):
-            columns[name] = np.ones(len(times))
-        for tid in ('T1', 'T2', 'T3'):
-            (farm / f'Case.{tid}.out').write_text('fixture')
-        monkeypatch.setattr(audit, 'read_fast_out', lambda _: columns)
+        from test_gs_tower_runs import make_run
+        probe = make_run(tmp_path, 'source')
         if module == 'audit_tower_run':
             call = lambda: audit.audit(probe, log, output)
         else:
             output.unlink()
             call = lambda: audit.validate(probe, log, output)
     elif module == 'compare_tower_numerics':
-        monkeypatch.setattr(audit, 'compare_runs', lambda *args: dict(passed=True, turbines=[
-            dict(turbine='T1', tower_vector_rms_m=0., blade_component_rms_max_m=0.)]))
-        monkeypatch.setattr(sys, 'argv', ['compare', *['unused'] * 4, '--output', str(output)])
+        from test_gs_tower_runs import numerical_roles
+        paths = numerical_roles(tmp_path)
+        monkeypatch.setattr(sys, 'argv', ['compare', *map(str, paths), '--output', str(output)])
         call = audit.main
     elif module == 'export_farm_flex':
         output.rename(tmp_path / 'manifest.json'); output = tmp_path / 'manifest.json'
@@ -392,11 +392,13 @@ def test_updated_files_rolls_back_partial_commit(tmp_path, monkeypatch):
 def test_window_report_pair_failure_preserves_old_results(tmp_path, monkeypatch):
     from scripts.lidar import audit_measurement_window as audit
     source = tmp_path / 'source'; source.mkdir()
-    (source / 'manifest.json').write_text(json.dumps(dict(files={}, turbine_ids=[])))
+    (source / 'manifest.json').write_text(json.dumps(dict(schema='wfrl.farm-flex-review.v2',
+        clearance_definition=audit.CENTROID, files={}, turbine_ids=[])))
+    (source / 'data.json').write_text('{}')
     (source / 'source-run.json').write_text(json.dumps(dict(case_dir=str(tmp_path))))
     (source / 'source-surfaces.json').write_text('{}')
     np.savez(source / 'geometry.npz', times=[], transforms=[], poses=[])
-    np.savez(source / 'tower-motion.npz', transforms=[], nacelle=[], heights=[])
+    np.savez(source / 'tower-motion.npz', times=[], transforms=[], nacelle=[], heights=[])
     output = tmp_path / 'report'; output.mkdir()
     for name in ('window-summary.json', 'window-rows.json'):
         (output / name).write_text('old ' + name)
@@ -415,15 +417,18 @@ def test_window_report_pair_failure_preserves_old_results(tmp_path, monkeypatch)
 
 def test_physics_processing_pair_failure_preserves_prior_hashes(tmp_path, monkeypatch):
     from scripts.lidar import process_physics as process
-    (tmp_path / 'run_config.json').write_text(json.dumps(dict(fps=40., startup_discard_s=1.,
-        duration_s=1., span_refined=False)))
+    (tmp_path / 'run_config.json').write_text(json.dumps(dict(fps=40., startup_discard_s=0.,
+        duration_s=.025, span_refined=False)))
     (tmp_path / 'exit_status.json').write_text('{"exit_code": 0}')
     (tmp_path / 'solver.log').write_text('FAST.Farm terminated normally.')
     farm = tmp_path / 'FarmInputs'; vtk = farm / 'vtk'; vtk.mkdir(parents=True)
     (farm / 'Case.T1.out').write_text('Time\tAzimuth RotSpeed YawPzn BlPitch1\n(s) (deg) (rpm) (deg) (deg)\n0 0 9 0 0\n0.025 0 9 0 0\n')
     for blade in (1, 2, 3):
         for frame in (0, 1):
-            (vtk / f'Case.T1.Blade{blade}Surface.{frame}.vtp').write_text('unused surface')
+            (vtk / f'Case.T1.Blade{blade}Surface.{frame}.vtp').write_text(
+                '<VTKFile><PolyData><Piece><Points><DataArray>-8 0 20 -8 1 20 -8 0 21'
+                '</DataArray></Points><Polys><DataArray Name="connectivity">0 1 2</DataArray>'
+                '<DataArray Name="offsets">3</DataArray></Polys></Piece></PolyData></VTKFile>')
     prior = tmp_path / 'surface_hashes.json'; prior.write_text('old hashes')
     original = Path.write_text
     def fail_processed(path, text, *args, **kwargs):

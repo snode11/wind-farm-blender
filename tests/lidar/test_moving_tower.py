@@ -80,3 +80,28 @@ def test_terminal_surface_intersection_and_constant_x_edge():
     assert tip_surface_clearance(ring,p,t,1)[0]==pytest.approx(3)
     crossing=np.array([[-2,-2,5],[0,0,5],[-2,2,5]],float)
     assert tip_surface_clearance(crossing,p,t,1)[0]==pytest.approx(0,abs=1e-8)
+
+
+@pytest.mark.parametrize('low,high', [(9., 13.), (-3., 29.), (10., 14.)])
+def test_terminal_contour_uses_overlapping_edges_above_tower(low, high):
+    from wfrl.lidar.moving_tower import tip_surface_clearance
+    points, triangles = prism()
+    ring = np.array([[-2, -.5, low], [-2, .5, high], [-3, .5, high], [-3, -.5, low]])
+    gap, tip, wall = tip_surface_clearance(ring, points, triangles, sections=1)
+    assert gap == pytest.approx(1.)
+    assert max(0., low) <= tip[2] <= 10.
+    assert tip[0] == pytest.approx(-2.)
+    assert wall == pytest.approx([-1., tip[1], tip[2]])
+    with pytest.raises(ValueError, match='height'):
+        tip_surface_clearance(ring + [0, 0, 20], points, triangles, sections=1)
+
+
+def test_terminal_contour_touching_single_highest_tower_vertex():
+    from wfrl.lidar.moving_tower import tip_surface_clearance
+    points, triangles = prism()
+    points[5:, 2] = 9.
+    ring = np.array([[-2., -1., 10.], [-2., 0., 13.], [-3., 0., 13.], [-3., -1., 10.]])
+    gap, tip, wall = tip_surface_clearance(ring, points, triangles, sections=1)
+    assert gap == pytest.approx(1.)
+    assert tip == pytest.approx([-2., -1., 10.])
+    assert wall == pytest.approx(points[4])

@@ -1,24 +1,80 @@
 """Consume persistent solver surfaces, save reviewable measurements (not READY)."""
 from pathlib import Path
-import argparse, json, sys, hashlib
+import argparse, json, sys, hashlib, math
 import numpy as np
 ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT))
 from wfrl.lidar.physics import Calibration,read_surface,tip_reference,truth_clearance,first_hit,simplified_estimate,collision_excluded,background_first_hit
 from scripts.lidar._atomic_output import updated_files
+
+
+def read_source_frames(run, config):
+    """Index the three solver surfaces against the complete native output clock."""
+    fps, duration = config['fps'], config['duration_s']
+    if (type(fps) not in (int, float) or type(duration) not in (int, float)
+            or not math.isfinite(fps * duration) or fps <= 0 or duration < 0):
+        raise ValueError('invalid output clock configuration')
+    farm = run / 'FarmInputs'
+    lines = (farm / 'Case.T1.out').read_text(encoding='utf-8').splitlines()
+    headers = [i for i, line in enumerate(lines) if line.split()[:1] == ['Time']]
+    if len(headers) != 1 or headers[0] + 1 >= len(lines):
+        raise ValueError(f'{run}: missing or ambiguous output clock header')
+    header = headers[0]
+    names = lines[header].split()
+    if lines[header+1].split()[:1] != ['(s)'] or len(set(names)) != len(names):
+        raise ValueError(f'{run}: invalid output clock header or time units')
+    state = np.loadtxt(lines[header+2:], ndmin=2)
+    # Four-decimal ASCII times are rounded. The index restores the physical clock.
+    last_frame = math.floor(math.nextafter(duration * fps, math.inf))
+    if (state.shape != (last_frame + 1, len(names)) or np.any(np.diff(state[:, 0]) <= 0)
+            or not np.allclose(state[:, 0], np.arange(len(state))/fps, atol=5.1e-5, rtol=0)):
+        raise ValueError(f'{run}: incomplete or inconsistent output time grid')
+
+    expected = set(range(len(state)))
+    files = {}
+    for blade in (1, 2, 3):
+        prefix = f'Case.T1.Blade{blade}Surface.'
+        indexed = {}
+        for path in (farm/'vtk').glob(prefix+'*.vtp'):
+            token = path.name[len(prefix):-len('.vtp')]
+            if not token.isascii() or not token.isdecimal():
+                raise ValueError(f'{run}: invalid surface frame number in {path.name}')
+            index = int(token)
+            if index in indexed:
+                raise ValueError(f'{run}: duplicate blade {blade} surface frame {index}')
+            indexed[index] = path
+        if indexed.keys() != expected:
+            missing = sorted(expected - indexed.keys())
+            extra = sorted(indexed.keys() - expected)
+            raise ValueError(f'{run}: blade {blade} surface frame mismatch, '
+                             f'missing={missing[:8]}, extra={extra[:8]}')
+        files[blade] = indexed
+    return state, {key: i for i, key in enumerate(names)}, files
+
+
+def beam_return(files, frame, blade, surface, calibration, direction):
+    """Find the first competing blade, tower or ground hit on one saved frame."""
+    candidates = []
+    for other in (1, 2, 3):
+        points, triangles = surface if other == blade else read_surface(files[other][frame])
+        hit = first_hit(calibration.origin_m, direction, points, triangles)
+        if hit:
+            candidates.append((hit[0], other, hit))
+    background = background_first_hit(calibration.origin_m, direction)
+    if background:
+        candidates.append((background[0], background[2], background))
+    nearest = min(candidates, key=lambda h: h[0]) if candidates else None
+    valid = bool(nearest and nearest[1] == blade
+                 and calibration.min_range_m <= nearest[0] <= calibration.max_range_m)
+    return nearest, valid
+
 
 def process(run,evaluation_only=False):
     run=Path(run)
     if (run/'processed.json').exists():raise FileExistsError(run/'processed.json')
     config=json.loads((run/'run_config.json').read_text(encoding='utf-8'));fps=config['fps'];start=config['startup_discard_s'];end=config['duration_s'];sections=37 if config['span_refined'] else 19
     if json.loads((run/'exit_status.json').read_text(encoding='utf-8'))['exit_code']!=0 or 'FAST.Farm terminated normally.' not in (run/'solver.log').read_text(encoding='utf-8'):raise ValueError('solver not completed')
-    farm=run/'FarmInputs';lines=(farm/'Case.T1.out').read_text(encoding='utf-8').splitlines();header=next(i for i,l in enumerate(lines) if l.startswith('Time\t'))
-    names=lines[header].split();state=np.loadtxt(lines[header+2:]);col={k:i for i,k in enumerate(names)}
-    # OpenFAST ASCII time uses four decimals regardless of OutFmt; index grid restores
-    # the configured physical output times only after bounded rounding validation.
-    if not np.allclose(state[:,0],np.arange(len(state))/fps,atol=5.1e-5,rtol=0):raise ValueError('output time grid mismatch')
+    state, col, files = read_source_frames(run, config)
     unwrapped=np.degrees(np.unwrap(np.radians(state[:,col['Azimuth']])))
-    files={b:sorted((farm/'vtk').glob(f'Case.T1.Blade{b}Surface.*.vtp')) for b in range(1,4)}
-    if any(len(fs)!=len(state) for fs in files.values()):raise ValueError('surface/state frame mismatch')
     calibration=Calibration();motion=[];measurements=[];collisions=[];hashes=[];true_passages={}
     for i,row in enumerate(state):
         t=i/fps
@@ -37,24 +93,16 @@ def process(run,evaluation_only=False):
             passage=f'b{b}-p{round((float(unwrapped[i])+(b-1)*120-180)/360)}';true_passages.setdefault(passage,[]).append(truth)
             record=dict(time_s=t,blade_id=b,expected=True,passage_id=passage,truth_m=truth,truth_tip_point_m=tip.tolist(),truth_wall_point_m=wall,beams={})
             for n,direction in enumerate(calibration.directions()):
-                # Other blades cannot be excluded by the angular gate; test their first hits too.
-                candidates=[]
-                for other in range(1,4):
-                    op,ot=(pts,tris) if other==b else read_surface(files[other][i])
-                    hit=first_hit(calibration.origin_m,direction,op,ot)
-                    if hit:candidates.append((hit[0],other,hit))
-                background=background_first_hit(calibration.origin_m,direction)
-                if background:candidates.append((background[0],background[2],background))
-                nearest=min(candidates,key=lambda h:h[0]) if candidates else None
+                nearest, valid = beam_return(files, i, b, (pts, tris), calibration, direction)
                 hit=nearest[2] if nearest else None
-                valid=bool(hit and nearest[1]==b and calibration.min_range_m<=hit[0]<=calibration.max_range_m)
                 estimate=simplified_estimate(hit[0] if hit else None,valid,calibration.angles_deg[n],calibration.y_lidar_m,calibration.r_tip_m)
                 record['beams'][f'B{n+1}']=dict(valid=valid,slant_range_m=hit[0] if hit else None,estimate_m=estimate,error_m=estimate-truth if valid else None,reason='valid' if valid else ('no_hit' if hit is None else str(nearest[1]) if nearest and isinstance(nearest[1],str) else 'other_blade_or_range'),hit_point_m=hit[1] if hit else None)
             measurements.append(record)
         if i%400==0:print(run.name,'processed',t,flush=True)
     # Retain input+original output hashes. Surface set gets its own ordered digest index.
     for fs in ([] if evaluation_only else files.values()):
-        for p in fs:
+        for frame in range(len(state)):
+            p = fs[frame]
             hashes.append(dict(path=str(p.relative_to(run)),sha256=hashlib.sha256(p.read_bytes()).hexdigest()))
     output=dict(motion=motion,measurements=measurements,collision_excluded=all(collisions) if collisions else None,evaluation_only=evaluation_only,collision_certificates=len(collisions),calibration=dict(origin_m=list(calibration.origin_m),beam_directions=[d.tolist() for d in calibration.directions()],angles_deg=list(calibration.angles_deg),y_lidar_m=calibration.y_lidar_m,r_tip_m=calibration.r_tip_m,min_range_m=calibration.min_range_m,max_range_m=calibration.max_range_m),passage_mean_truth_m={p:float(np.mean(v)) for p,v in true_passages.items()},tip_reference='perimeter-coordinate centroid of outermost AeroDyn airfoil section; not global surface collision clearance')
     with updated_files(run) as staged:

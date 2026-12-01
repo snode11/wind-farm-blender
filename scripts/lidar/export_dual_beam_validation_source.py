@@ -299,6 +299,14 @@ def export(run, reference, output, start=None, end=None):
         for axis in 'xyz':
             if units.get(f'B{blade}TipTD{axis}r') != '(m)':
                 raise ValueError('Missing BeamDyn tip channel or unexpected displacement unit')
+    top_channels = ('YawBrTDxt', 'YawBrTDyt', 'YawBrTDzt')
+    to_metres = {'(m)': 1., '(mm)': .001}
+    missing_top = [name for name in top_channels if name not in columns]
+    for name in top_channels:
+        if name in columns and units[name] not in to_metres:
+            raise ValueError(f'Unsupported displacement unit for {name}: {units[name]}')
+    top_displacements = None if missing_top else np.column_stack(
+        [columns[name][indices] * to_metres[units[name]] for name in top_channels])
     poses = np.column_stack([columns[name][indices] for name in channels])
     poses[:, 1] = np.degrees(np.unwrap(np.radians(columns['Azimuth'])))[indices]
     scalars = _load_scalars(run, reference, reference_bytes, run_bytes)
@@ -342,7 +350,8 @@ def export(run, reference, output, start=None, end=None):
     nacelles = np.empty((len(times), 1, 3, 4), float)
     towers = np.empty((len(times), 1, len(heights), 3, 4), float)
     components, motion = [], []
-    max_surface, max_support, max_nacelle_channel = 0., 0., 0.
+    max_surface, max_support = 0., 0.
+    top_errors = []
     for row, frame in enumerate(indices):
         nacelle, triangles = inventory.surface('Nacelle', int(frame))
         if nacelle.shape != nacelle_ref.shape or not np.array_equal(triangles, nacelle_triangles):
@@ -359,9 +368,8 @@ def export(run, reference, output, start=None, end=None):
         # centre. Twr2Shft remains in blade_root_frame's independent hub mapping.
         top_reference = np.array([0., 0., scalars['TowerHt']])
         top = nr[0]@top_reference+nd[0]
-        if all(name in columns for name in ('YawBrTDxt', 'YawBrTDyt', 'YawBrTDzt')):
-            numeric_top = top_reference+np.array([columns[name][frame] for name in ('YawBrTDxt', 'YawBrTDyt', 'YawBrTDzt')])
-            max_nacelle_channel = max(max_nacelle_channel, float(np.linalg.norm(top-numeric_top)))
+        if top_displacements is not None:
+            top_errors.append(float(np.linalg.norm(top - (top_reference + top_displacements[row]))))
         component_row = []
         for blade in (1, 2, 3):
             points, triangles = inventory.surface(f'Blade{blade}', int(frame))
@@ -385,7 +393,9 @@ def export(run, reference, output, start=None, end=None):
                            for blade in (1, 2, 3)], axis=1)
     error = np.asarray(components)-simulation
     max_component = float(np.max(abs(error)))
-    if max(max_surface, max_support, max_nacelle_channel) > SURFACE_TOLERANCE_M or max_component > COMPONENT_TOLERANCE_M:
+    max_nacelle_channel = max(top_errors, default=None)
+    if (max(max_surface, max_support) > SURFACE_TOLERANCE_M or max_component > COMPONENT_TOLERANCE_M
+            or (max_nacelle_channel is not None and max_nacelle_channel > SURFACE_TOLERANCE_M)):
         raise ValueError(f'Original interface tolerances failed: blade={max_surface}, support={max_support}, '
                          f'nacelle={max_nacelle_channel}, tip_components={max_component}')
     destination = output
@@ -440,7 +450,9 @@ def export(run, reference, output, start=None, end=None):
             exported_window_s=[float(times[0]), float(times[-1])],
             boundary='Independent engineering operating screen; prescribed RPM and pitch; no policy; numerical simulation only; no field validation')
         save_json(output/'source-run.json', source_run)
-        save_json(output/'interface-audit.json', dict(status='PASSED_ORIGINAL_INTERFACE_TOLERANCES',
+        save_json(output/'interface-audit.json', dict(
+            status='PARTIAL_TOWER_TOP_CHANNELS_UNVERIFIED' if missing_top else 'PASSED_ORIGINAL_INTERFACE_TOLERANCES',
+            nacelle_channel_samples=len(top_errors), missing_nacelle_channels=missing_top,
             max_surface_fit_error_m=max_surface, max_support_fit_error_m=max_support,
             max_nacelle_channel_error_m=max_nacelle_channel, max_component_error_m=max_component,
             max_component_by_blade_m=np.max(abs(error), axis=(0, 2)).tolist(),

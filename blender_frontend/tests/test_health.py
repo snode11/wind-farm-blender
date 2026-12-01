@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import psutil
+import pytest
 
 from wfrl_blender import health
 from wfrl_blender.health import HealthChecker, HealthConfig
@@ -48,7 +49,7 @@ def test_missing_optional_environment_does_not_hide_blender():
 
 def test_python_version_and_mpi_actual_execution(tmp_path, python_tool):
     mpi = python_tool(tmp_path / 'probe tool',
-        'import sys\nassert sys.argv[1:] == ["--version"]\nprint("MPI fixture 1.2")\n')
+        'import sys\nassert sys.argv[1:] == ["--version"]\nprint("mpiexec (Open MPI) 4.1.6")\nprint("MPI fixture 1.2")\n')
     checker = HealthChecker(timeout=30)
     checker.start(HealthConfig(backend_python=sys.executable, mpi_path=str(mpi)), blender_version=(5, 2, 0))
     results = collect(checker)
@@ -118,6 +119,25 @@ def test_relative_path_is_rejected():
     checker = HealthChecker(timeout=30)
     checker.start(HealthConfig(backend_python='python'))
     assert collect(checker)['python'].status == 'INVALID'
+
+
+def test_python_in_mpi_path_is_only_checked():
+    result = HealthChecker()._probe('mpi', sys.executable)
+    assert result.status == 'CHECKED'
+    assert 'Python 3.' in result.detail and 'MPI' in result.detail
+
+
+@pytest.mark.parametrize('name, banner, expected', [
+    ('mpiexec', 'Python 3.11.2', 'CHECKED'),
+    ('mpiexec', 'mpicc (Open MPI) 4.1.6', 'CHECKED'),
+    ('mpirun', 'mpirun (Open MPI) 5.0.3', 'READY'),
+    ('mpiexec', 'HYDRA build details:\n    Version: 4.2.0', 'READY'),
+    ('mpiexec', 'Microsoft MPI Startup Program [Version 10.1.12498.18]', 'READY'),
+])
+def test_mpi_version_output_identifies_the_launcher(tmp_path, python_tool, name, banner, expected):
+    tool = python_tool(tmp_path / name, f'print({banner!r})\n')
+    result = HealthChecker()._probe('mpi', str(tool))
+    assert result.status == expected and banner in result.detail
 
 
 def test_versions_below_manifest_and_backend_requirements_are_unsupported(tmp_path, python_tool):

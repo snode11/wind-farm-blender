@@ -84,12 +84,10 @@ def source_input_identity(root, scene=None):
         files["scene"] = Path(scene)
         document = yaml.safe_load(Path(scene).read_text(encoding="utf-8")) or {}
         turbulence = document.get("inflow", {}).get("turbulence")
-        if turbulence:
-            wind_path = Path(turbulence)
-            if not wind_path.is_absolute():
-                wind_path = package / "simulators" / "fastfarm" / "inputs" / "template" / "FarmInputs" / wind_path
-            if wind_path.is_file():
-                files["scene-wind-input"] = wind_path
+        if turbulence is not None:
+            from wfrl.inflow import resolve_bts, template_dir
+            files["scene-wind-input"] = Path(resolve_bts(
+                turbulence, template_directory=template_dir(package)))
     digest = hashlib.sha256()
     for label, path in sorted(files.items()):
         digest.update(label.encode() + b"\0")
@@ -138,10 +136,10 @@ def atomic_write(path, write, validate, *, exclusive=False):
         with temporary.open("rb") as stream:
             os.fsync(stream.fileno())
         validate(temporary)
-        # Exclusive CLI artifacts must still be absent at publication time.
-        if exclusive and os.path.lexists(path):
-            raise FileExistsError(f"Checkpoint already exists: {path}")
-        os.replace(temporary, path)
+        if exclusive:
+            os.link(temporary, path)
+        else:
+            os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
 

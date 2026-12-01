@@ -31,7 +31,7 @@ class _ParallelEnv:
         return {a: {"yaw": np.array([value + i], np.float32)}
                 for i, a in enumerate(self.possible_agents)}
 
-    def reset(self):
+    def reset(self, *, seed=None, options=None):
         self.steps = 0
         return self._obs(1), {a: {} for a in self.possible_agents}
 

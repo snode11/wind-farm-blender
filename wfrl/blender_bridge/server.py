@@ -10,7 +10,7 @@ import time
 import uuid
 from .backend_session import BackendSession, CommandRejected, _aged_payload
 from .messages import (FrameDecoder, FrameTooLarge, SessionSequenceGuard, ProtocolError, encode_message,
-                       TRAINING_STATS_CAPABILITY, bounded_diagnostic)
+                       TRAINING_STATS_CAPABILITY, bounded_diagnostic, receive_batch)
 
 
 _RELIABLE = frozenset({'lifecycle', 'safety_event', 'error'})
@@ -46,6 +46,7 @@ class BridgeServer:
         self.listener.bind((host, port)); self.listener.listen(1); self.listener.setblocking(False)
         self.port = self.listener.getsockname()[1]
         self.client = None
+        self._decode_error = None
         self._waiting_client = None
         self._waiting_deadline = 0.
         self.sequence = 0
@@ -101,8 +102,10 @@ class BridgeServer:
     def _prepare_payload(self, kind, payload):
         if kind in ('hello_ack', 'lifecycle'):
             payload = dict(payload, capabilities=self._connection_capabilities(payload['capabilities']))
-        field = 'reason' if kind == 'lifecycle' else 'message'
-        if kind in _RELIABLE and isinstance(payload.get(field), str):
+        if kind == 'hello_ack' and payload['run_status'] != 'FAILED':
+            payload.pop('reason', None)
+        field = 'reason' if kind in ('hello_ack', 'lifecycle') else 'message'
+        if (kind in _RELIABLE or kind == 'hello_ack') and isinstance(payload.get(field), str):
             payload = dict(payload, **{field: bounded_diagnostic(payload[field])})
         return deepcopy(payload)
 
@@ -300,6 +303,7 @@ class BridgeServer:
         if self.client is None:
             self.client, self._waiting_client = self._waiting_client, None
             self.decoder = FrameDecoder(); self._incoming = []
+            self._decode_error = None
             # Waiting for ownership and completing hello share one deadline.
             self.deadline = self._waiting_deadline
 
@@ -319,7 +323,7 @@ class BridgeServer:
                     try: data = self.client.recv(16384)
                     except BlockingIOError: break
                     if not data: self._disconnect(); return
-                    messages = self.decoder.feed(data)
+                    messages, self._decode_error = receive_batch(self.decoder, data)
                 for index, message in enumerate(messages):
                     if self.ready and self.backlog:
                         # Retain only this decoded read; do not read more commands
@@ -374,6 +378,8 @@ class BridgeServer:
                                 raise
                 if self.close_after_flush:
                     break
+                if not self._incoming and self._decode_error is not None:
+                    raise ProtocolError(self._decode_error)
             if self.ready:
                 self._queue_session_events()
             if self.pending:

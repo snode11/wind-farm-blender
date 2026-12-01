@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from scripts.lidar._atomic_output import new_directory
 from wfrl.camera_video.data import SourceGeometry, blade_root_frame
+from wfrl.lidar.dual_beam import METHOD_VERSIONS
 from wfrl.lidar.dual_beam_replay import DualBeamReader, digest, resolve_package
 
 NUMERICAL_TOLERANCE_M = 1e-8
@@ -264,20 +265,38 @@ def comparison_groups(baseline, candidate):
     return result
 
 
+def require_matching_calibration(left, right, *, compare_methods=False):
+    """Compare the effective calibration and scoring definitions of two overlays."""
+    configs = []
+    for overlay in (left, right):
+        config = dict(overlay['config'])
+        method = config.pop('reconstruction_method', 'hub-axis.v1')
+        version = config.pop('algorithm_version', METHOD_VERSIONS[method])
+        if not compare_methods:
+            config.update(reconstruction_method=method, algorithm_version=version)
+        configs.append(config)
+    missing = object()
+    a, b = configs
+    differences = sorted(key for key in a.keys() | b.keys() if a.get(key, missing) != b.get(key, missing))
+    for key in ('reference_definition', 'clearance_definition', 'surface_definition'):
+        first, second = (overlay['manifest'].get(key) for overlay in (left, right))
+        if first != second or (key != 'surface_definition' and not first):
+            differences.append(key)
+    if differences:
+        raise ValueError('Incompatible calibration or scoring definition: '+', '.join(differences))
+
+
 def compare_packages(baseline, candidate, historical=None):
     b, c = baseline['overlay'], candidate['overlay']
-    for field in ('source_hashes', 'segment', 'source_fps', 'turbine_ids', 'reference_definition', 'clearance_definition'):
+    for field in ('source_hashes', 'segment', 'source_fps', 'turbine_ids'):
         if b['manifest'].get(field) != c['manifest'].get(field):
             raise ValueError('Comparison packages differ in '+field)
-    bconfig, cconfig = dict(b['config']), dict(c['config'])
-    bmethod = bconfig.pop('reconstruction_method', 'hub-axis.v1')
-    cmethod = cconfig.pop('reconstruction_method', 'hub-axis.v1')
-    bconfig.pop('algorithm_version', None)
-    cconfig.pop('algorithm_version', None)
+    bconfig = b['config']
+    bmethod = bconfig.get('reconstruction_method', 'hub-axis.v1')
+    cmethod = c['config'].get('reconstruction_method', 'hub-axis.v1')
     if bmethod != 'hub-axis.v1' or cmethod != 'hub-tls.v1':
         raise ValueError('Comparison requires hub-axis.v1 baseline and hub-tls.v1 candidate')
-    if bconfig != cconfig:
-        raise ValueError('Effective configuration differs beyond the reconstruction method')
+    require_matching_calibration(b, c, compare_methods=True)
     if bconfig['expected_window_half_angle_deg'] != 15.:
         raise ValueError('This frozen comparison requires the ±15 degree window')
     scored = {'baseline':{}, 'candidate':{}}

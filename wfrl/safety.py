@@ -80,8 +80,7 @@ def baseline_gen_torque(rpm):
     """
     rpm = np.asarray(rpm, float)
     w = rpm * GB_RATIO * 2.0 * math.pi / 60.0            # 转子 rpm → 发电机 rad/s
-    t = np.empty_like(w)
-    t[:] = 0.5 * RATED_TORQUE                            # nan 兜底
+    t = np.full_like(w, 0.5 * RATED_TORQUE)              # 非有限转速的兜底
     ok = np.isfinite(w)
     ww = np.where(ok, w, VS_Rgn2Sp)
     reg3 = ok & (ww >= VS_RtGnSp)
@@ -199,6 +198,8 @@ class SafetyLimiter:
         if d is None:
             return np.full(self.n, np.inf)
         d = np.asarray(d, float).ravel()
+        if d.size != self.n:
+            raise ValueError(f"占空比 {control} 长度 {d.size} != 机组数 {self.n}")
         return np.where(d >= control_duty_limit(measure, control), 0.0, np.inf)
 
     # ------------------------------------------------------------------
@@ -210,8 +211,8 @@ class SafetyLimiter:
         block 事件说明"这一步环境会把它清零"。改成 True 会主动把指令压到 0 ——
         效果一样但训练数据里的动作与实际执行一致，做行为克隆时需要。
         """
-        self._step += 1
         out: Dict[str, np.ndarray] = {}
+        next_state = {}
         evs: List[Event] = []
         for c in self.controls:
             v = cmd.get(c)
@@ -227,13 +228,15 @@ class SafetyLimiter:
             v = self._nan_guard(c, v, evs)
             v = self._step_bound(c, v, evs)
             v = self._state_bound(c, v, evs)
-            v = self._duty(c, v, measure, evs, enforce_duty)
-            if c == "pitch":
-                self._pitch_semantics(v, measure, evs)
             if c == "torque":
                 v = self._torque_semantics(v, measure, evs, finite)
-            out[c] = v
-            self.state[c] = self.state[c] + v
+            applied = self._duty(c, v, measure, evs, enforce_duty)
+            if c == "pitch":
+                self._pitch_semantics(applied, measure, evs)
+            out[c] = applied if enforce_duty else v
+            next_state[c] = self.state[c] + applied
+        self.state.update(next_state)
+        self._step += 1
         self._record(evs)
         return out, evs
 
@@ -277,7 +280,7 @@ class SafetyLimiter:
         bad = ~np.isfinite(v)
         if bad.any():
             for i in np.where(bad)[0]:
-                evs.append(Event(self._step, self.ids[i], c, "非有限值",
+                evs.append(Event(self._step + 1, self.ids[i], c, "非有限值",
                                  float(v[i]), 0.0, "block",
                                  "策略输出 nan/inf，已归零"))
             v = np.where(bad, 0.0, v)
@@ -289,7 +292,7 @@ class SafetyLimiter:
             return v
         clipped = np.clip(v, -b, b)
         for i in np.where(np.abs(clipped - v) > 1e-9)[0]:
-            evs.append(Event(self._step, self.ids[i], c, "单步增量越界",
+            evs.append(Event(self._step + 1, self.ids[i], c, "单步增量越界",
                              float(v[i]), float(clipped[i]), "warn",
                              f"动作空间 ±{b:g}（data_cases.py:20-23）"))
         return clipped
@@ -299,7 +302,7 @@ class SafetyLimiter:
         nxt = self.state[c] + v
         room = np.clip(nxt, lo, hi) - self.state[c]
         for i in np.where(np.abs(room - v) > 1e-9)[0]:
-            evs.append(Event(self._step, self.ids[i], c, "累加值越界",
+            evs.append(Event(self._step + 1, self.ids[i], c, "累加值越界",
                              float(v[i]), float(room[i]), "warn",
                              f"{c} 已在 {self.state[c][i]:+.2f}，边界 "
                              f"[{lo:g}, {hi:g}]（mdp.py:311-315 会静默裁）"))
@@ -309,7 +312,7 @@ class SafetyLimiter:
         if c not in ACTUATOR_RATE:
             return v
         room = self.budget(measure, c)
-        over = (room == 0.0) & (np.abs(v) > 1e-9)
+        over = room == 0.0
         if not over.any():
             return v
         duty = np.asarray(((measure or {}).get("duty") or {}).get(
@@ -317,13 +320,13 @@ class SafetyLimiter:
         limit = control_duty_limit(measure, c)
         sustainable = limit * ACTUATOR_RATE[c] * self.dt
         effect = "本步指令已归零" if enforce else "后端会把本步指令整个归零"
-        for i in np.where(over)[0]:
+        for i in np.where(over & (np.abs(v) > 1e-9))[0]:
             evs.append(Event(
-                self._step, self.ids[i], c, "执行机构占空比清零",
+                self._step + 1, self.ids[i], c, "执行机构占空比清零",
                 float(v[i]), 0.0 if enforce else float(v[i]), "block",
                 f"占空比 {duty[i]:.3f} ≥ {limit:g}，{effect}；"
                 f"按该上限的可持续量 {sustainable:.3g} °/步"))
-        return np.where(over, 0.0, v) if enforce else v
+        return np.where(over, 0.0, v)
 
     def _pitch_semantics(self, v, measure, evs):
         """外部桨距只是**下界**，低于基线 PitComT 的部分不会生效。
@@ -332,7 +335,9 @@ class SafetyLimiter:
         "这一步的变桨没起作用"，否则策略学的是一个从未被执行过的动作。
         """
         pm = np.asarray((measure or {}).get("pitch_meas",
-                                            np.full(self.n, np.nan)), float)
+                                            np.full(self.n, np.nan)), float).ravel()
+        if pm.size > self.n:
+            raise ValueError("pitch_meas 超过机组数")
         cmd_abs = self.state["pitch"] + v
         for i in range(self.n):
             if i >= pm.size or not np.isfinite(pm[i]):
@@ -340,7 +345,7 @@ class SafetyLimiter:
             # 指令低于实测 ⇒ 实测是基线给的，外部这一路被 MAX 顶替
             if cmd_abs[i] < pm[i] - 0.05:
                 evs.append(Event(
-                    self._step, self.ids[i], "pitch", "指令被基线顶替",
+                    self._step + 1, self.ids[i], "pitch", "指令被基线顶替",
                     float(cmd_abs[i]), float(pm[i]), "info",
                     f"PitchRef = MAX(PitchRef, PitComT)（DISCON.F90:523），"
                     f"基线在 {pm[i]:.2f}°，外部 {cmd_abs[i]:.2f}° 无效"))
@@ -357,6 +362,8 @@ class SafetyLimiter:
         nan = np.full(self.n, np.nan)
         tq = np.asarray((measure or {}).get("torque", nan), float).ravel()
         rpm = np.asarray((measure or {}).get("rotor_speed", nan), float).ravel()
+        if tq.size != self.n or rpm.size != self.n:
+            raise ValueError("torque 和 rotor_speed 的测量长度必须与机组数一致")
         measured = np.isfinite(tq) & np.isfinite(rpm)
         base = np.where(measured, tq, 0.0)                     # 当前绝对转矩
         t_vs = baseline_gen_torque(rpm)                        # 最优 TSR 的转矩
@@ -376,7 +383,7 @@ class SafetyLimiter:
             over = (base[i] + v[i]) > t_hi[i]
             incomplete = not t_lo[i] - 1e-6 <= base[i] + adj[i] <= t_hi[i] + 1e-6
             evs.append(Event(
-                self._step, self.ids[i], "torque",
+                self._step + 1, self.ids[i], "torque",
                 "转矩超运行上限（防失速）" if over else "转矩低于运行下限（防超速）",
                 float(v[i]), float(adj[i]), "warn" if incomplete else "block",
                 f"基线 VS 在 {rpm[i]:.2f} rpm 下给 {t_vs[i]:.0f} N·m，"

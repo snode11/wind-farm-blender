@@ -8,19 +8,31 @@ NREL / WFRL 公开扩展为 0.5.0.0.1，开发机日常安装使用 0.5.0.0.1 �
 
 - `postprocess_dual_beam.py --source <完整v3源包> --calibration <已确认标定JSON> --output <新目录>`：按全部保存网格处理 S1 命中及 S2/S3 同刻同叶片重建，不启动 FAST.Farm。必须显式选择已确认标定；脚本默认的 diagnostic 标定不是当前内侧安装的替代。
 - `package_dual_beam.py --package <双束结果目录> --output <新目录>`：生成可携带目录，包含全部源数据的 `source/`，并重新校验。两个输出都使用新目录，保留原始运行和既有结果。
-- `audit_dual_beam_accuracy.py`、`audit_measurement_window.py`：分别用于误差诊断和保存网格/测量窗审计；按脚本参数和匹配源数据使用，不把软件 PASS 当成精度通过。
+- `audit_dual_beam_accuracy.py --package <双束包> --output <新目录>` 按机组及全场分别报告有效配对数、可评分数和缺少独立净空真值的原因。端点扰动可保留估计，缺真值时其误差为 `null`。抽稀延迟字段 `maximum_extra_delay_relative_to_source_s` 的基准是报告中的实际 `source_fps`。
+- `python scripts/lidar/audit_measurement_window.py <源包> <输出目录>` 审计原测量窗和扩展窗。预弯 v3 使用包内零载表面，按叶尖轮廓到同高度运动塔壁的最近距离评分。共同样本与源包逐笔核对，质心净空单列为 `center_truth_m`。
 
 TLS 候选使用显式 `postprocess_dual_beam.py --method hub-tls.v1`；未覆盖方法时保留标定中声明的方法，历史标定缺省仍用 `hub-axis.v1`。每个新结果保存实际生效配置和独立版本；旧法继续作为默认。`compare_dual_beam_methods.py` 重算公共/自身有效集合、全固定窗口覆盖与经过最低净空；`verify_dual_beam_isolation.py` 检查全网格真值删除/污染和独立 eigh 求解；`stress_dual_beam_pointing.py` 在固定窗口内改变指向后重新射线求交。开发压力结果与名义回放单列，仍为 `PENDING_ACCEPTANCE`。实施结果、证据与复算命令见TLS [候选研究说明](../../docs/lidar/双束TLS候选实施与验证总报告.md)。
 
-残差与来源诊断使用 `diagnose_dual_beam_tls_residuals.py --package <TLS包> --baseline <旧法包> --output <新目录>`，对全部有效对进行评分后的方向/长度反事实分解、真实首交拓扑及表面偏移诊断，真值仅限诊断。`audit_dual_beam_observability.py --source <v3源包> --calibration <标定> --output <新目录>` 仅读取独立零载参考和固定标量，执行预声明解析 TEST 形状的首交/Jacobian/零空间探针，未验证形状先验时认证输出为 UNKNOWN。`verify_dual_beam_source_provenance.py --source <v3源包> --output <新目录>` 检查保存原始文件哈希、原始输出与侧车的一致性，缺失动态 VTP 单列证据缺口；可用 `--provenance-root <原路径结构的原始证据根目录>` 移机复核。三者均不启动求解器、不据此切换默认；[见残差与来源研究说明](../../docs/lidar/双束TLS候选实施与验证总报告.md)。
+残差与来源诊断使用 `diagnose_dual_beam_tls_residuals.py --package <TLS包> --baseline <旧法包> --output <新目录>`，对全部有效对进行评分后的方向/长度反事实分解、真实首交拓扑及表面偏移诊断，真值仅限诊断。`audit_dual_beam_observability.py --source <v3源包> --calibration <标定> --output <新目录>` 仅读取独立零载参考和固定标量，执行预声明解析 TEST 形状的首交/Jacobian/零空间探针，未验证形状先验时认证输出为 UNKNOWN。[残差与来源研究说明](../../docs/lidar/双束TLS候选实施与验证总报告.md)
+
+`verify_dual_beam_source_provenance.py --source <v3源包> --output <新目录>` 支持 FAST.Farm 风场包和独立 OpenFAST 单机验证包。风场包使用各机组的 `Case.T*.out`、风场和控制器输入。单机验证包使用 `FFTest_WT1.out`、运行输入清单、零载参考及原始和 XZ 表面摘要。未留存的原始文件列入证据缺口，保留文件的摘要不符时报完整性失败。仅供接口探测的包或未知运行类型返回 `UNSUPPORTED_SOURCE`。`--provenance-root` 可指定保留原相对路径的证据根目录。
 
 父进程取消时，runner 在 `finally` 中对本次创建的子进程有界 terminate/wait，必要时 kill/wait；`KeyboardInterrupt` 继续传播，状态记为 `CANCELLED`。`cleanup_confirmed` 与退出码单独记录清理确认，未确认时保留 PID 和错误，配置标为 `*_CLEANUP_UNCONFIRMED`。该清理不操作无关进程。
 
-独立求解入口 `run_dual_beam_validation.py --output <新目录> --reference <独立零载参考>` **启动独立单机 OpenFAST 求解**，复制完整输入并保留所有动态 VTP 的无损 XZ、原字节哈希、退出状态和共享数据预算；只能在物理求解任务内使用。在仓库根目录执行 `python -m scripts.lidar.export_dual_beam_validation_source <run> <reference> <新源目录> --start <s> --end <s>`，核对完整原始时钟和零载参考，将真实 40/80 Hz VTP 导出为源几何，保持原 2 mm / 5 mm 接口容差。它不生成旧 B2 测量，也不启动求解器。`compare_dual_beam_time_refinement.py` 严格核对两运行仅 DT/DT_Out/VTK_fps 不同，分开保留共同保存时刻、全部细网格新增时刻、未知与经过最低值；两级敏感性不等于数值收敛或性能验收。已执行的 12 m/s / 9 rpm 工程工况、[留存来源和复算入口见独立验证研究说明](../../docs/lidar/双束TLS候选实施与验证总报告.md)。独立验证工况属于研究证据；公开安装包内置原开发片段的旧法和 TLS 结果，独立验证工况不替换该内置源。
+独立求解入口 `run_dual_beam_validation.py --output <新目录> --reference <独立零载参考>` **启动独立单机 OpenFAST 求解**，复制完整输入并保留动态 VTP 的无损 XZ、原字节哈希、退出状态和共享数据预算。在仓库根目录执行 `python -m scripts.lidar.export_dual_beam_validation_source <run> <reference> <新源目录> --start <s> --end <s>`，从完整原始时钟、零载参考和 40/80 Hz VTP 导出源几何。表面/支撑接口容差为 2 mm，结构分量容差为 5 mm。塔顶三个平移通道逐轴按 `(m)` 或 `(mm)` 换算后比较。任一轴缺测时，接口审计记录缺失通道、零个三维比较和空最大误差，状态为部分核验。
+
+`compare_dual_beam_time_refinement.py` 核对两次运行的 DT、DT_Out、VTK_fps 及其余冻结输入。粗细层的同一方法必须使用相同标定、重建参数、评分窗与真值定义。报告分别保留共同保存时刻、细网格新增时刻、未知与经过最低值。两级敏感性只用于研究诊断。公开安装包内置原开发片段的旧法和 TLS 结果。12 m/s、9 rpm 工程工况的留存来源和复算入口见[独立验证研究说明](../../docs/lidar/双束TLS候选实施与验证总报告.md)。
 
 当前布局为 S1/S2/S3 = 10°/12°/14°；S1 报警独立于双束有效性，旧 B2 回放仍可使用。40 Hz 保存记录不能替代设备原始采样或现场延迟验证。同一开发片段 400 对的旧法 / TLS MAE 分别为 4.268685 / 0.776096 m，两种方法仍为 REVIEW_ONLY / PENDING_ACCEPTANCE。[格式合同](../../wfrl/lidar/REPLAY_FORMAT.md#dual-beam-review-v1)和[发布范围](../../docs/blender/发布状态与验证范围.md)分别说明数据与交付状态。
 
 原 0.3.12 ZIP 的记录检查为：T1/T2/T3 的 33/33/28 次完整过叶均有 S2/S3 同刻同叶片有效配对，共 94/94 次、400 个有效采样，每次至少连续 3 个保存采样点。这是保存网格的窗口统计，不能理解为每帧持续触发或禁止 S1 命中。S1 有效叶片命中独立报警；该覆盖统计不是现场漏报率。
+
+## 塔架运行与预弯包审计
+
+- `validate_farm_run.py` 逐点核对三机输出时钟、转速和三片实际桨距。区间物理检查保存在 `physical_interval_audit`。控制探针保留原记录及失败原因，完成状态还需完整的连续三机控制记录。使用 `--legacy-yaw-radians` 时，换算值在 `corrected_records` 中。
+- `compare_tower_numerics.py baseline half quarter tower40 --output <报告>` 检查四个独立运行的原始输入。前三个运行必须使用 20 个塔节点和 DT、DT/2、DT/4，最后一个使用 40 个塔节点和基准 DT。报告的 `roles` 保留各角色的实际设置、输入与输出身份。
+- `package_prebend_probe.py` 将单机探针封装为 v3。缺少无效光束原因的探针须能以保存几何重建相符的首交，输出目录在正式读包检查通过后生效。`validate_tower_package.py` 用对应模型的根部框架和零载叶尖检查保存的 T1 结构位移。
+- `audit_prebend_package.py` 和 `audit_scan_candidate.py` 接受 `--budget <JSON文件>`，也可读取当前源包清单绑定的 `measurement-acceptance.json`。报告在 `provenance.json` 中保留使用的预算、来源路径、选择方式和文件 SHA-256。
 
 ## 历史 normal/close 生产流程
 
@@ -50,8 +62,8 @@ export OPENBLAS_NUM_THREADS=1
 
 保护与证据规则：
 
-- 运行、处理、校验和发布均保留原始文件，不覆盖现有结果包；使用新目录名重算。publisher 在读取现有后处理数据与严格验证证据后生成新目录；不覆盖原始运行和旧结果包。
-- 算例准备成功后，`exit_status.json` 记录求解器退出码或启动错误；可执行文件解析成功后才创建 `solver.log`。时间配对要求是：OpenFAST ASCII 时间固定四位小数，处理器验证打印误差不超过 0.000051 秒后，按已配置的物理输出采样索引恢复时间，不插造运动状态。
+- 使用新目录生成发布包。发布器从基础、空间细化和时间细化三次运行的原始 ASCII 与 VTP 复算两组几何差值，逐项核对空间、时间及汇总误差后才写入 `READY`。
+- 算例准备成功后，`exit_status.json` 记录求解器退出码或启动错误。处理器逐行检查四位小数 ASCII 时钟（允许打印误差 0.000051 秒），并按三片叶片各自的数字 VTP 帧号核对完整集合。缺帧、重号或多帧均中止该次处理。时间细化要求积分步长和输出周期同时减半，配对使用共同保存时刻。
 - VTP 原生表面来自 AeroDyn 节点位置、截面姿态和翼型坐标。原始完整表面大约每个基础工况 9 GB，37 节点/160 Hz 工况约 36 GB；原始输出存档与演示包分开，前端只读取小型 JSON 包。
 - 坐标为 FAST 全局 x 下风、y 横风、z 向上。雷达 `[-2,0,87.6] m`；B1/B2/B3 相对垂直向下向负 x 偏转 `6.45/8.5/10.54°`。`Y_lidar=2 m` 对应手册图 2-5 主轴方向偏距；固定 `R_TIP=2.67 m`，不读取实时真值修正估计。
 - 叶尖参考点是最外 AeroDyn 翼型截面周界坐标均值。塔为刚性圆锥，半径从塔底 3 m 线性降至 87.6 m 高处 1.935 m。该参考点的同高度塔壁距离不是整片叶片的全局最小碰撞距离。
@@ -67,7 +79,7 @@ export OPENBLAS_NUM_THREADS=1
 
 新生成结果采用 `numerical-comparison-v2` 证据合同：包内保存数值比较证据，发布前检查解析结果、空间/时间运行链、物理配置、退出状态及完整采样网格，缺少内容不能标记 READY。`READY` 表示包完成且通过该合同检查；精度状态仍是未约定容差，不能解释为现场精度或数值收敛达标。旧版包保留供追溯和兼容读取。
 
-发布窗口及采样率来自运行配置，时长必须大于18秒启动剔除段。独立 normal/close 的专用启动入口使用[交付清单](../../dist/lidar-delivery.json)，说明见[独立净空演示数据](../../dist/README-lidar.md)；清单与两包均为正式运行输入，应一同保留。这些输入不是当前 NREL / WFRL 或 GW184 的完整安装清单，[当前下载与运行范围以发布状态](../../docs/blender/发布状态与验证范围.md)为准。无需重跑 FAST.Farm 即可用完整既有数值证据重新封装这两个工况；重新封装须保留原始逐样本测量与来源摘要。
+发布窗口及采样率来自运行配置，时长必须大于18秒启动剔除段。独立 normal/close 的专用启动入口使用[交付清单](../../dist/lidar-delivery.json)，说明见[独立净空演示数据](../../dist/README-lidar.md)。清单与两包均为正式运行输入。已有包可离线读取。重新发布须能读取上述三次运行的原始几何、输出、逐样本测量及验证证据。当前下载与运行范围见[发布状态](../../docs/blender/发布状态与验证范围.md)。
 
 
 原手册核验已补齐：用户提供的《MolasCL 激光净空监测雷达使用手册 V3.0》SHA256 为 `1a126ba6420f47136b17986064908215d6b0d7e0d574ff56247c1255b07a0363`。PDF第9页图2-5与第34页图3-26已逐图核对；两图X/Y命名存在坐标切换，本项目按向叶轮的主轴物理偏距映射。公式、相对光束角和名义塔半径含义一致，不代表真实设备精度验收。

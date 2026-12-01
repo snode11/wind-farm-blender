@@ -43,6 +43,45 @@ def test_probe_reference_values():
     assert 18000.0 < baseline_gen_torque(np.array([9.0]))[0] < 21000.0
 
 
+def test_scalar_torque_matches_single_turbine_vector():
+    for rpm in (0., 6.8, 9., 11.8, 14., np.nan):
+        scalar = baseline_gen_torque(rpm)
+        assert np.shape(scalar) == ()
+        assert scalar == baseline_gen_torque([rpm])[0]
+
+
+def test_report_only_duty_keeps_yaw_room_until_backend_can_execute():
+    limiter = SafetyLimiter(_scene())
+    limiter.state["yaw"][:] = 35.
+    closed = {"duty": {"yaw": [.30, 0., .31]}, "duty_limit": {"yaw": .30}}
+    sent, events = limiter.apply({"yaw": 5.}, closed)
+    np.testing.assert_array_equal(sent["yaw"], [5., 5., 5.])
+    assert [e.turbine for e in events if e.blocked] == ["W1", "W3"]
+    np.testing.assert_array_equal(limiter.state["yaw"], [35., 40., 35.])
+    sent, _ = limiter.apply({"yaw": 5.}, {"duty": {"yaw": [0., 0., 0.]}})
+    np.testing.assert_array_equal(sent["yaw"], [5., 0., 5.])
+
+
+@pytest.mark.parametrize("bad_cmd,measure", [
+    ({"yaw": 6., "pitch": [0., .5]}, {}),
+    ({"yaw": 6., "pitch": .5}, {"duty": {"pitch": [.5, .5]}}),
+])
+def test_rejected_control_batch_preserves_state_step_and_events(bad_cmd, measure):
+    limiter = SafetyLimiter(_scene(("yaw", "pitch")))
+    limiter.apply({"pitch": -.5})
+    limiter.state["yaw"][:] = 35.
+    before = {key: value.copy() for key, value in limiter.state.items()}
+    step, events, counts = limiter._step, list(limiter.events), dict(limiter.counts)
+    with pytest.raises(ValueError):
+        limiter.apply(bad_cmd, measure)
+    for key in before:
+        np.testing.assert_array_equal(limiter.state[key], before[key])
+    assert (limiter._step, limiter.events, limiter.counts) == (step, events, counts)
+    sent, retried = limiter.apply({"yaw": 6., "pitch": .5})
+    np.testing.assert_array_equal(sent["yaw"], [5., 5., 5.])
+    assert retried and all(e.step == step + 1 for e in retried)
+
+
 @pytest.mark.parametrize("value, expected", [
     (2.0, [2.0, 2.0, 2.0]),
     ([2.0], [2.0, 2.0, 2.0]),

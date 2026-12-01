@@ -5,6 +5,7 @@ Legacy mode is intentionally static, with aligned numeric frame identities or
 synchronized videos. It never discovers truth or silently substitutes masks.
 """
 from dataclasses import dataclass
+from bisect import bisect_left
 from copy import deepcopy
 import json
 import math
@@ -32,6 +33,7 @@ class FrameRecord:
     masks: list
     source_indices: list
     known_contours: list | None = None
+    raw_masks: list | None = None
 
     @property
     def cams(self):
@@ -75,15 +77,33 @@ def _bundle_indices(raw, max_frames, selected_frames):
     return indices[:max_frames] if max_frames else indices
 
 
+def bundle_image_references(frames):
+    """Yield the frame, camera, role and declared path for each image read."""
+    for frame in frames:
+        for cam in frame['cameras']:
+            yield frame['frame'], cam['name'], 'RGB', cam['rgb']
+            yield frame['frame'], cam['name'], 'RGB_derived_mask', cam['mask']
+
+
 def _load_bundle(root, raw, indices, force_manifest=False):
+    root = Path(root).resolve()
     loader = _bundle_loader()
     if indices == list(range(len(raw['frames']))) and not force_manifest:
-        return loader(root)
+        bundle = loader(root)
+        images = (a for a in bundle.access_log if a['role'] in ('RGB', 'RGB_derived_mask'))
+        for access, (frame, camera, role, path) in zip(
+                images, bundle_image_references(bundle.manifest['frames']), strict=True):
+            if (access['role'], access['path']) != (role, path):
+                raise ValueError('image access does not match the declared frame/camera reference')
+            access.update(frame=frame, camera=camera)
+        for access in bundle.access_log:
+            access['resolved_path'] = (root / access['path']).resolve().relative_to(root).as_posix()
+        return bundle
     # Explicit source identities bound eager declared-file loading. A temporary
     # allowlist uses hardlinks/copies of declared files only; original bundles
     # and neighboring truth are untouched. Validation remains the legacy loader.
-    selected = dict(raw)
-    selected['frames'] = [deepcopy(raw['frames'][k]) for k in indices]
+    source_manifest = dict(raw, frames=[raw['frames'][k] for k in indices])
+    selected = deepcopy(source_manifest)
     index_map = {original: selected for selected, original in enumerate(indices)}
     original_access = []
     with tempfile.TemporaryDirectory(prefix='blade-v02-input-selection-') as tmp:
@@ -99,9 +119,9 @@ def _load_bundle(root, raw, indices, force_manifest=False):
                    p == 'geometry.npz' or p.startswith('source-surface') for p in parts):
                 raise ValueError('forbidden solver input: ' + relative)
             content = path.read_bytes()
-            original_access.append({'path': relative, 'role': role,
-                'sha256': hashlib.sha256(content).hexdigest(), 'bytes': len(content), **identity})
             canonical = path.relative_to(root).as_posix()
+            original_access.append({'path': relative, 'resolved_path': canonical, 'role': role,
+                'sha256': hashlib.sha256(content).hexdigest(), 'bytes': len(content), **identity})
             dest = target / canonical
             if not dest.is_relative_to(target):
                 raise ValueError('declared path escapes temporary input selection: ' + relative)
@@ -130,10 +150,20 @@ def _load_bundle(root, raw, indices, force_manifest=False):
             dest.write_text(json.dumps(ann))
         (target / 'input_bundle.json').write_text(json.dumps(selected))
         bundle = loader(target)
+        image_roles = ('RGB', 'RGB_derived_mask')
+        source_images = (a for a in original_access if a['role'] in image_roles)
+        loaded_images = (a for a in bundle.access_log if a['role'] in image_roles)
+        for source, loaded in zip(source_images, loaded_images, strict=True):
+            if (source['resolved_path'] != loaded['path'] or source['role'] != loaded['role']
+                    or source['sha256'] != loaded['sha256'] or source['bytes'] != loaded['bytes']):
+                raise ValueError('selected image identity/hash differs from the declared source: ' + source['path'])
         content = (root / 'input_bundle.json').read_bytes()
-        bundle.access_log = [{'path': 'input_bundle.json', 'role': 'input_manifest',
+        bundle.access_log = [{'path': 'input_bundle.json',
+                'resolved_path': (root / 'input_bundle.json').resolve().relative_to(root).as_posix(),
+                'role': 'input_manifest',
                 'sha256': hashlib.sha256(content).hexdigest(), 'bytes': len(content)}] + original_access
         bundle.root = root
+        bundle.manifest = source_manifest
         return bundle
 
 
@@ -191,6 +221,13 @@ def _proper_camera(d):
     return cam
 
 
+def _static_image(path, flags, role, frame, camera):
+    content = path.read_bytes()
+    pixels = cv2.imdecode(np.frombuffer(content, np.uint8), flags) if content else None
+    return pixels, {'path': str(path), 'role': role, 'frame': frame, 'camera': camera,
+                    'sha256': hashlib.sha256(content).hexdigest(), 'bytes': len(content)}
+
+
 class RGBSource:
     """Strict legacy video/frame reader. read() returns RGB and retains identity."""
     def __init__(self, data_dir, name):
@@ -237,10 +274,11 @@ class RGBSource:
                 raise ValueError('video presentation timestamp differs from declared uniform clock at frame %d for %s; '
                                  'use an explicit input bundle for nonuniform/offset clocks' % (frame, self.name))
         else:
-            bgr = cv2.imread(str(self.files[self.k]), cv2.IMREAD_COLOR)
+            frame = self.frame_ids[self.k]
+            bgr, self.last_access = _static_image(self.files[self.k], cv2.IMREAD_COLOR,
+                                                  'RGB', frame, self.name)
             if bgr is None:
                 raise ValueError('unreadable image: ' + str(self.files[self.k]))
-            frame = self.frame_ids[self.k]
         self.last_frame = frame
         self.last_t = frame / self.fps if self.fps else None
         self.k += 1
@@ -312,7 +350,8 @@ class InputSequence:
             self.count = len(self.bundle.times)
         else:
             path = self.root / 'cameras.json'
-            meta = json.loads(path.read_text())
+            manifest_bytes = path.read_bytes()
+            meta = json.loads(manifest_bytes)
             if not isinstance(meta, dict) or not isinstance(meta.get('cameras'), list):
                 raise ValueError('cameras.json requires an explicit camera list')
             if meta.get('turbine') is not None and not isinstance(meta['turbine'], dict):
@@ -336,10 +375,20 @@ class InputSequence:
                         raise ValueError('cross-camera/declared video timestamps differ: ' + source.name)
                     if (source.width, source.height) != (cam.W, cam.H):
                         raise ValueError('video calibration size mismatch: ' + source.name)
-                self.access_log += [{'path': p, 'role': 'RGB'} for p in source.paths]
-            self.access_log.insert(0, {'path': str(path), 'role': 'static_camera_manifest'})
+                    video = Path(source.paths[0])
+                    digest = hashlib.sha256()
+                    size = 0
+                    with video.open('rb') as stream:
+                        while chunk := stream.read(1024 * 1024):
+                            digest.update(chunk)
+                            size += len(chunk)
+                    self.access_log.append({'path': str(video), 'role': 'RGB', 'camera': cam.name,
+                                            'sha256': digest.hexdigest(), 'bytes': size})
+            self.access_log.insert(0, {'path': str(path), 'role': 'static_camera_manifest',
+                'sha256': hashlib.sha256(manifest_bytes).hexdigest(), 'bytes': len(manifest_bytes)})
             self.access_log += health_access
             self.metadata = {'mode': 'legacy-static', 'extrinsic_from_frame': 'world=model',
+                             'file_identity': 'sha256',
                              'mask_source': 'explicit masks' if masks_dir is not None else 'automatic segmentation'}
 
     def read(self):
@@ -355,10 +404,12 @@ class InputSequence:
             known = [self.unknown_contours.known(record.frame, c.name, m.shape)
                      for c, m in zip(record.cameras, record.masks)]
             record.known_contours = known
+            record.raw_masks = record.masks
             record.masks = [m if support.all() else np.where(support,m,0).astype(np.uint8)
                             for m,support in zip(record.masks,known)]
         else:
             imgs = [s.read() for s in self.sources]
+            self.access_log.extend(s.last_access for s in self.sources if s.files is not None)
             frame = self.sources[0].last_frame
             if any(s.last_frame != frame for s in self.sources):
                 raise ValueError('cross-camera frame identities differ at index %d' % k)
@@ -369,24 +420,42 @@ class InputSequence:
                 gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
                 if self.masks_dir is not None:
                     path = self.masks_dir / cam.name / ('%06d.png' % frame)
-                    mask = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE) if path.exists() else None
+                    if not path.is_file():
+                        raise ValueError('missing or unreadable explicit mask: ' + str(path))
+                    mask, access = _static_image(path, cv2.IMREAD_GRAYSCALE, 'explicit_mask', frame, cam.name)
                     if mask is None:
                         raise ValueError('missing or unreadable explicit mask: ' + str(path))
                     if mask.shape != gray.shape:
                         raise ValueError('explicit mask/calibration size mismatch: ' + str(path))
                     mask = (mask > 127).astype(np.uint8) * 255
-                    self.access_log.append({'path': str(path), 'role': 'explicit_mask'})
+                    self.access_log.append(access)
                 elif self.segmenter is not None:
                     mask = self.segmenter(gray)
                 else:
                     raise ValueError('legacy input requires explicit masks or a declared segmentation callback')
                 masks.append(mask)
-            record = FrameRecord(frame, frame / self.fps, self.cameras, imgs, masks, [k] * len(imgs))
+            record = FrameRecord(frame, frame / self.fps, self.cameras, imgs, masks, [k] * len(imgs),
+                                 raw_masks=masks)
         self.k += 1
         return record
 
     def read_frame(self, frame, t):
         """Forward-only identity lookup, allowing explicitly skipped recon rows."""
+        if self.bundle is None:
+            ids = self.sources[0].frame_ids
+            if ids is not None:
+                index = bisect_left(ids, frame, lo=self.k)
+                if index == len(ids) or ids[index] != frame:
+                    raise ValueError('reconstruction source frame absent from input: %s' % frame)
+                for source in self.sources:
+                    source.k = index
+                self.k = index
+            else:
+                # Advance each uniform-clock decoder without opening masks for skipped frames.
+                while self.k < min(frame, self.count):
+                    for source in self.sources:
+                        source.read()
+                    self.k += 1
         while True:
             record = self.read()
             if record is None:

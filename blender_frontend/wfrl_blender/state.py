@@ -37,6 +37,7 @@ class FrontendState:
     state_revision: int | None = None
     cleanup_confirmed: bool | None = None
     worker_alive: bool | None = None
+    failure_reason: str = ""
     _synchronized_revision: int | None = field(default=None, init=False, repr=False)
 
     def allows(self, action: str) -> bool:
@@ -85,7 +86,7 @@ class FrontendState:
         self.error = error
 
     def synchronize(self, session_id: str, status: str, mode: str, capabilities, *, state_revision=None,
-                    cleanup_confirmed=None, worker_alive=None) -> None:
+                    cleanup_confirmed=None, worker_alive=None, reason=None) -> None:
         if not session_id or status not in TRANSITIONS or mode not in MODES:
             raise ValueError("Invalid session synchronization")
         if state_revision is not None and (type(state_revision) is not int or state_revision < 0):
@@ -101,12 +102,13 @@ class FrontendState:
             raise ValueError("Invalid synchronization capabilities")
         self._set_cleanup(status, cleanup_confirmed, worker_alive)
         self.session_id, self.run_status, self.mode = session_id, status, mode
+        self.failure_reason = (reason or "") if status == "FAILED" else ""
         self.state_revision = self._synchronized_revision = state_revision
         self.capabilities = capabilities
         self.connection, self.confirmed, self.error = "CONNECTED", True, ""
 
     def lifecycle(self, session_id: str, status: str, mode: str, capabilities, *, state_revision=None,
-                  cleanup_confirmed=None, worker_alive=None) -> bool:
+                  cleanup_confirmed=None, worker_alive=None, reason=None, run_id=None) -> bool:
         """Retain watermark-covered history without applying it as current state."""
         if not self.confirmed or session_id != self.session_id:
             raise ValueError("Unconfirmed or obsolete session")
@@ -125,9 +127,12 @@ class FrontendState:
                 return False
             if state_revision <= self.state_revision:
                 raise ValueError("Lifecycle state revision must increase")
+        if status == 'FAILED' and self.run_id is not None and run_id is not None and run_id != self.run_id:
+            return False
         if status != self.run_status and status not in TRANSITIONS.get(self.run_status, set()):
             raise ValueError(f"Invalid lifecycle transition: {self.run_status} -> {status}")
         self._set_cleanup(status, cleanup_confirmed, worker_alive)
         self.run_status, self.mode, self.capabilities = status, mode, capabilities
+        self.failure_reason = (reason or "") if status == "FAILED" else ""
         self.state_revision = state_revision
         return True

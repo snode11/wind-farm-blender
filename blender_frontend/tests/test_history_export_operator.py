@@ -2,6 +2,7 @@
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 import sys
+import threading
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
@@ -102,3 +103,29 @@ def test_reenable_reports_finished_background_export_to_its_owner(export_ui, tmp
 def test_poll_without_an_export_never_changes_scene(export_ui):
     assert export_ui.module._poll_export() is None
     assert export_ui.scene == {}
+
+
+@pytest.mark.parametrize('failure', ['start', 'creation'])
+def test_export_thread_start_failure_is_visible_and_retryable(export_ui, tmp_path, monkeypatch, failure):
+    target = tmp_path / 'history.json'
+    op = export_ui.module.WFRL_OT_ExportHistory()
+    op.filepath, op.report = str(target), Mock()
+    reason = "can't start new thread" if failure == 'start' else 'cannot allocate thread'
+    with monkeypatch.context() as patch:
+        if failure == 'start':
+            patch.setattr(threading.Thread, 'start', Mock(side_effect=RuntimeError(reason)))
+        else:
+            patch.setattr(threading, 'Thread', Mock(side_effect=MemoryError(reason)))
+        assert op.execute(export_ui.context) == {'CANCELLED'}
+    job = charts.export_job
+    assert job.poll() == 'FAILED' and reason in job.error
+    assert job.thread is None and not target.exists()
+    assert export_ui.scene['wfrl_history_export_status'].startswith('FAILED /')
+    assert reason in export_ui.scene['wfrl_history_export_status']
+    assert op.report.call_args.args[0] == {'ERROR'} and reason in op.report.call_args.args[1]
+    assert op.poll(export_ui.context) and not export_ui.timers
+
+    assert op.execute(export_ui.context) == {'FINISHED'}
+    job.thread.join(2)
+    assert export_ui.module._poll_export() is None
+    assert job.poll() == 'COMPLETE' and target.is_file()

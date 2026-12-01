@@ -11,14 +11,12 @@ def tip_surface_clearance(points, tower_points, tower_triangles, sections=19):
     no circle approximation or whole-blade collision claim is involved.
     """
     contour = np.asarray(points).reshape(sections, -1, 3)[-1]
+    if not np.isfinite(contour).all() or not np.isfinite(tower_points).all():
+        raise ValueError('Invalid tip or moving tower geometry')
     tower = np.asarray(tower_points)[tower_triangles]
     tower = tower[(tower[:,:,2].min(1) <= contour[:,2].max()) &
                   (tower[:,:,2].max(1) >= contour[:,2].min())]
-    center=contour.mean(axis=0)
-    _,wall0=horizontal_clearance(center,tower_points,tower_triangles)
-    candidate=contour[np.argmin(np.linalg.norm(contour[:,:2]-np.asarray(wall0)[:2],axis=1))]
-    distance,wall=horizontal_clearance(candidate,tower_points,tower_triangles)
-    best=(abs(distance),candidate,np.asarray(wall))
+    best = None
     pairs = np.array([(i,j) for i in range(6) for j in range(i+1,6)])
     from scipy.spatial import ConvexHull, QhullError
     ends=np.roll(contour,-1,axis=0)
@@ -26,13 +24,13 @@ def tip_surface_clearance(points, tower_points, tower_triangles, sections=19):
     tl=tower.min(axis=1);th=tower.max(axis=1)
     gap=np.maximum(0,np.maximum(low[:,None,:2]-th[None,:,:2],tl[None,:,:2]-high[:,None,:2]))
     bound=np.linalg.norm(gap,axis=2)
-    valid=(bound<=best[0]+1e-12)&(low[:,None,2]<=th[None,:,2])&(high[:,None,2]>=tl[None,:,2])
+    valid=(low[:,None,2]<=th[None,:,2])&(high[:,None,2]>=tl[None,:,2])
     candidates=np.argwhere(valid)
     candidates=candidates[np.argsort(bound[valid])]
     for segment,face in candidates:
-        if bound[segment,face]>best[0]+1e-12: continue
+        if best is not None and bound[segment,face] > best[0]+1e-12:
+            break
         a,b=contour[segment],ends[segment];tri=tower[face]
-        if np.linalg.norm(a-b) < 1e-12: continue
         tips=np.repeat([a,b],3,axis=0); walls=np.tile(tri,(2,1))
         diff=tips-walls
         if diff[:,2].min()>0 or diff[:,2].max()<0: continue
@@ -92,9 +90,9 @@ def horizontal_clearance(tip, points, triangles):
             else:
                 ratio = (tip[2] - a[2]) / dz
                 if -1e-10 <= ratio <= 1 + 1e-10: hits.append(a + np.clip(ratio, 0, 1) * (b - a))
-        if len(hits) >= 2:
+        if hits:
             unique = np.unique(np.round(hits, 10), axis=0)
-            if len(unique) >= 2: segments.append((unique[0], unique[-1]))
+            segments.append((unique[0], unique[-1]))
     if not segments:
         raise ValueError('Tip height does not intersect moving tower')
     seg = np.asarray(segments)
@@ -104,7 +102,9 @@ def horizontal_clearance(tip, points, triangles):
     seg = seg[np.sort(unique)]
     a, edge = seg[:, 0], seg[:, 1] - seg[:, 0]
     length = np.sum(edge * edge, axis=1)
-    u = np.clip(np.sum((tip - a) * edge, axis=1) / length, 0, 1)
+    projection = np.sum((tip - a) * edge, axis=1)
+    # A section touching only a tower vertex has that vertex as its witness.
+    u = np.clip(np.divide(projection, length, out=np.zeros_like(length), where=length > 0), 0, 1)
     nearest = a + u[:, None] * edge
     distances = np.linalg.norm(nearest - tip, axis=1)
     index = int(np.argmin(distances))

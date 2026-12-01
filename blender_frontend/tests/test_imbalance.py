@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -87,6 +88,60 @@ def test_tampered_result_fails_integrity(tmp_path):
     (tmp_path / 'results.json').write_bytes((ANALYSIS / 'results.json').read_bytes() + b' ')
     with pytest.raises(ValueError, match='result integrity'):
         imbalance.read_package(tmp_path, SOURCE)
+
+
+def test_extreme_phase_sample_reports_optional_analysis_error(tmp_path, frontend_module, stub_module, monkeypatch):
+    from test_farm_telemetry_arrays import Scene
+
+    package = farm_flex._load_package(SOURCE)
+    data = json.loads((ANALYSIS / 'results.json').read_bytes())
+    data['turbines']['T1']['metrics']['tip_x']['phase_mean'][0][0] = 1e200
+    raw = json.dumps(data).encode('utf-8')
+    manifest = json.loads((ANALYSIS / 'manifest.json').read_bytes())
+    manifest['files']['results.json'] = hashlib.sha256(raw).hexdigest()
+    analysis = tmp_path / 'assets/blade_response'
+    analysis.mkdir(parents=True)
+    (analysis / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+    (analysis / 'results.json').write_bytes(raw)
+    monkeypatch.setattr(imbalance, '__file__', str(tmp_path / 'imbalance.py'))
+
+    with pytest.raises(ValueError, match=r'Blade response: .+') as error:
+        imbalance.read_package(analysis, SOURCE, _source=package.verified_source)
+    assert 'T1' in str(error.value) and 'tip_x' in str(error.value)
+
+    scene = Scene()
+    scene.render, scene.view_layers = SimpleNamespace(), [MagicMock()]
+    parts = ('YawRoot', 'Rotor', 'Blade1', 'Blade2', 'Blade3', 'Tower')
+    scene.objects = {f'WFRL.Turbine.{tid}.{part}': MagicMock(matrix_world=np.eye(4))
+                     for tid in package.readers for part in parts}
+    stub_module('wfrl_blender.materials', get_material=MagicMock(), ensure_blade_tip_markings=MagicMock())
+    stub_module('wfrl_blender.clearance_visual', ensure_radar=MagicMock())
+    stub_module('wfrl_blender.repair_marks', TARGET_NAME='unused', ensure=MagicMock())
+    stub_module('wfrl_blender.split_turbine_context', rebind_meshes=MagicMock())
+    monkeypatch.setattr(frontend_module('wfrl_blender.deflection'), 'ComparisonView', MagicMock())
+    monkeypatch.setattr(frontend_module('wfrl_blender.clearance_replay'), '_READERS', {})
+    replay = farm_flex.FarmFlex(scene, SOURCE, _package=package)
+    monkeypatch.setattr(farm_flex, '_ACTIVES', {scene.as_pointer(): replay})
+    assert farm_flex.ready_for(scene) is replay and scene['wfrl_flex_active']
+    assert np.isfinite(replay.readers['T1'].at(replay.times[0])['motion']['yaw_deg'])
+    assert replay.imbalance is None and replay.imbalance_error == str(error.value)
+
+    bpy = frontend_module('bpy')
+    bpy.context.region.width, bpy.context.preferences.system.ui_scale = 1200, 1.
+    layout = MagicMock()
+    frontend_module('wfrl_blender.panels.imbalance').draw(layout, scene)
+    labels = [call.kwargs['text'] for call in layout.label.call_args_list]
+    assert '不平衡分析不可用' in labels and replay.imbalance_error in labels
+
+
+def test_consistent_large_phase_curves_have_a_finite_rms():
+    data = json.loads((ANALYSIS / 'results.json').read_bytes())
+    metric = data['turbines']['T1']['metrics']['tip_x']
+    means = [1e200, -1e200, 0.]
+    metric.update(phase_mean=[[value] * 72 for value in means], blade_means=means,
+                  blade_offsets=means, rms_spread=1e200 * (2 / 3) ** .5)
+    assert imbalance.validate(data, json.loads((SOURCE / 'manifest.json').read_bytes()),
+                              json.loads((SOURCE / 'telemetry.json').read_bytes())) is data
 
 
 def test_verified_load_reuses_source_reads_only_within_its_transaction(monkeypatch):

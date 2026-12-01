@@ -229,3 +229,58 @@ def test_real_read_interpolation_chart_and_export_power_units(tmp_path, monkeypa
         assert [row['unit'] for row in powers[None]['provenance']['inputs']] == units
     else:
         assert None not in powers
+
+
+def test_farm_power_segments_follow_input_source_digests(monkeypatch):
+    from wfrl_blender import charts
+
+    scene = Scene()
+    monkeypatch.setattr(charts, '_scene_histories', {})
+    manifest = dict(turbine_ids=['T1'], status='REVIEW_ONLY', source='FAST.Farm',
+                    files={'geometry.npz': 'geometry'})
+    for stamp, digest in enumerate(('file-a', 'file-a', 'file-b'), 1):
+        extra = {'T1': {'power': dict(value=stamp, unit='MW', source_channel='GenPwr', source_sha256=digest)}}
+        charts.record_farm(stamp, np.zeros((1, 6)), manifest, extra, scene=scene)
+    for turbine in ('T1', charts.FARM):
+        points = charts.history_for(scene).points(turbine, 'power')
+        assert charts.segments(points) == [[(1., 1.), (2., 2.)], [(3., 3.)]]
+
+
+def test_overflowing_farm_power_keeps_turbine_samples_and_exports_history(telemetry, monkeypatch):
+    from wfrl_blender import charts, history
+
+    path, manifest, times, readers, payload = telemetry
+    powers = {'T1': 1e308, 'T2': 1e308, 'T3': 0.}
+    manifest.update(turbine_ids=list(powers), status='REVIEW_ONLY')
+    for tid, value in powers.items():
+        readers[tid] = object()
+        payload['sources'][tid] = {'sha256': 'source-' + tid}
+        payload['turbines'].setdefault(tid, {})['power'] = dict(
+            values=[value, value, 1.], unit='MW', source_channel='GenPwr')
+    (path / 'telemetry.json').write_text(json.dumps(payload), encoding='utf-8')
+    replay = object.__new__(farm_flex.FarmFlex)
+    replay.times, replay.manifest, replay.last_telemetry_frame = times, manifest, None
+    replay.telemetry = load_fixture(telemetry)
+    scene = Scene()
+    monkeypatch.setattr(charts, '_scene_histories', {})
+    for stamp in (0., 2.):
+        replay.record_telemetry(scene, np.zeros((len(powers), 6)), time_s=stamp)
+
+    target = path / 'export.json'
+    job = history.ExportJob()
+    job.start(target, charts.raw_history_for(scene).snapshot())
+    job.thread.join(2)
+    assert job.poll() == 'COMPLETE', job.error
+    document = json.loads(target.read_text(encoding='utf-8'))
+    rows = {s['key'][-2]: s['records'] for s in document['series'] if s['key'][-1] == 'power'}
+    invalid, valid = (record['data'] for record in rows[None])
+    assert invalid['value'] is None and invalid['validity'] == rows[None][0]['validity_at_export'] == 'invalid'
+    assert invalid['error'] and invalid['unit'] == 'MW'
+    for item in invalid['provenance']['inputs']:
+        tid = item['turbine_id']
+        assert item['value'] == rows[tid][0]['data']['value'] == powers[tid]
+        assert item['provenance']['source_sha256'] == 'source-' + tid
+    assert [item['turbine_id'] for item in invalid['provenance']['inputs']] == list(powers)
+    assert valid['validity'] == 'valid' and valid['value'] == 3.
+    points = charts.history_for(scene).points(charts.FARM, 'power')
+    assert [(p.validity, p.value) for p in points] == [('invalid', None), ('valid', 3.)]

@@ -2,10 +2,13 @@
 import hashlib
 import json
 from pathlib import Path
+import sys
 import numpy as np
 from scipy.spatial.transform import Rotation
+from wfrl.lidar.physics import Calibration
 from wfrl.lidar.replay import precompute
 from scripts.lidar._atomic_output import new_directory, write_text
+from scripts.lidar.export_prebend_probe import probe_first_return
 
 
 def save_json(path, data):
@@ -21,11 +24,55 @@ def reference_payload(config, sources):
         sources=sources)
 
 
+def _recover_reasons(row, surfaces, tower, triangles, nacelle, fit_error):
+    calibration = Calibration()
+    origin = nacelle[:, :3] @ calibration.origin_m + nacelle[:, 3]
+    for number, local_direction in enumerate(calibration.directions(), 1):
+        name = f'B{number}'
+        beam = row['beams'][name]
+        if beam.get('reason'):
+            continue
+        if beam['valid'] is True:
+            beam['reason'] = 'valid'
+            continue
+        label = f"T1 at {row['time_s']} s blade {row['blade_id']} {name}"
+        if not 0 <= fit_error <= .002:
+            raise ValueError(f'{label}: unavailable or excessive probe surface fit error')
+        tolerance = max(1e-7, 2 * fit_error)
+        direction = nacelle[:, :3] @ local_direction
+        try:
+            distance, point, reason = probe_first_return(
+                origin, direction, row['blade_id'], surfaces, tower, triangles, calibration,
+                ambiguity_m=tolerance)
+            matches = reason != 'valid'
+            for key, value, atol in (('origin_m', origin, 1e-7), ('direction', direction, 1e-9),
+                                     ('slant_range_m', distance, tolerance), ('hit_point_m', point, tolerance)):
+                if key in ('origin_m', 'direction') and key not in beam:
+                    continue
+                recorded = beam[key]
+                if value is None or recorded is None:
+                    matches = matches and value is None and recorded is None
+                else:
+                    matches = (matches and np.shape(recorded) == np.shape(value)
+                               and np.allclose(recorded, value, atol=atol, rtol=0))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f'{label}: cannot reconstruct invalid beam reason: {exc}') from exc
+        if not matches:
+            raise ValueError(f'{label}: saved ray or hit differs from reconstructed first return')
+        beam['reason'] = reason
+
+
 def package(source, output):
+    frontend = str(Path(__file__).resolve().parents[2] / 'blender_frontend')
+    if frontend not in sys.path:
+        sys.path.insert(0, frontend)
+    from wfrl_blender.farm_flex import read_package
+
     source, output = Path(source), Path(output)
     m = json.loads((source/'manifest.json').read_text(encoding='utf-8'))
     for name, digest in m['files'].items():
-        assert hashlib.sha256((source/name).read_bytes()).hexdigest() == digest
+        if hashlib.sha256((source/name).read_bytes()).hexdigest() != digest:
+            raise ValueError(f'Probe integrity mismatch: {name}')
     with np.load(source/'probe.npz', allow_pickle=False) as a:
         d = {k:a[k] for k in a.files}
     with new_directory(output) as output:
@@ -45,12 +92,16 @@ def package(source, output):
         rows=[r for r in rows if abs(r['angle_deg'])<=3]
         from wfrl.lidar.moving_tower import tip_surface_clearance
         for r in rows:
-            i=int(np.argmin(abs(times-r['time_s'])));b=r['blade_id']-1
-            tr=d['transforms'][i,b]
-            points=np.einsum('sij,snj->sni',tr[:,:,:3],d['reference_surfaces'][b])+tr[:,:,3][:,None]
+            i = int(np.searchsorted(times, r['time_s']))
+            if i == len(times) or times[i] != r['time_s']:
+                raise ValueError(f"Probe measurement at {r['time_s']} s has no saved frame")
+            tr = d['transforms'][i]
+            points = np.einsum('bsij,bsnj->bsni', tr[..., :3], d['reference_surfaces']) + tr[..., 3][:, :, None]
             tw=d['tower_reference'].copy();tr=d['towers'][i];ids=d['tower_rings']
             tw[ids]=np.einsum('sij,snj->sni',tr[:,:,:3],tw[ids])+tr[:,:,3][:,None]
-            truth,tip,wall=tip_surface_clearance(points,tw,d['tower_triangles'])
+            surfaces = [(blade.reshape(-1, 3), d['triangles']) for blade in points]
+            _recover_reasons(r, surfaces, tw, d['tower_triangles'], d['nacelles'][i], m['max_surface_fit_error_m'])
+            truth,tip,wall=tip_surface_clearance(points[r['blade_id']-1],tw,d['tower_triangles'])
             r['center_truth_m']=r['truth_m'];r['truth_m']=truth
             r['truth_tip_point_m']=tip;r['truth_wall_point_m']=wall
             for beam in r['beams'].values():
@@ -79,6 +130,7 @@ def package(source, output):
             clearance_definition='Terminal contour surface minimum to same-global-height moving tower section; not whole-blade minimum',
             max_surface_fit_error_m=m['max_surface_fit_error_m'],max_component_error_m=m['max_component_error_m'])
         save_json(output/'manifest.json',manifest)
+        read_package(output)
     return manifest
 
 

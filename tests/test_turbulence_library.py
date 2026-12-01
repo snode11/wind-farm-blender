@@ -1,5 +1,7 @@
 """Library identity, explicit selection and independent hub statistics."""
 import json
+import hashlib
+import importlib.util
 from pathlib import Path
 
 import numpy as np
@@ -7,6 +9,64 @@ import pytest
 
 from wfrl import inflow
 from wfrl.windcond import resolve_turbulence
+
+
+@pytest.mark.parametrize("selection", ["bts:8,8,42", "ts_u8_ti8_s42", "ts_u8_ti8_s42.bts"])
+def test_training_identity_hashes_resolved_bts_bytes(tmp_path, monkeypatch, selection):
+    from openfast_toolbox.io import TurbSimFile
+    from wfrl.training_integrity import source_input_identity
+
+    lookup = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec",
+                        lambda name: None if name == "wfcrl" else lookup(name))
+    scene = tmp_path / "scene.yaml"
+    scene.write_text(f"inflow:\n  turbulence: {selection}\n", encoding="utf-8")
+    identities = []
+    for library, speed in (("first", 8.), ("same", 8.), ("different", 9.)):
+        root = tmp_path / library
+        root.mkdir()
+        monkeypatch.setenv("WFRL_TURBULENCE_DIR", str(root))
+        name = inflow.turbulence_name(8., 8., 42)
+        path = root / (name + ".bts")
+        ts = TurbSimFile()
+        ts["ID"] = 8
+        ts["t"], ts["y"], ts["z"] = np.arange(4.), np.array([-5., 5.]), np.array([80., 100.])
+        ts["u"] = np.zeros((3, 4, 2, 2))
+        ts["u"][0] = speed
+        if library == "same":
+            path.write_bytes((tmp_path / "first" / path.name).read_bytes())
+        else:
+            ts.write(str(path))
+        entry = dict(name=name, file=path.name, wind_speed_mps=8., ti=8., seed=42,
+                     size_bytes=path.stat().st_size, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+        (root / "manifest.json").write_text(
+            json.dumps({"schema": inflow.MANIFEST_SCHEMA, "boxes": [entry]}), encoding="utf-8")
+        assert inflow.bts_info(path).u_hub == pytest.approx(speed)
+        identities.append(source_input_identity(tmp_path, scene))
+    assert identities[0] == identities[1]
+    assert identities[0] != identities[2]
+    path.unlink()
+    with pytest.raises(FileNotFoundError):
+        source_input_identity(tmp_path, scene)
+
+
+def test_training_identity_uses_the_selected_package_template(tmp_path, monkeypatch):
+    from wfrl.training_integrity import source_input_identity
+
+    lookup = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec",
+                        lambda name: None if name == "wfcrl" else lookup(name))
+    monkeypatch.setenv("WFRL_TURBULENCE_DIR", str(tmp_path / "library"))
+    inputs = tmp_path / "wfcrl-env/wfcrl/simulators/fastfarm/inputs/template/FarmInputs"
+    inputs.mkdir(parents=True)
+    wind = inputs / "fixture.bts"
+    wind.write_bytes(b"template-selected-by-root")
+    scene = tmp_path / "scene.yaml"
+    scene.write_text("inflow:\n  turbulence: fixture.bts\n", encoding="utf-8")
+    assert source_input_identity(tmp_path, scene)
+    wind.unlink()
+    with pytest.raises(FileNotFoundError, match="fixture.bts"):
+        source_input_identity(tmp_path, scene)
 
 
 @pytest.fixture

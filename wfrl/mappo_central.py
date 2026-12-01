@@ -200,6 +200,10 @@ def compute_gae(rews, vals, dones, last_v, gamma=0.99, lam=0.95, *,
 def train(total_timesteps, n_steps=1024, n_epochs=10, mb_steps=256,
           gamma=0.99, lam=0.95, clip=0.2, lr=3e-4,
           ent_coef=0.005, vf_coef=0.5, max_grad=0.5, seed=0):
+    if total_timesteps <= 0:
+        return
+    if n_steps <= 0:
+        raise ValueError("n_steps must be positive")
     torch.manual_seed(seed)
     np.random.seed(seed)                                   # minibatch shuffling
     smp = Sampler(seed=seed)
@@ -211,8 +215,9 @@ def train(total_timesteps, n_steps=1024, n_epochs=10, mb_steps=256,
 
     smp.reset()
     n = smp.n
-    total_iters = max(1, total_timesteps // (n_steps * n))
-    print(f"[mappo-c] {total_iters} iters × {n_steps} steps × {n} agents "
+    rollout_size = n_steps * n
+    total_iters = (total_timesteps + rollout_size - 1) // rollout_size
+    print(f"[mappo-c] requested {total_timesteps}, {total_iters} iters × {n_steps} steps × {n} agents "
           f"= {total_iters * n_steps * n} agent-transitions")
 
     # 回报归一化（等价 VecNormalize(norm_reward=True)）：用折扣回报的运行 std 归一 reward，
@@ -318,7 +323,8 @@ def train(total_timesteps, n_steps=1024, n_epochs=10, mb_steps=256,
     save_checkpoint_atomic({"actor": actor.state_dict(), "critic": critic.state_dict(),
                             "obs_mean": obs_rms.mean, "obs_var": obs_rms.var,
                             "obs_dim": smp.obs_dim, "act_dim": smp.act_dim,
-                            "state_dim": smp.state_dim}, MODEL_PATH)
+                            "state_dim": smp.state_dim, "requested_agent_steps": total_timesteps,
+                            "agent_steps": global_step}, MODEL_PATH)
     print(f"[mappo-c] saved -> {MODEL_PATH}")
     evaluate(actor, obs_rms, smp)
     return actor, critic, obs_rms
@@ -341,7 +347,8 @@ def evaluate(actor, obs_rms, smp=None, n_episodes=2):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--timesteps", type=int, default=50000)
+    ap.add_argument("--timesteps", type=int, default=50000,
+                    help="Agent transitions rounded up to a complete rollout; nonpositive skips training")
     ap.add_argument("--eval-only", action="store_true")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()

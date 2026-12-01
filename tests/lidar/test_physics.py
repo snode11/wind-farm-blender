@@ -1,5 +1,6 @@
 import math
 import numpy as np
+import pytest
 from wfrl.lidar.physics import first_hit,truth_clearance,simplified_estimate,collision_excluded
 
 def test_independent_circle_distance_and_endpoint():
@@ -9,6 +10,14 @@ def test_first_hit_ignores_backfaces_and_behind_origin():
     pts=np.array([[-1,-1,2],[1,-1,2],[0,1,2],[-1,-1,4],[1,-1,4],[0,1,4],[-1,-1,-1],[1,-1,-1],[0,1,-1.]])
     hit=first_hit([0,0,0],[0,0,1],pts,np.array([[0,1,2],[3,5,4],[6,7,8]]));assert hit[0]==2
     assert first_hit([10,0,0],[0,0,1],pts,np.array([[0,1,2]])) is None
+
+
+@pytest.mark.parametrize('indices', [np.empty((0, 3), dtype=int), [[-1, 0, 1]], [[0, 1, 3]],
+                                    [[0., 1., 2.]], [[0, 1, 2, 0]]])
+def test_first_hit_rejects_invalid_triangle_topology(indices):
+    points = np.array([[-1., -1., 2.], [1., -1., 2.], [0., 1., 2.]])
+    with pytest.raises(ValueError, match='topology'):
+        first_hit([0, 0, 0], [0, 0, 1], points, indices)
 
 def test_formula_rigid_analytic_baseline_and_invalid():
     # A vertical section at upstream x=-8, sensor x=-2, 30deg ray -> range12.

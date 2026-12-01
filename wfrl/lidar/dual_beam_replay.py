@@ -25,6 +25,12 @@ def _blade_id(value):
     return type(value) is int and value in (1, 2, 3)
 
 
+def instantaneous_pair(s2, s3):
+    """Source geometry is the implicit time support in historical result rows."""
+    return all(obs.get('time_support', 'instantaneous_source_geometry') == 'instantaneous_source_geometry'
+               for obs in (s2, s3))
+
+
 def _algorithm_identity(metadata, method_key, context, *, require_tls_version):
     """Only historical absence can mean the original two-point algorithm."""
     method = metadata.get(method_key, 'hub-axis.v1')
@@ -275,6 +281,8 @@ class DualBeamReader:
                     raise ValueError('Dual-beam observations are not simultaneous')
             if pair['valid']:
                 a, b = (row['observations'][s] for s in ('S2', 'S3'))
+                if not instantaneous_pair(a, b):
+                    raise ValueError('Valid dual-beam reconstruction requires instantaneous observations')
                 if (not all(o['observed'] and o['valid'] and o['first_object']=='blade' for o in (a,b))
                         or not a['blade_id']==b['blade_id']==pair['blade_id']):
                     raise ValueError('Invalid dual-beam blade pairing')
@@ -310,19 +318,31 @@ class DualBeamReader:
         held = state['measurement']
         age = t-held['time_s'] if held else None
         measurement = deepcopy(held) if held and t <= held['expires_at_s'] else None
+        pair = row['reconstruction']
+        if pair['valid']:
+            measurement_status = 'valid' if measurement is not None else 'waiting'
+        elif (any(not row['observations'][s]['observed'] for s in ('S2', 'S3'))
+              or pair['reason'] in ('invalid_calibration', 'invalid_input', 'invalid_range_or_direction',
+                                    'not_same_time', 'not_instantaneous_observations')):
+            measurement_status = 'invalid'
+        else:
+            measurement_status = 'waiting'
         alarm = deepcopy(state['alarm'])
         alarm['active'] = alarm['expires_at_s'] is not None and t <= alarm['expires_at_s']
         alarm['observation_time_s'] = row['time_s']
         alarm['replay_display_time_s'] = t  # requested simulation clock; not measured screen latency
+        if alarm['active']:
+            status = 's1_triggered'
+        elif alarm['observation_state'] == 'triggered':
+            status = 's1_expired'
+        else:
+            status = 's1_' + alarm['observation_state']
         return dict(time_s=t, motion=value['motion'], measurement=measurement,
                     measurement_age_s=age, measurement_mode='dual_beam',
-                    measurement_status=('valid' if row['reconstruction']['valid'] else
-                                        'invalid' if any(not row['observations'][s]['observed'] for s in ('S2', 'S3'))
-                                        or row['reconstruction']['reason'] in ('invalid_calibration', 'invalid_input', 'invalid_range_or_direction', 'not_same_time')
-                                        else 'waiting'),
+                    measurement_status=measurement_status,
                     current_reason=row['reconstruction']['reason'], observation_time_s=row['time_s'],
                     reconstruction_method=self.reconstruction_method, algorithm_version=self.algorithm_version,
                     performance_status=self.package.manifest['dual_beam'].get('performance_status', 'PENDING_ACCEPTANCE'),
                     alarm=alarm, statistics=deepcopy(state['statistics']),
-                    status='s1_triggered' if alarm['active'] else ('s1_unknown' if alarm['observation_state']=='unknown' else 's1_not_triggered'),
+                    status=status,
                     installation_status=self.config['status'])

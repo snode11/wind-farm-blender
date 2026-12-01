@@ -349,9 +349,8 @@ def test_scan_audit_cannot_pass_empty_or_changed_source(tmp_path, monkeypatch, c
     monkeypatch.setitem(sys.modules, 'mathutils', SimpleNamespace(Vector=None))
     monkeypatch.setitem(sys.modules, 'mathutils.bvhtree', SimpleNamespace(BVHTree=None))
     audit = importlib.import_module('scripts.lidar.audit_scan_candidate')
-    monkeypatch.setattr(audit, 'ROOT', tmp_path)
-    budget = tmp_path / 'evidence/prebend-20260918'; budget.mkdir(parents=True)
-    (budget / 'acceptance-budget.json').write_text(json.dumps(dict(E95_m=1., Emax_m=1.,
+    budget = tmp_path / 'acceptance-budget.json'
+    budget.write_text(json.dumps(dict(E95_m=1., Emax_m=1.,
         Vmin_sample_fraction=.9, Vmin_passage_fraction=.9)))
     source = tmp_path / 'source'; source.mkdir()
     payload = {'T1': {'measurements': []}} if changed_source else {}
@@ -371,7 +370,7 @@ def test_scan_audit_cannot_pass_empty_or_changed_source(tmp_path, monkeypatch, c
         monkeypatch.setattr(audit, 'metrics', lambda _: dict(p95_m=0., max_abs_m=0.,
             valid_fraction=1., missed_passages=0, passages=1))
     output = tmp_path / 'report'
-    audit.audit(source, output)
+    audit.audit(source, output, budget)
     report = json.loads((output / 'provenance.json').read_text())
     assert report['status'] == 'FAILED'
     assert report['source_unchanged'] is not changed_source

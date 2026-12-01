@@ -162,7 +162,18 @@ class SnapshotAdapter:
         payload = dict(self.context(snapshot), turbines=turbines,
                     farm={'power': farm_power,
                           'reward': self.channel(snapshot.reward, 'reward')})
-        if hasattr(self.scene, 'to_dict'): payload['scene'] = self.scene.to_dict()
+        if hasattr(self.scene, 'to_dict'):
+            payload['scene'] = self.scene.to_dict()
+        inflow = (payload.get('scene') or {}).get('inflow')
+        applied_speed = wind_record.get('application', {}).get('wind_speed') or {}
+        if (inflow and inflow.get('turbulence')) or applied_speed.get('status') == 'bts_determined':
+            if inflow is not None and 'speed' in inflow:
+                inflow['configured_speed'] = inflow.pop('speed')
+                inflow['speed_role'] = 'overridden_by_bts'
+            # Hub readings and whole-file BTS statistics have different sampling scopes.
+            wind = self.channel(None, 'farm_inflow', missing=True)
+            wind.update(unit='m/s', error='No instantaneous farm inflow sample for the BTS field')
+            payload['farm']['wind_speed'] = wind
         physics = m.get('physics', {})
         marine = physics.get('substructure') if isinstance(physics, dict) else None
         if marine is not None:
@@ -180,8 +191,8 @@ class SnapshotAdapter:
             payload['hydrodynamics'] = dict(status='requested', model='oc3_monopile')
         else:
             payload['hydrodynamics'] = dict(status='not_computed', model=None)
-        if direction.get('status') in ('applied', 'MATCHES_FIXED_COORDINATES', 'input_file') and 'scene' in payload:
-            payload['scene']['inflow']['direction'] = direction['value']
+        if direction.get('status') in ('applied', 'MATCHES_FIXED_COORDINATES', 'input_file') and inflow is not None:
+            inflow['direction'] = direction['value']
             if transform:
                 payload['wind_coordinates'] = json_value(transform)
         return payload

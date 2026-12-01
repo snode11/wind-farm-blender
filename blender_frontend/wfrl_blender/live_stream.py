@@ -58,7 +58,9 @@ def display_url(url):
     """URL without user info or query, for on-screen labels."""
     parts = urlsplit(url)
     host = parts.hostname or ''
-    if parts.port:
+    if ':' in host:
+        host = f'[{host}]'
+    if parts.port is not None:
         host += f':{parts.port}'
     return f'{parts.scheme}://{host}{parts.path}'
 
@@ -180,6 +182,7 @@ class LiveStream:
         self._status = ('CONNECTING', '正在连接…')
         self._cleanup_error = self._read_error = ''
         self.frame, self.sequence, self.fps = None, 0, 0.0
+        self._last_frame_at = None
         self.lock = threading.Lock()
         self.stopping = threading.Event()
         self.process = None
@@ -206,7 +209,15 @@ class LiveStream:
             if self.active:
                 return 'STOPPING', self._cleanup_error or '正在停止现场视频…'
             return 'STOPPED', '已停止'
-        return ('ERROR', self._cleanup_error) if self._cleanup_error else self._status
+        return ('ERROR', self._cleanup_error) if self._cleanup_error else self._frame_status()
+
+    def _frame_status(self):
+        with self.lock:
+            if (self._status[0] == 'LIVE' and self._last_frame_at is not None
+                    and time.monotonic() - self._last_frame_at >= TIMEOUT_US / 1_000_000):
+                self._status = ('STALLED', '等待完整帧超时')
+                self.fps = 0.0
+            return self._status
 
     @property
     def state(self):
@@ -235,8 +246,9 @@ class LiveStream:
             now = time.monotonic()
             window.append(now)
             with self.lock:
-                if self.stopping.is_set():
+                if self.stopping.is_set() or self._status[0] == 'STALLED':
                     return
+                self._last_frame_at = now
                 self.frame, self.sequence = pixels, self.sequence + 1
                 self.fps = (len(window) - 1) / (now - window[0]) if len(window) > 1 and now > window[0] else 0.0
                 self._status = ('LIVE', '正在播放')
@@ -261,16 +273,20 @@ class LiveStream:
             # Errors describe this connection attempt only; a reconnect must not report an old one.
             with self.lock:
                 self.errors.clear()
+                self._last_frame_at = None
+                self._status = ('CONNECTING', '正在连接…')
             self._read_attempt(process)
             if self._read_error:
                 self._status = ('ERROR', self._read_error)
                 return
             if self.stopping.is_set():
                 return
-            errors = self.diagnostics()
-            detail = errors[-1] if errors else f'FFmpeg 退出码 {process.returncode}'
-            self._status = ('RECONNECTING', f'连接中断，{RECONNECT_S:g} s 后重连：{detail}')
-            self.fps = 0.0
+            with self.lock:
+                if self._status[0] == 'STALLED':
+                    self.errors.append(self._status[1])
+                detail = self.errors[-1] if self.errors else f'FFmpeg 退出码 {process.returncode}'
+                self._status = ('RECONNECTING', f'连接中断，{RECONNECT_S:g} s 后重连：{detail}')
+                self.fps = 0.0
             self.stopping.wait(RECONNECT_S)
 
     def _read_attempt(self, process):
@@ -285,6 +301,8 @@ class LiveStream:
                     reader.start()
                 while self._readers[0].is_alive() and not self._read_error:
                     if self.stopping.wait(_CHECK_S):
+                        break
+                    if self._frame_status()[0] == 'STALLED':
                         break
         except Exception as exc:
             self._read_error = scrub_text(f'无法启动 FFmpeg 管道读取：{exc}', self.url)

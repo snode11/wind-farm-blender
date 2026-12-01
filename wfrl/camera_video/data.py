@@ -17,6 +17,7 @@ from wfrl.lidar.moving_tower import horizontal_clearance
 
 CLEARANCE_DEFINITION = "tip-reference.same-global-height-moving-tower.signed-horizontal.closed-section.v2"
 REFERENCE_DEFINITION = "physics.tip_reference.v1: perimeter-coordinate centroid of outermost of 19 solver AeroDyn sections"
+WORLD_COORDINATES = "FAST.Farm world Cartesian XYZ, z up, metres; layout offset applied once"
 INTERPOLATION = {
     "blade": "linear deformation in moving pitched blade-root frame; linear unwrapped pose",
     "tower": "linear source station affine transforms applied to reference vertices",
@@ -266,11 +267,14 @@ class SourceGeometry:
     def audit_events(self, tolerance_m=.002):
         errors = []
         for row in self.measurements:
+            blade = row.get("blade_id")
+            if isinstance(blade, bool) or not isinstance(blade, (int, np.integer)) or blade not in (1, 2, 3):
+                raise ValueError(f"Event at {row['time_s']} s has invalid blade_id {blade!r}; expected integer 1, 2 or 3")
             if row.get("center_truth_m") is None:
                 continue
             if not np.isfinite(row['center_truth_m']):
                 raise ValueError("Event center_truth must be finite when present")
-            value = self.sample(row["time_s"])["clearance_m"][int(row["blade_id"]) - 1]
+            value = self.sample(row["time_s"])["clearance_m"][int(blade) - 1]
             if value is None:
                 raise ValueError("Event center_truth has no reconstructable tower section")
             errors.append(abs(value - row["center_truth_m"]))
@@ -302,6 +306,35 @@ def frame_schedule(start_s, end_s, fps=20, exposure_s=None):
     return rows
 
 
+def camera_mount_matrix(value):
+    mount = np.asarray(value, dtype=float)
+    if (mount.shape != (4, 4) or not np.isfinite(mount).all()
+            or not np.allclose(mount[3], [0, 0, 0, 1])
+            or not np.allclose(mount[:3, :3].T @ mount[:3, :3], np.eye(3), atol=1e-6)
+            or np.linalg.det(mount[:3, :3]) < .99999):
+        raise ValueError("camera_mount must be a rigid finite 4x4 transform")
+    return mount
+
+
+def validate_camera_intrinsics(camera, resolution):
+    """Check the Blender projection at the delivered pixel centres."""
+    if 'intrinsics_K' not in camera and 'projection_matrix_camera' not in camera:
+        return
+    projection = np.asarray(camera.get('projection_matrix_camera'), dtype=float)
+    intrinsics = np.asarray(camera.get('intrinsics_K'), dtype=float)
+    if (projection.shape != (4, 4) or not np.isfinite(projection).all()
+            or intrinsics.shape != (3, 3) or not np.isfinite(intrinsics).all()):
+        raise ValueError("Camera intrinsics require finite 4x4 projection and 3x3 K matrices")
+    if np.shape(resolution) != (2,):
+        raise ValueError("Camera intrinsics require a calibration resolution")
+    width, height = resolution
+    expected = [[width * projection[0, 0] / 2, 0, width * (1 - projection[0, 2]) / 2 - .5],
+                [0, height * projection[1, 1] / 2, height * (1 + projection[1, 2]) / 2 - .5],
+                [0, 0, 1]]
+    if not np.allclose(intrinsics, expected, atol=1e-9, rtol=0):
+        raise ValueError("Camera intrinsics differ from the projection at the calibrated resolution")
+
+
 def build_frame_table(source, *, fps=20, exposure_s=None, start_s=None, end_s=None,
                       camera_mount=None, camera_config=None):
     start_s = source.times[0] if start_s is None else float(start_s)
@@ -309,13 +342,9 @@ def build_frame_table(source, *, fps=20, exposure_s=None, start_s=None, end_s=No
     source.locate(start_s)
     source.locate(end_s)
     rows = frame_schedule(start_s, end_s, fps, exposure_s)
-    mount = None if camera_mount is None else np.asarray(camera_mount, float)
-    if mount is not None and (mount.shape != (4, 4) or not np.isfinite(mount).all()
-                             or not np.allclose(mount[3], [0, 0, 0, 1])
-                             or not np.allclose(mount[:3, :3].T @ mount[:3, :3], np.eye(3), atol=1e-6)
-                             or np.linalg.det(mount[:3, :3]) < .99999):
-        raise ValueError("camera_mount must be a rigid finite 4x4 transform")
+    mount = None if camera_mount is None else camera_mount_matrix(camera_mount)
     if camera_config is not None:
+        validate_camera_intrinsics(camera_config, camera_config.get('resolution'))
         if camera_config.get('turbine_id', source.turbine_id) != source.turbine_id:
             raise ValueError("Camera configuration turbine differs from source")
         configured_exposure = camera_config.get('exposure_s')
@@ -323,7 +352,8 @@ def build_frame_table(source, *, fps=20, exposure_s=None, start_s=None, end_s=No
         if configured_exposure is not None and not np.isclose(configured_exposure, actual_exposure, atol=1e-12, rtol=0):
             raise ValueError("Camera configuration exposure differs from frame exposure")
         configured_mount = camera_config.get('camera_mount')
-        if configured_mount is not None and (mount is None or not np.allclose(configured_mount, mount, atol=1e-9, rtol=0)):
+        if configured_mount is not None and (mount is None or not np.allclose(
+                camera_mount_matrix(configured_mount), mount, atol=1e-9, rtol=0)):
             raise ValueError("Camera configuration mount differs from frame geometry")
     count = len(rows)
     geometry = dict(frame_id=np.arange(count), sim_time_s=np.asarray([r['sim_time_s'] for r in rows]),
@@ -359,7 +389,7 @@ def build_frame_table(source, *, fps=20, exposure_s=None, start_s=None, end_s=No
                     turbine_id=source.turbine_id, time_contract=contract, interpolation=INTERPOLATION,
                     clearance_definition_id=CLEARANCE_DEFINITION, tip_reference_definition=REFERENCE_DEFINITION,
                     reference_boundary="Solver terminal perimeter centroid; not structural output point, display tapered tip, or contour minimum",
-                    coordinates="FAST.Farm world Cartesian XYZ, z up, metres; layout offset applied once",
+                    coordinates=WORLD_COORDINATES,
                     missing_values="CSV empty; JSON null; NPZ NaN with explicit field validity masks",
                     camera_transform_reason="valid" if mount is not None else "camera_mount_not_supplied",
                     phase_check=source.phase_check, pose_continuity_check=source.pose_continuity,

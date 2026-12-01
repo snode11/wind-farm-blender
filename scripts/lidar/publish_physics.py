@@ -5,36 +5,57 @@ import numpy as np
 ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT))
 from wfrl.lidar.physics import Calibration,background_first_hit
 from wfrl.lidar.replay import publish_package,_stats
-from wfrl.lidar.evidence import CONTRACT, ASSESSMENT, validate_numerical_evidence, require
+from wfrl.lidar.evidence import (
+    CONTRACT, ASSESSMENT, SPATIAL_KIND, TEMPORAL_KIND, require,
+    truth_numerical_error, validate_numerical_evidence,
+)
 from wfrl.lidar.sampling import compare_grids
-from scripts.lidar.validate_physics import analytic_evidence
+from scripts.lidar.validate_physics import SOLVER_INPUT, analytic_evidence, compare
 
 def validate_sources(name, cfg, evidence):
     """Reject incomplete/mismatched evidence before upgrading or writing anything."""
     validate_numerical_evidence(evidence, name)
     require(evidence['analytic'] == analytic_evidence(), 'analytic evidence differs from independent analytic checks')
     names = [name, evidence['spatial']['refined_run'], evidence['temporal']['refined_run']]
+    runs = [ROOT/'results/lidar/raw'/run_name for run_name in names]
     configs, datasets, sources = [], [], []
-    for run_name in names:
-        run = ROOT/'results/lidar/raw'/run_name
+    for run_name, run in zip(names, runs):
         config = json.loads((run/'run_config.json').read_text(encoding='utf-8'))
         require(config.get('name') == run_name, 'run_config name mismatch')
         status = json.loads((run/'exit_status.json').read_text(encoding='utf-8'))
         require(status.get('exit_code') == 0 and 'FAST.Farm terminated normally.' in (run/'solver.log').read_text(encoding='utf-8'), 'solver incomplete')
         configs.append(config)
         datasets.append(json.loads((run/'processed.json').read_text(encoding='utf-8')))
-        sources.extend(run/p for p in ('run_config.json', 'exit_status.json', 'solver.log', 'processed.json'))
+        sources.extend(run/p for p in ('run_config.json', 'exit_status.json', 'solver.log',
+                                       'processed.json', 'FarmInputs/Case.T1.out', SOLVER_INPUT))
     b, space, time = configs
     # Historical base runs predate source_case; never invent a missing path.
     require(len({c['source_case'] for c in configs if c.get('source_case')}) <= 1, 'source case paths mismatch')
     require(all(c.get(k) == b.get(k) for c in configs for k in ('wind_mps', 'duration_s', 'startup_discard_s', 'controller', 'tower', 'blade_dofs')), 'physical case configuration mismatch')
     require(b.get('span_refined') is False and space.get('span_refined') is True and time.get('span_refined') is True, 'source spatial grids mismatch')
     require(evidence['sampling']['time_range_s'] == [b['startup_discard_s'], b['duration_s']], 'source time interval mismatch')
-    for section, left, right, data in (('spatial', b, space, datasets[0]), ('temporal', space, time, datasets[1])):
-        e = evidence[section]
-        require(e['paired_samples'] == len(data['measurements']), 'paired sample count mismatch')
-        for prefix, config in (('baseline', left), ('refined', right)):
-            require(e[prefix+'_dt_s'] == config['dt_s'] and e[prefix+'_fps'] == config['fps'], 'source time grid mismatch')
+    base_data = datasets[0]
+    require(base_data.get('collision_excluded') is True and base_data.get('evaluation_only', False) is False,
+            'base run needs full collision checks')
+    first = round(b['startup_discard_s'] * b['fps'])
+    last = round(b['duration_s'] * b['fps'])
+    require([row['time_s'] for row in base_data['motion']] == [i/b['fps'] for i in range(first, last+1)],
+            'base collision certificates need the complete saved motion grid')
+    count = base_data.get('collision_certificates')
+    require(type(count) is int and count == 3 * len(base_data['motion']),
+            'base collision certificate count differs from the three-blade clock')
+
+    comparisons = {}
+    for section, left, right, kind in (('spatial', runs[0], runs[1], SPATIAL_KIND),
+                                       ('temporal', runs[1], runs[2], TEMPORAL_KIND)):
+        actual = compare(left, right, kind)
+        for key, value in actual.items():
+            require(key in evidence[section] and evidence[section][key] == value,
+                    f'{section}.{key} differs from source geometry comparison')
+        comparisons[section] = actual
+    require(evidence['truth_numerical_error_m'] == truth_numerical_error(
+                comparisons['spatial'], comparisons['temporal']),
+            'aggregate truth difference differs from source geometry')
     actual = compare_grids(datasets[1], datasets[2], space['fps'], time['fps'])
     for key in ('time_range_s', 'base', 'refined', 'refined_minus_base', 'passage_comparison', 'verdict'):
         require(evidence['sampling'][key] == actual[key], 'sampling evidence differs from source: '+key)

@@ -106,19 +106,20 @@ def inject_failure(monkeypatch, model, venv, failure):
     elif failure == "norm-validate":
         venv.obs_rms["yaw"].var[:] = -1
     else:
-        replace = integrity.os.replace
+        operation = "replace" if failure.startswith("manifest-") else "link"
+        publish = getattr(integrity.os, operation)
         suffix = {"model-replace": ".zip", "norm-replace": ".pkl",
                   "manifest-replace": ".json", "manifest-interrupt": ".json"}[failure]
 
-        def fail_replace(source, destination):
+        def fail_publish(source, destination):
             assert Path(source).parent == Path(destination).parent
             if str(destination).endswith(suffix):
                 if failure == "manifest-interrupt":
                     raise KeyboardInterrupt("interrupted before manifest publication")
-                raise OSError("replacement refused")
-            return replace(source, destination)
+                raise OSError("publication refused")
+            return publish(source, destination)
 
-        monkeypatch.setattr(integrity.os, "replace", fail_replace)
+        monkeypatch.setattr(integrity.os, operation, fail_publish)
 
 
 @pytest.mark.parametrize("previous", ["none", "legacy", "generation"])

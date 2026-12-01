@@ -32,6 +32,19 @@ class HealthResult:
     detail: str
 
 
+def _mpi_launcher_version(executable, detail):
+    flags = re.IGNORECASE | re.MULTILINE
+    if re.search(r'^(?:mpiexec|mpirun)(?:\.[\w-]+)?[ \t]+(?:\([^)\n]+\)[ \t]+)?'
+                 r'(?:version[: \t]+)?v?\d+\.\d+', detail, flags):
+        return True
+    # Vendor-only banners also need the configured launcher name.
+    if executable.name.lower().split('.')[0] not in ('mpiexec', 'mpirun'):
+        return False
+    return re.search(r'^(?:HYDRA build details:\s+Version:\s*\d|'
+                     r'Intel\(R\) MPI Library[^\n]*\bVersion\s+\d|'
+                     r'Microsoft MPI Startup Program\s+\[Version\s+\d)', detail, flags) is not None
+
+
 class HealthChecker:
     def __init__(self, timeout=2.0):
         if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
@@ -105,7 +118,7 @@ class HealthChecker:
             with tempfile.TemporaryFile() as output:
                 process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
                     start_new_session=(os.name == 'posix'))
-                result = self._read_version(component, process, output)
+                result = self._read_version(component, file, process, output)
         except OSError as exc:
             result = HealthResult(component, 'ERROR', str(exc))
         finally:
@@ -129,7 +142,7 @@ class HealthChecker:
             return HealthResult(component, 'ERROR', result.detail + '\nProbe cleanup failed: ' + '; '.join(cleanup_errors))
         return result
 
-    def _read_version(self, component, process, output):
+    def _read_version(self, component, executable, process, output):
         deadline = time.monotonic() + self.timeout
         while process.poll() is None:
             if self._cancel.wait(.025):
@@ -147,4 +160,6 @@ class HealthChecker:
             version = re.match(r'Python (\d+)\.(\d+)(?:\.|$)', detail)
             if not version or tuple(map(int, version.groups())) < (3, 11):
                 return HealthResult(component, 'UNSUPPORTED', detail + '; requires Python >=3.11')
+        if component == 'mpi' and not _mpi_launcher_version(executable, detail):
+            return HealthResult(component, 'CHECKED', 'Executable responded. MPI launcher identity unconfirmed.\n' + detail)
         return HealthResult(component, 'READY', detail)

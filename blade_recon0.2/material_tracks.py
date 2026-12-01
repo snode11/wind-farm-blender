@@ -5,7 +5,7 @@ non-self observation requires independent forward/backward RGB localization
 and the unchanged whole sensor ROI descriptor competition. Each original
 anchor is bound once; failed camera branches are retained and never restarted.
 """
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import asdict
 from pathlib import Path
 import argparse
@@ -15,11 +15,11 @@ import json
 import cv2
 import numpy as np
 
-from input_adapter import InputSequence
+from input_adapter import InputSequence, bundle_image_references
 from model import Rotor, STATE_NAMES
 from raster import rasterize
 from surface_tracks import (TrackConfig, _roi, _quality,
-                            declared_input_path, sha256)
+                            declared_input_path, require_fit_observations, sha256)
 from texture_geometry import ray_binding, binding_visibility, quality_reason
 
 
@@ -46,11 +46,43 @@ def validate_seed(seed, inputs, records):
         raise ValueError('material tracker seed must be contour-only, without texture_geometry')
     if seed.get('turbine') != inputs.cfg.to_dict() or seed.get('state_names') != STATE_NAMES:
         raise ValueError('estimated seed healthy model/state contract mismatch')
+    bundle = getattr(inputs, 'bundle', None)
+    references = {(f, camera, role): path for f, camera, role, path in
+                  bundle_image_references(bundle.manifest['frames'])} if bundle is not None else {}
+    expected_counts = Counter((path, ref[2]) for ref, path in references.items())
+
     def audit(log):
-        keys = [(a['path'], a['role'], a.get('sha256'), a.get('bytes')) for a in log]
-        if len(set(keys)) != len(keys) or any(not a[2] for a in keys):
-            raise ValueError('estimated seed/input access log requires unique hashed files')
-        return set(keys)
+        files, counts = Counter(), Counter()
+        scoped, legacy = {}, defaultdict(set)
+        for access in log:
+            path, role = access['path'], access['role']
+            digest = access.get('sha256'), access.get('bytes')
+            if not digest[0]:
+                raise ValueError('estimated seed/input access log requires hashed files')
+            files[path, role, digest] += 1
+            if role not in ('RGB', 'RGB_derived_mask') or not references:
+                if files[path, role, digest] != 1:
+                    raise ValueError('duplicate access without a declared image reference')
+                continue
+            counts[path, role] += 1
+            if 'frame' not in access and 'camera' not in access:
+                legacy[path, role].add(digest)
+                continue
+            ref = access.get('frame'), access.get('camera'), role
+            if (not isinstance(ref[0], int) or isinstance(ref[0], bool) or
+                    not isinstance(ref[1], str) or references.get(ref) != path or ref in scoped):
+                raise ValueError('estimated seed/input image reference differs from manifest')
+            scoped[ref] = digest
+        if counts != expected_counts:
+            raise ValueError('estimated seed/input image reference counts differ from manifest')
+        for ref, path in references.items():
+            if ref not in scoped:
+                versions = legacy[path, ref[2]]
+                if len(versions) != 1:
+                    raise ValueError('legacy image references lack unambiguous hashed content')
+                scoped[ref] = next(iter(versions))
+        return files, scoped
+
     if audit(seed.get('input_access_log', [])) != audit(inputs.access_log):
         raise ValueError('estimated seed input access hashes differ from current fit data')
     rows = seed.get('frames', [])
@@ -521,9 +553,7 @@ def prepare(data, seed_recon, anchors, output):
     manifest = json.loads(manifest_path.read_text())
     if manifest.get('schema') != 'blade-surface-input.v1':
         raise ValueError('material tracker requires explicit blade-surface-input.v1')
-    for frame in manifest['frames']:
-        if frame.get('split', 'fit') != 'fit' or any(c.get('split', 'fit') != 'fit' for c in frame['cameras']):
-            raise ValueError('heldout/non-fit observations cannot enter material tracker')
+    require_fit_observations(manifest)
     # Validate every declared observation path before the eager strict adapter.
     for frame in manifest['frames']:
         for cam in frame['cameras']:
@@ -583,17 +613,17 @@ def prepare(data, seed_recon, anchors, output):
         (legacy/'input_bundle.py').write_bytes((Path(__file__).resolve().parents[1]/
                                              'blade_recon/input_bundle.py').read_bytes())
         rows = []
-        hashes = {a['path']: a['sha256'] for a in inputs.access_log if a['role'] == 'RGB'}
-        for record, declaration in zip(records, manifest['frames']):
+        hashes = {(a['frame'], a['camera']): a['sha256'] for a in inputs.access_log if a['role'] == 'RGB'}
+        for record in records:
             for k, cam in enumerate(record.cameras):
                 raster = rasterize(cam, vertices[record.frame], faces)
                 instance = np.where(raster.fid >= 0, raster.fid//len(faces), -1)
                 rgb = record.rgbs[k]
                 rows.append({'frame': record.frame, 't': record.t, 'camera': cam.name, 'cam': cam,
-                    'rgb': rgb, 'gray': material_gray(rgb, config), 'occupancy': record.masks[k] > 127,
+                    'rgb': rgb, 'gray': material_gray(rgb, config), 'occupancy': record.raw_masks[k] > 127,
                     'known': np.ones(record.masks[k].shape, bool) if record.known_contours is None
                              else record.known_contours[k], 'estimated_blade': instance,
-                    'rgb_sha256': hashes[declaration['cameras'][k]['rgb']]})
+                    'rgb_sha256': hashes[record.frame, cam.name]})
         tracks = track_fixed_anchors(original, rows, vertices, faces, config)
         counts = Counter(o['status'] for t in tracks for o in t['observations'])
         observed = [o for t in tracks for o in t['observations'] if o['accept']]

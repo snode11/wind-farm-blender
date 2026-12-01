@@ -64,6 +64,11 @@ def first_hit(origin, direction, points, triangles):
             or not all(np.isfinite(a).all() for a in (origin,direction,points))):
         raise ValueError('invalid ray or surface geometry')
     if not np.isclose(np.linalg.norm(direction),1,atol=1e-10,rtol=0): raise ValueError('direction must be normalized')
+    triangles = np.asarray(triangles)
+    if (triangles.ndim != 2 or triangles.shape[1] != 3 or not len(triangles)
+            or not np.issubdtype(triangles.dtype, np.integer)
+            or triangles.min() < 0 or triangles.max() >= len(points)):
+        raise ValueError('invalid surface triangle topology')
     tri=points[triangles];e1=tri[:,1]-tri[:,0];e2=tri[:,2]-tri[:,0]
     p=np.cross(np.broadcast_to(direction,e2.shape),e2);det=np.einsum('ij,ij->i',e1,p)
     safe=np.abs(det)>1e-11;inv=np.zeros_like(det);inv[safe]=1/det[safe]

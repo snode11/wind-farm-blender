@@ -12,6 +12,7 @@ from wfrl.fastfarm_driver import FastFarmDriver
 
 @pytest.fixture
 def solver_driver(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
     class Peer:
         def __init__(self):
             self.active = True
@@ -91,8 +92,17 @@ def solver_driver(monkeypatch, tmp_path):
                     self.infos = {name: {"power": 1., "load": np.arange(6.)} for name in names}
                 self.agent_selection = names[(index + 1) % n]
 
+        case = tmp_path / "__simul__" / "fastfarm" / "case"
+
+        def create_env():
+            inputs = case / "FarmInputs"
+            inputs.mkdir(parents=True)
+            itf._simul_file = str(inputs / "Case.fstf")
+            return Env()
+
         driver = FastFarmDriver.__new__(FastFarmDriver)
-        driver.env = driver._uenv = Env()
+        driver._create_environment(create_env)
+        driver._uenv = driver.env
         driver.max_steps, driver.dt, driver.hub_height = max_steps, 3., 90.
         driver.n, driver.agents = n, names
         driver._idx = {ag: i for i, ag in enumerate(names)}
@@ -106,9 +116,6 @@ def solver_driver(monkeypatch, tmp_path):
         driver._started = driver._solver_owned = driver.cleanup_confirmed = False
         driver.cleanup_error = None
         driver.done, driver._steps = False, 0
-        driver.case_dir = str(tmp_path / "__simul__" / "case")
-        case = tmp_path / "__simul__" / "case"
-        case.mkdir(parents=True, exist_ok=True)
         return driver, itf, case
 
     return make

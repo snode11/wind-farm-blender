@@ -14,9 +14,10 @@ def numerical_evidence():
         refined_run='fixture-time', baseline_span_sections=37, refined_span_sections=37,
         refined_dt_s=.005, refined_fps=20)
     from wfrl.lidar.sampling import compare_grids
-    base = dict(motion=[{'time_s':0}, {'time_s':10}], measurements=[dict(
-        time_s=1, expected=True, passage_id='p1', beams={'B2':dict(valid=True,error_m=.1)})])
-    sampling = compare_grids(base, base, 10, 20)
+    def grid(fps):
+        return dict(motion=[{'time_s': i / fps} for i in range(10 * fps + 1)], measurements=[dict(
+            time_s=1, blade_id=1, expected=True, passage_id='p1', beams={'B2':dict(valid=True,error_m=.1)})])
+    sampling = compare_grids(grid(10), grid(20), 10, 20)
     sampling.update(base_run='fixture-space', refined_run='fixture-time')
     return dict(run_id='unit-test-only', analytic=dict(analytic_truth_error_m=0,
         rigid_formula_error_m=0,circle_polygon_convergence=[dict(vertices=32,distance_m=2.01,error_m=.01),

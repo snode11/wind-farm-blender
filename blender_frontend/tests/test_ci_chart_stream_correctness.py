@@ -59,8 +59,62 @@ def _power_snapshot(sequence):
     return dict(protocol_version=1, type='snapshot', session_id='ci-chart', sequence=sequence,
                 payload=dict(mode='replay', run_id='ci-run', step=sequence, episode=0,
                              timestamp=dict(value=float(sequence), timebase='simulation_seconds'),
-                             turbines=[dict(turbine_id='T1', channels={'power': record(1., 'MW')})],
+                             turbines=[dict(turbine_id='T1', channels={'power': record(
+                                 1., 'MW', provenance=dict(backend_session='ci-chart', channel='power'))})],
                              farm={}))
+
+
+@pytest.mark.parametrize('fidelity, base, changed', [
+    ('EXPORTED', {'file': 'FileA', 'channel': 'GenPwr'}, {'file': 'FileB'}),
+    ('EXPORTED', {'file': 'FileA', 'channel': 'GenPwr'}, {'channel': 'OtherPwr'}),
+    ('EXPORTED', {'file': 'FileA', 'channel': 'GenPwr', 'sha256': 'a'}, {'sha256': 'b'}),
+    ('DIRECT', {'backend_session': 'a', 'channel': 'power'}, {'backend_session': 'b'}),
+    ('SYNTH', {'formula': 'a', 'channel': 'power'}, {'formula': 'b'}),
+])
+def test_source_identity_splits_lines_without_splitting_samples(chart_history, fidelity, base, changed):
+    for seq in range(1, 5):
+        frame = _power_snapshot(seq)
+        provenance = dict(base, sample_index=seq)
+        if seq >= 3:
+            provenance.update(changed)
+        frame['payload']['turbines'][0]['channels']['power'].update(
+            value=float(seq), fidelity=fidelity, provenance=provenance)
+        validate_message(frame)
+        charts.record_snapshot(frame)
+    assert charts.segments(chart_history.points('T1', 'power')) == [
+        [(1., 1.), (2., 2.)], [(3., 3.), (4., 4.)]]
+
+
+@pytest.mark.parametrize('source_state, expected', [
+    ('waiting', 'waiting'), ('unsupported', 'unsupported'), ('invalid', 'invalid'), ('valid', 'stale'),
+])
+def test_snapshot_expiry_preserves_nonvalid_reasons_in_chart_and_export(chart_history, source_state, expected):
+    from wfrl_blender.history import export_document
+
+    frame = _power_snapshot(1)
+    data = frame['payload']['turbines'][0]['channels']['power']
+    data.update(validity=source_state, source_age_seconds=data['stale_after_seconds'])
+    if source_state != 'valid':
+        data.update(value=None, error='Source reports ' + source_state)
+    validate_message(frame)
+    charts.record_snapshot(frame)
+    point, = chart_history.points('T1', 'power')
+    record, = export_document(charts.raw_history.snapshot())['series'][0]['records']
+    assert point.validity == record['validity_at_export'] == expected
+    assert point.value is None and record['data'] == data
+
+
+def test_time_tick_labels_resolve_a_twenty_millisecond_window(chart_history):
+    for seq, stamp in enumerate((117., 117.020), 1):
+        frame = _power_snapshot(seq)
+        frame['payload']['timestamp']['value'] = stamp
+        validate_message(frame)
+        charts.record_snapshot(frame)
+    data = charts._plot_data('power', 'T1')
+    blf = NS(size=lambda *_: None, dimensions=lambda _, text: (len(text) * 5, 10))
+    commands = charts._plot_commands(data, 1., 660., blf)
+    labels = [float(cmd[3]) for cmd in commands if cmd[0] == 'label' and cmd[3].startswith('117')]
+    assert labels == pytest.approx([117., 117.005, 117.010, 117.015, 117.020], abs=1e-12, rel=0)
 
 
 @pytest.mark.parametrize('entry', ['runtime', 'chart'])

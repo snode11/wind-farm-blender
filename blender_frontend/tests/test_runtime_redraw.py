@@ -76,6 +76,30 @@ def test_health_results_redraw_once(local_runtime, monkeypatch, connection):
     assert local_runtime.draws == [1]
 
 
+def test_manual_scene_publishes_finished_health_check_with_retained_session(local_runtime, monkeypatch):
+    from unittest.mock import Mock
+    from wfrl_blender.health import HealthChecker, HealthConfig
+
+    runtime._state.session_id = 'retained'
+    client = SimpleNamespace(session_id='retained', close=Mock(), poll=Mock())
+    monkeypatch.setattr(runtime, '_client', client)
+    local_runtime.scene['wfrl_scene_kind'] = 'manual'
+    runtime.disconnect(force=True)
+    health = HealthChecker()
+    monkeypatch.setattr(runtime, '_health', health)
+    assert health.start(HealthConfig(), blender_version=(5, 2, 0))
+    health._thread.join(2)
+    assert not health.running
+    assert runtime.tick() == .05
+    assert set(runtime.health_results) == {'blender', 'python', 'mpi', 'fastfarm'}
+    assert runtime.health_results['blender'].status == 'READY'
+    assert local_runtime.draws == [1]
+    assert runtime.tick() == .05
+    assert local_runtime.draws == [1]
+    assert runtime._backend_scene is None and runtime.has_backend_session()
+    client.poll.assert_not_called()
+
+
 def test_export_completion_polled_elsewhere_and_later_label_are_redrawn(local_runtime):
     assert runtime.tick() == .05
     assert local_runtime.draws == []

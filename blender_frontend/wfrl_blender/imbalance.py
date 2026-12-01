@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+from statistics import mean, pstdev
 
 
 METRICS = {
@@ -62,8 +63,8 @@ def _physical(value, kind):
 def _stats(value):
     _require(isinstance(value, dict) and _finite(value.get('rms_spread')) and value['rms_spread'] >= 0
              and _vector(value.get('blade_means'), 3) and _vector(value.get('blade_offsets'), 3), 'response statistics')
-    mean = sum(value['blade_means']) / 3
-    _require(all(math.isclose(a - mean, b, rel_tol=1e-8, abs_tol=1e-8)
+    center = mean(value['blade_means'])
+    _require(all(math.isclose(a - center, b, rel_tol=1e-8, abs_tol=1e-8)
                  for a, b in zip(value['blade_means'], value['blade_offsets'])), 'inconsistent blade offsets')
 
 
@@ -91,11 +92,13 @@ def validate(data, source_manifest, telemetry):
             curves = metric.get('phase_mean')
             _require(isinstance(curves, list) and len(curves) == 3
                      and all(_vector(curve, 72) for curve in curves), 'phase curves')
-            mean = [sum(samples) / 3 for samples in zip(*curves)]
-            spread = math.sqrt(sum((x - y) ** 2 for curve in curves for x, y in zip(curve, mean)) / 216)
+            # Each phase bin contributes its three-blade population variance equally.
+            phase_weight = math.sqrt(len(grid))
+            spread = math.hypot(*(pstdev(samples) / phase_weight for samples in zip(*curves)))
             _require(math.isclose(spread, metric['rms_spread'], rel_tol=1e-8, abs_tol=1e-8)
-                     and all(math.isclose(sum(curve) / 72, value, rel_tol=1e-8, abs_tol=1e-8)
-                             for curve, value in zip(curves, metric['blade_means'])), 'curves and statistics differ')
+                     and all(math.isclose(mean(curve), value, rel_tol=1e-8, abs_tol=1e-8)
+                             for curve, value in zip(curves, metric['blade_means'])),
+                     f'curves and statistics differ: {tid}/{key}')
         turns = row.get('turns')
         _require(isinstance(turns, list) and bool(turns), 'complete turns missing')
         previous = None
@@ -142,6 +145,8 @@ def read_package(path, source_path, *, _source=None):
         telemetry = (_source.telemetry if _source is not None else
                      json.loads(source_bytes['telemetry.json']))
         return validate(json.loads(result_bytes), source, telemetry)
+    except OverflowError as error:
+        raise ValueError('Blade response: analysis value exceeds the supported numeric range') from error
     except (KeyError, TypeError, IndexError, AttributeError) as error:
         raise ValueError('Blade response: malformed analysis package') from error
 

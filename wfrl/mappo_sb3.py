@@ -47,6 +47,16 @@ MAX_STEPS  = 200
 # Custom VecEnv: wraps a PettingZoo Parallel env so each agent = one "env"
 # ---------------------------------------------------------------------------
 
+def _same_reset_option(left, right):
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(
+            _same_reset_option(value, right[key]) for key, value in left.items())
+    if isinstance(left, (list, tuple)) and isinstance(right, type(left)):
+        return len(left) == len(right) and all(
+            _same_reset_option(a, b) for a, b in zip(left, right))
+    return np.array_equal(left, right)
+
+
 class MAParallelVecEnv(VecEnv):
     """
     Wraps a PettingZoo Parallel env into an SB3 VecEnv.
@@ -81,7 +91,18 @@ class MAParallelVecEnv(VecEnv):
 
     # ------------------------------------------------------------------
     def reset(self):
-        obs_dict, infos = self.par_env.reset()
+        kwargs = {}
+        if self._seeds[0] is not None:
+            kwargs["seed"] = self._seeds[0]
+        if self._options[0]:
+            kwargs["options"] = self._options[0]
+        obs = self._reset_farm(**kwargs)
+        self._reset_seeds()
+        self._reset_options()
+        return obs
+
+    def _reset_farm(self, **kwargs):
+        obs_dict, infos = self.par_env.reset(**kwargs)
         self.reset_infos = [dict(infos.get(a, {})) for a in self.agents]
         return self._pack_obs(obs_dict)
 
@@ -99,8 +120,15 @@ class MAParallelVecEnv(VecEnv):
             self.par_env.step(agent_actions)
 
         obs   = self._pack_obs(obs_dict)
-        rews  = np.array([float(rew_dict.get(a, 0.0)) for a in self.agents],
-                         dtype=np.float32)
+        rews = np.empty(self.num_envs, dtype=np.float32)
+        for i, agent in enumerate(self.agents):
+            if agent not in rew_dict:
+                raise KeyError(f"Missing reward for {agent}")
+            value = np.asarray(rew_dict[agent])
+            if (value.shape not in ((), (1,)) or value.dtype.kind not in "fiu"
+                    or not np.isfinite(value.item()) or abs(value.item()) > np.finfo(np.float32).max):
+                raise ValueError(f"Expected a finite float32 scalar reward for {agent}")
+            rews[i] = value.item()
         terminated = np.array([term_dict[a] for a in self.agents], dtype=bool)
         truncated = np.array([trunc_dict[a] for a in self.agents], dtype=bool)
         dones = terminated | truncated
@@ -117,7 +145,7 @@ class MAParallelVecEnv(VecEnv):
 
         # Auto-reset when all agents are done
         if dones.all():
-            obs = self.reset()
+            obs = self._reset_farm()
 
         return obs, rews, dones, infos
 
@@ -148,7 +176,17 @@ class MAParallelVecEnv(VecEnv):
         setattr(self.par_env, attr_name, value)
 
     def seed(self, seed=None):
-        return [None] * self.num_envs
+        shared_seed = super().seed(seed)[0]
+        self._seeds = [shared_seed] * self.num_envs
+        return self._seeds
+
+    def set_options(self, options=None):
+        if isinstance(options, list):
+            if (len(options) != self.num_envs or not all(isinstance(o, dict) for o in options)
+                    or not all(_same_reset_option(options[0], o) for o in options[1:])):
+                raise ValueError("All agents of a shared farm require identical reset options")
+            options = options[0]
+        super().set_options(options)
 
 
 # ---------------------------------------------------------------------------

@@ -54,6 +54,19 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def require_fit_observations(manifest, camera_names=None):
+    """Validate the use of every requested observation before opening image files."""
+    if manifest.get('split', 'fit') != 'fit':
+        raise ValueError('heldout/non-fit bundle cannot enter solver RGB tracking')
+    for frame in manifest['frames']:
+        if frame.get('split', 'fit') != 'fit':
+            raise ValueError('heldout/non-fit frame cannot enter solver RGB tracking')
+        for cam in frame['cameras']:
+            if camera_names is None or cam['name'] in camera_names:
+                if cam.get('split', 'fit') != 'fit':
+                    raise ValueError('heldout/non-fit camera cannot enter solver RGB tracking')
+
+
 def declared_input_path(root, relative, role):
     """Validate a declared role/path before reading any observation bytes.
 
@@ -86,11 +99,22 @@ def declared_input_path(root, relative, role):
     return path
 
 
+def _gray_kernel_px(sigma):
+    if not np.isfinite(sigma) or sigma <= 0:
+        raise ValueError('gray_sigma_px must be finite and positive')
+    # The default uint8 filter has five nonzero taps. Its two outer nominal
+    # taps round to zero. Other sigmas retain OpenCV's full uint8 auto width.
+    if sigma == .8:
+        return 5
+    return int(round(6 * sigma + 1)) | 1
+
+
 def _gray(rgb, config):
     if rgb.ndim != 3 or rgb.shape[2] != 3 or rgb.dtype != np.uint8:
         raise ValueError('tracker requires original uint8 HxWx3 RGB')
+    size = _gray_kernel_px(config.gray_sigma_px)
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-    return cv2.GaussianBlur(gray, (0, 0), config.gray_sigma_px)
+    return cv2.GaussianBlur(gray, (size, size), config.gray_sigma_px)
 
 
 def _roi(shape, config):
@@ -110,8 +134,17 @@ def _patch(gray, uv, size):
 
 
 def _known_patch(known, uv, size):
-    p = _patch(known.astype(np.float32), uv, size)
-    return p is not None and float(p.min()) >= 1.-1e-6
+    """Require every integer neighbor sampled by the subpixel descriptor."""
+    center = np.asarray(uv, dtype=np.float32)
+    if not np.isfinite(center).all():
+        return False
+    radius = (size - 1) / 2.
+    lower, upper = np.floor(center - radius), np.ceil(center + radius)
+    if (lower < 0).any() or upper[0] >= known.shape[1] or upper[1] >= known.shape[0]:
+        return False
+    x0, y0 = lower.astype(int)
+    x1, y1 = upper.astype(int)
+    return bool((known[y0:y1+1, x0:x1+1] == 1).all())
 
 
 def _affine_seed(anchor_gray, target_gray, roi, config, initial_full=None):
@@ -234,12 +267,17 @@ def track_sequence(records, config=TrackConfig()):
     gray = [_gray(r['rgb'], config) for r in records]
     if len({g.shape for g in gray}) != 1:
         raise ValueError('original camera dimensions changed')
+    blur_kernel = np.ones((_gray_kernel_px(config.gray_sigma_px),) * 2, np.uint8)
+    gray_support = [cv2.erode((r['known'] & r['occupancy']).astype(np.uint8), blur_kernel,
+                              borderType=cv2.BORDER_CONSTANT, borderValue=0).astype(bool)
+                    for r in records]
     roi = _roi(gray[0].shape, config)
     x0, y0, x1, y1 = roi
     support = records[0]['known'] & records[0]['occupancy']
     seed_mask = np.zeros(gray[0].shape, np.uint8)
     seed_mask[y0:y1, x0:x1] = support[y0:y1, x0:x1]
-    # Every descriptor pixel must have declared known measured blade support.
+    # The seed search uses an integer window. Refined centers have their own
+    # subpixel and raw filter support checks before they become observations.
     seed_mask = cv2.erode(seed_mask, np.ones((config.descriptor_size_px,)*2, np.uint8))
     points = cv2.goodFeaturesToTrack(gray[0], config.max_features_per_camera,
         config.shi_tomasi_quality, config.minimum_feature_distance_px,
@@ -299,22 +337,17 @@ def track_sequence(records, config=TrackConfig()):
                     # affine footprint in the original anchor. Its support is
                     # different from the observed target descriptor's support.
                     reference_support=cv2.warpAffine(
-                        (anchor['known'] & anchor['occupancy']).astype(np.float32),
+                        gray_support[0].astype(np.float32),
                         matrix[:2].astype(np.float32),(gray[j].shape[1],gray[j].shape[0]),
                         flags=cv2.INTER_LINEAR,borderMode=cv2.BORDER_CONSTANT,borderValue=0)
                     reference_known=_known_patch(reference_support,reference_uv,config.descriptor_size_px)
-                    quality,reason=_quality(reference,gray[j],reference_uv,uv,roi,config)
-                    quality['descriptor_reference']='fixed anchor RGB warped by whole sensor ROI RGB affine seed'
                 else:
-                    reference_known=_known_patch(anchor['known'] & anchor['occupancy'],p,
-                        config.descriptor_size_px)
-                    quality, reason = _quality(gray[0], gray[j], p, uv, roi, config)
-                quality['reference_descriptor_known']=bool(reference_known)
-                quality['reference_descriptor_support_source']='original anchor known domain and measured occupancy; same RGB affine warp and descriptor sampling'
-                quality['forward_backward_error_px'] = fb
-                quality['forward_backward_coordinate_type'] = 'original_anchor_image_pixel_centers'
-                quality['forward_backward_method'] = 'independent local forward/backward LK returned anchor UV minus fixed original anchor UV'
-                known = _known_patch(row['known'] & row['occupancy'], uv, config.descriptor_size_px)
+                    reference, reference_uv = gray[0], p
+                    reference_known = _known_patch(gray_support[0], p, config.descriptor_size_px)
+                known = _known_patch(gray_support[j], uv, config.descriptor_size_px)
+                quality, reason = {}, None
+                if known and reference_known:
+                    quality, reason = _quality(reference, gray[j], reference_uv, uv, roi, config)
                 if not lk_ok:
                     reason = 'LK_FAILED'
                 elif fb > config.forward_backward_max_px:
@@ -323,6 +356,13 @@ def track_sequence(records, config=TrackConfig()):
                     reason = 'UNKNOWN_OR_UNMEASURED_RGB_DOMAIN'
                 elif not reference_known:
                     reason = 'UNKNOWN_OR_UNMEASURED_ANCHOR_RGB_DOMAIN'
+                if j > 0 and matrix is not None and config.affine_rgb_seed:
+                    quality['descriptor_reference'] = 'fixed anchor RGB warped by whole sensor ROI RGB affine seed'
+                quality['reference_descriptor_known'] = bool(reference_known)
+                quality['reference_descriptor_support_source'] = 'original known domain and occupancy over the finite Gaussian kernel and all affine and subpixel descriptor samples'
+                quality['forward_backward_error_px'] = fb
+                quality['forward_backward_coordinate_type'] = 'original_anchor_image_pixel_centers'
+                quality['forward_backward_method'] = 'independent local forward/backward LK returned anchor UV minus fixed original anchor UV'
                 obs.update(quality=quality, known=bool(known))
                 if reason is None:
                     obs.update(uv=uv.astype(float).tolist(), status='RGB_TRACK_OBSERVED', accept=True)
@@ -343,6 +383,8 @@ def prepare(bundle_path, camera_names, output, config=TrackConfig()):
     manifest = json.loads(bundle_path.read_text())
     if manifest.get('schema') != 'blade-surface-input.v1':
         raise ValueError('tracker requires explicit blade-surface-input.v1 bundle')
+    camera_names = tuple(camera_names)
+    require_fit_observations(manifest, camera_names)
     root = bundle_path.parent
     annotations_path = declared_input_path(root,manifest['annotations'],'declared_RGB_unknown_domains') if manifest.get('annotations') else None
     annotations = json.loads(annotations_path.read_text()) if annotations_path else {'regions': []}
@@ -352,17 +394,14 @@ def prepare(bundle_path, camera_names, output, config=TrackConfig()):
     by_camera = {name: [] for name in camera_names}
     domain_records = []
     for frame in manifest['frames']:
-        if frame.get('split','fit')!='fit':
-            raise ValueError('heldout/non-fit frame cannot enter solver RGB tracker')
         for cam in frame['cameras']:
             if cam['name'] not in by_camera:
                 continue
-            if cam.get('split','fit')!='fit':
-                raise ValueError('heldout/non-fit camera cannot enter solver RGB tracker')
             rgb_path=declared_input_path(root,cam['rgb'],'RGB')
             mask_path=declared_input_path(root,cam['mask'],'derived_occupancy_mask')
             for role, path in [('RGB',rgb_path),('derived_occupancy_mask',mask_path)]:
-                accesses.append({'role':role,'path':str(path),'sha256':sha256(path)})
+                accesses.append({'role':role,'path':str(path),'sha256':sha256(path),
+                                 'frame':frame['frame'],'camera':cam['name']})
             rgb = cv2.cvtColor(cv2.imread(str(rgb_path)), cv2.COLOR_BGR2RGB)
             occupancy = cv2.imread(str(mask_path), cv2.IMREAD_GRAYSCALE) > 127
             if rgb.shape != (cam['H'],cam['W'],3) or occupancy.shape != (cam['H'],cam['W']):
@@ -371,7 +410,8 @@ def prepare(bundle_path, camera_names, output, config=TrackConfig()):
                 and r['frame']==frame['frame'] and r['camera']==cam['name']]
             for region in regions:
                 if (not np.isclose(region['t'],frame['t'],atol=1e-9,rtol=0)
-                    or region['source_rgb'] != cam['rgb'] or region['source_rgb_sha256'] != sha256(rgb_path)):
+                    or declared_input_path(root,region['source_rgb'],'RGB') != rgb_path
+                    or region['source_rgb_sha256'] != sha256(rgb_path)):
                     raise ValueError('unknown domain frame/RGB identity mismatch')
             known = known_observation_domain(occupancy.shape, [r['polygon_xy'] for r in regions])
             by_camera[cam['name']].append({'frame':frame['frame'],'t':frame['t'],'camera':cam['name'],
@@ -381,7 +421,9 @@ def prepare(bundle_path, camera_names, output, config=TrackConfig()):
                 'unknown_overlap_with_occupancy_pixels':int((~known&occupancy).sum()),
                 'policy':'unknown excluded separately; observed occupancy unchanged; no completion'})
     output.mkdir(parents=True, exist_ok=False)
+    kernel_px = _gray_kernel_px(config.gray_sigma_px)
     protocol = {'schema':'blade-rgb-track-protocol.v1','config':asdict(config),
+        'gray_blur_kernel_px':kernel_px, 'gray_raw_support_halo_px':kernel_px//2,
         'method':'fixed-anchor Shi-Tomasi subpixel RGB points; RGB-only whole-ROI affine seed, direct pyramidal LK plus backward check and affine-warped sensor ROI descriptor competition',
         'no_reacquisition':True,'cross_camera_policy':'no cross-camera point identity without independent RGB correspondence',
         'declared_camera_names':list(camera_names),'planned_frames':[f['frame'] for f in manifest['frames']]}

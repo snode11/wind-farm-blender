@@ -26,6 +26,7 @@ class IsolatedTrainer:
         self.session_id, self.mpi_launcher = session_id, mpi_launcher
         self.error = None
         self._thread = self._process = self._directory = None
+        self._socket_directory = None
         self._write_lock = threading.Lock()
         self._cleanup_lock = threading.Lock()
         self._root_process = None
@@ -73,6 +74,8 @@ class IsolatedTrainer:
         retained = []
         if self._directory is not None:
             retained.append('worker directory')
+        if self._socket_directory is not None:
+            retained.append('IPC directory')
         if self._cases:
             retained.append('case directories')
         if self._connection is not None:
@@ -98,7 +101,14 @@ class IsolatedTrainer:
             dump_scene(self.scene, scene_path)
             socket_path = str(Path(self._directory.name) / 'ipc')
             self._listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            self._listener.bind(socket_path)
+            try:
+                # Darwin's sun_path has 104 bytes including the terminating NUL.
+                if len(os.fsencode(socket_path)) >= 104:
+                    self._socket_directory = tempfile.TemporaryDirectory(prefix='wfrl-ipc-', dir='/tmp')
+                    socket_path = str(Path(self._socket_directory.name) / 'ipc')
+                self._listener.bind(socket_path)
+            except OSError as exc:
+                raise RuntimeError(f'Cannot create interactive worker IPC socket at {socket_path}: {exc}') from exc
             self._listener.listen(1)
             self._listener.settimeout(.2)
             config = dict(scene=scene_path, session_id=self.session_id, options=self.options, socket=socket_path)
@@ -211,6 +221,9 @@ class IsolatedTrainer:
                 self._record_error(f'Interactive worker case cleanup failed: {exc}')
             else:
                 self._cases.discard(name)
+        if self._socket_directory is not None:
+            self._socket_directory.cleanup()
+            self._socket_directory = None
         if self._directory is not None:
             self._directory.cleanup()
             self._directory = None

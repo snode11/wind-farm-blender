@@ -1,6 +1,7 @@
 """Batch semantics of backend messages consumed by runtime.tick()."""
 import sys
 from types import SimpleNamespace as NS
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -115,6 +116,53 @@ def test_other_errors_are_reported(backend):
     backend.batch.append(message('error', 2, dict(code='WORKER_FAILED', message='worker died', fatal=True)))
     runtime.tick()
     assert backend.ui.error == 'worker died'
+
+
+@pytest.mark.parametrize('kind', ['lifecycle', 'hello_ack'])
+def test_worker_failure_reason_reaches_status_panel_and_clears_on_reset(
+        backend, frontend_module, monkeypatch, kind):
+    from wfrl.blender_bridge.backend_session import BackendSession
+    from wfrl.blender_bridge.messages import FrameDecoder, encode_message
+
+    session = BackendSession()
+    session.session_id, session.run_id = 's', 'r1'
+    session.mode = 'interactive_training'
+    reason = 'worker terminated: staging file lost'
+    session.lifecycle('RUNNING')
+    session._trainer = NS(running=False, error=reason, runtime=None)
+    session._thread = NS(is_alive=lambda: False)
+    events = session.poll()
+    if kind == 'hello_ack':
+        payload = dict(session.synchronization_state(), resumed=True, selected_version=1)
+    else:
+        payload = next(p for event, p in events if event == 'lifecycle' and p['run_status'] == 'FAILED')
+    incoming = dict(message(kind, 8, payload), protocol_version=1)
+    runtime._apply_messages(FrameDecoder().feed(encode_message(incoming)))
+    status = frontend_module('wfrl_blender.panels.status')
+    draw = Mock()
+    monkeypatch.setattr(status, 'draw_diagnostic', draw)
+    layout = MagicMock()
+    layout.panel.return_value = (MagicMock(), None)
+    status.WFRL_PT_connection.draw(NS(layout=layout), NS())
+    assert reason in [call.args[2] for call in draw.call_args_list]
+    assert backend.ui.connection == 'CONNECTED' and backend.ui.error == ''
+    if kind == 'hello_ack':
+        history = dict(payload, run_id='old-run', reason='old failure', state_revision=0)
+        runtime._apply_messages([message('lifecycle', 9, history)])
+        assert backend.ui.failure_reason == reason and backend.ui.run_id == 'r1'
+    session.command(dict(command='run.reset'))
+    runtime._apply_messages([message('lifecycle', 10, session.synchronization_state())])
+    assert backend.ui.run_status == 'READY' and not backend.ui.failure_reason
+
+
+def test_unversioned_failure_from_old_run_does_not_replace_current_status(backend):
+    backend.batch.append(message('lifecycle', 9, dict(
+        run_status='FAILED', mode='interactive_training', capabilities=[], run_id='old-run',
+        reason='old worker failure')))
+    runtime.tick()
+    assert backend.ui.run_id == 'r1' and backend.ui.run_status == 'RUNNING'
+    assert not backend.ui.failure_reason and backend.ui.connection == 'CONNECTED'
+    assert runtime.backend_events[-1] == backend.batch[0]
 
 
 def test_run_change_discards_an_earlier_snapshot_of_the_same_batch(backend):

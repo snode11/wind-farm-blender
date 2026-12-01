@@ -1,18 +1,62 @@
 """Same-input fixed estimator audit, separate +/-3 and +/-15 degree populations."""
 from pathlib import Path
 import argparse,hashlib,json
+import math
+import sys
 import numpy as np
+
+if __package__ in (None, ''):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 from scripts.lidar.audit_prebend_baseline import metrics
 from wfrl.lidar.physics import Calibration,first_hit,tip_reference,simplified_estimate
 from wfrl.lidar.moving_tower import horizontal_clearance,tip_surface_clearance,background_hit
-from scripts.lidar.package_prebend_probe import save_json
 from scripts.lidar._atomic_output import new_directory
 
 
-def audit(package,output):
+def read_budget(package, manifest, explicit=None):
+    name = 'measurement-acceptance.json'
+    bound_hash = manifest['files'].get(name)
+    if explicit is None and not bound_hash:
+        raise ValueError(f'{package}: no manifest-bound {name}; supply --budget PATH')
+    path = Path(explicit) if explicit is not None else package / name
+    try:
+        raw = path.read_bytes()
+        document = json.loads(raw)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f'Cannot read acceptance budget {path}: {exc}; supply --budget PATH') from exc
+    digest = hashlib.sha256(raw).hexdigest()
+    if path.resolve() == (package / name).resolve() and bound_hash and digest != bound_hash:
+        raise ValueError(f'Acceptance budget hash differs from package manifest: {path}')
+    if not isinstance(document, dict) or not isinstance(document.get('budget', document), dict):
+        raise ValueError(f'{path}: --budget requires a JSON object containing acceptance thresholds')
+    budget = document.get('budget', document)
+    for field in ('E95_m', 'Emax_m', 'Vmin_sample_fraction', 'Vmin_passage_fraction'):
+        value = budget.get(field)
+        if (type(value) not in (int, float) or not math.isfinite(value) or value < 0
+                or (field.endswith('_fraction') and value > 1)):
+            raise ValueError(f'{path}: invalid or missing acceptance budget field {field}')
+    source = dict(path=str(path.resolve()), sha256=digest,
+                  selection='explicit' if explicit is not None else 'package_manifest')
+    return budget, source
+
+
+def parse_audit_args(description, argv=None):
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument('package', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--budget', type=Path, help='Budget JSON; defaults to manifest-bound measurement-acceptance.json')
+    return parser.parse_args(argv)
+
+
+def audit(package,output,budget_path=None):
+    from scripts.lidar.package_prebend_probe import save_json
+
     package,output=Path(package),Path(output)
     with new_directory(output) as output:
-        m=json.loads((package/'manifest.json').read_text(encoding='utf-8'))
+        manifest_raw = (package / 'manifest.json').read_bytes()
+        m = json.loads(manifest_raw)
+        budget, budget_source = read_budget(package, m, budget_path)
         for n,h in m['files'].items():
             if hashlib.sha256((package/n).read_bytes()).hexdigest()!=h:raise ValueError('Package integrity mismatch')
         with np.load(package/'geometry.npz') as a:times=a['times'];poses=a['poses'];transforms=a['transforms']
@@ -20,7 +64,6 @@ def audit(package,output):
         with np.load(package/'reference-surfaces.npz') as a:refs=a['blades'];tri=a['triangles'];tref=a['tower'];ttri=a['tower_triangles']
         ring=np.array([np.flatnonzero(tref[:,2]==h) for h in heights]);cal=Calibration()
         data=json.loads((package/'data.json').read_text(encoding='utf-8'));allrows={};report={}
-        budget=json.loads((Path(__file__).resolve().parents[2]/'evidence/prebend-20260918/acceptance-budget.json').read_text(encoding='utf-8'))
         for k,tid in enumerate(m['turbine_ids']):
             recorded={(r['time_s'],r['blade_id']):r for r in data[tid]['measurements']};rows=[]
             for i,t in enumerate(times):
@@ -74,9 +117,16 @@ def audit(package,output):
             print(tid,nm,q['passes_error'],q['passes_availability'],flush=True)
             save_json(output/'summary.json',report)
         save_json(output/'rows.json',allrows)
+        save_json(output/'provenance.json', dict(source_package=str(package.resolve()),
+            source_manifest_sha256=hashlib.sha256(manifest_raw).hexdigest(),
+            budget=budget, budget_source=budget_source))
     return report
 
 
+def main(argv=None):
+    args = parse_audit_args(__doc__, argv)
+    return audit(args.package, args.output, args.budget)
+
+
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('package');p.add_argument('output')
-    a=p.parse_args();audit(a.package,a.output)
+    main()

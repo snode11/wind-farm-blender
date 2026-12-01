@@ -24,6 +24,38 @@ def vertex_frames(Vb):
     return unit(n), unit(t_s), unit(t_c)
 
 
+def triangle_geometry(vertices, faces, vertex_normals=None):
+    """Return triangle corners, two edges and outward area normals in blade/face order.
+
+    A loft side faces away from its section centers. End caps face along the
+    local span, towards the root or tip. A mesh without span uses its winding
+    or supplied outward normals to choose the sign of the geometric normal.
+    """
+    vertices = np.asarray(vertices)
+    faces = np.asarray(faces)
+    flat = vertices.reshape(3, -1, 3)
+    triangles = flat[:, faces].reshape(-1, 3, 3)
+    edge1 = triangles[:, 1] - triangles[:, 0]
+    edge2 = triangles[:, 2] - triangles[:, 0]
+    normals = np.cross(edge1, edge2)
+    if vertices.ndim == 4 and vertices.shape[1] > 1:
+        centers = vertices.mean(axis=2)
+        radial = (vertices - centers[:, :, None, :]).reshape(flat.shape)
+        outward = radial[:, faces].mean(axis=2)
+        sections = faces // vertices.shape[2]
+        root_cap = (sections == 0).all(axis=1)
+        tip_cap = (sections == vertices.shape[1] - 1).all(axis=1)
+        outward[:, root_cap] = (centers[:, 0] - centers[:, 1])[:, None, :]
+        outward[:, tip_cap] = (centers[:, -1] - centers[:, -2])[:, None, :]
+    elif vertex_normals is not None:
+        outward = np.asarray(vertex_normals).reshape(flat.shape)[:, faces].mean(axis=2)
+    else:
+        return triangles, edge1, edge2, normals
+    flip = np.einsum('ij,ij->i', normals, outward.reshape(-1, 3)) < 0.
+    normals[flip] *= -1
+    return triangles, edge1, edge2, normals
+
+
 def triangulated_atlas_surface(atlas, Vb, rows=slice(None)):
     """Atlas texel -> the same side triangle used by rasterize/Blender UV.
 
@@ -85,7 +117,7 @@ class Raster:
 
 
 def rasterize(cam, V, faces, normals=None):
-    """V: (3,S,N,3) 三片叶片顶点；faces: 单片叶片三角面 (F,3)；normals: 可选 (3,S,N,3) 外法向。"""
+    """按三角面几何外法向剔除背面。无展向网格可用 normals 指定朝外的一侧。"""
     H, W = cam.H, cam.W
     F = len(faces)
     C = cam.center
@@ -93,16 +125,14 @@ def rasterize(cam, V, faces, normals=None):
     UV = np.zeros((3, F, 3, 2), np.float64)
     Z = np.zeros((3, F, 3), np.float64)
     zbuf = np.full((H, W), np.inf, np.float64)
+    triangles, _, _, face_normals = triangle_geometry(V, faces, normals)
+    facing = np.einsum('ij,ij->i', C - triangles.mean(axis=1), face_normals).reshape(3, F)
     for b in range(3):
         v = V[b].reshape(-1, 3)
         uv, z = cam.project(v)
         UV[b], Z[b] = uv[faces], z[faces]
-        nv = (normals[b] if normals is not None else vertex_frames(V[b])[0]).reshape(-1, 3)
-        nf = nv[faces].mean(1)
-        cen = v[faces].mean(1)
-        front = ((C - cen) * nf).sum(1) > 0
         uvt = UV[b]
-        ok = front & np.isfinite(uvt).all((1, 2)) & (Z[b] > 0.1).all(1)
+        ok = (facing[b] > 0) & np.isfinite(uvt).all((1, 2)) & (Z[b] > 0.1).all(1)
         ok &= ~((uvt[..., 0] < 0).all(1) | (uvt[..., 0] >= W).all(1)
                 | (uvt[..., 1] < 0).all(1) | (uvt[..., 1] >= H).all(1))
         for f in np.nonzero(ok)[0]:

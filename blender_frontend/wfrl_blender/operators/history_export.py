@@ -61,7 +61,7 @@ class WFRL_OT_ExportHistory(bpy.types.Operator):
             # main thread. ExportJob performs serialization and disk I/O.
             snapshot = charts.raw_history_for(context.scene).snapshot()
             charts.export_job.start(path, snapshot)
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, RuntimeError) as exc:
             context.scene['wfrl_history_export_status'] = f'FAILED / {exc}'
             self.report({'ERROR'}, str(exc))
             return {'CANCELLED'}

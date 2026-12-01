@@ -25,6 +25,10 @@ class WFRL_PT_connection(bpy.types.Panel):
         layout.label(text=backend_status(ui), icon='LINKED' if ui.connection == 'CONNECTED' else 'UNLINKED')
         layout.label(text='主入口：N → WFRL')
         if runtime.progress(): layout.label(text=runtime.progress())
+        if ui.failure_reason:
+            box = layout.box()
+            box.alert = True
+            draw_diagnostic(box, '后端作业失败', ui.failure_reason, component='worker', error=True)
         # Errors stay visible even when advanced connection controls are folded.
         if ui.error:
             box = layout.box()

@@ -41,6 +41,28 @@ def assert_pending_bytes(server):
     assert server.pending_bytes == sum(len(item['frame']) - item['offset'] for item in server.pending)
 
 
+@pytest.mark.parametrize('one_read', [True, False])
+def test_server_applies_complete_commands_before_decode_failure(delivery, monkeypatch, one_read):
+    server, _, _, client = delivery
+    server.decoder = FrameDecoder()
+    frames = [command(server.session.session_id, i) for i in (1, 2, 3)]
+    validate = messages.validate_message
+
+    def check(item):
+        if item['type'] == 'command' and item['sequence'] == 3:
+            raise messages.ProtocolError('fixture validation failure')
+        return validate(item)
+
+    monkeypatch.setattr(messages, 'validate_message', check)
+    apply = Mock(wraps=server.session.command)
+    monkeypatch.setattr(server.session, 'command', apply)
+    client.recv.side_effect = [b''.join(frames)] if one_read else frames
+    server.poll()
+    assert apply.call_count == 2
+    assert server.guard.last_sequence == 2 and server.client is None
+    assert server.decoder.failed
+
+
 def drain(server):
     for _ in range(30):
         server._queue_session_events()

@@ -9,14 +9,28 @@ KEY = 'wfrl_cinematic_inflow_history'
 def record(scene, payload):
     inflow = (payload.get('scene') or {}).get('inflow') or {}
     stamp = payload.get('timestamp') or {}
+    wind = (payload.get('farm') or {}).get('wind_speed')
+    bts = inflow.get('turbulence') or inflow.get('speed_role') == 'overridden_by_bts'
+    scene['wfrl_wind_coordinates'] = json.dumps(payload.get('wind_coordinates') or {})
     try:
-        sample = [float(stamp['value']), float(inflow['speed']),
+        if wind is not None or bts:
+            if (not isinstance(wind, dict) or wind.get('validity') != 'valid'
+                    or wind.get('fidelity') not in ('DIRECT', 'EXPORTED') or wind.get('unit') != 'm/s'
+                    or type(wind.get('value')) not in (float, int)
+                    or not 0 <= wind['source_age_seconds'] < wind['stale_after_seconds']):
+                raise ValueError('Farm inflow unavailable')
+            speed = wind['value']
+        else:
+            speed = inflow['speed']
+        sample = [float(stamp['value']), float(speed),
                   math.radians(270 - float(inflow['direction']))]
-    except (KeyError, TypeError, ValueError):
+        if not all(math.isfinite(v) for v in sample) or sample[1] < 0:
+            raise ValueError('Invalid inflow sample')
+    except (KeyError, TypeError, ValueError, OverflowError):
         scene['wfrl_cinematic_inflow_valid'] = False
-        return False
-    if not all(math.isfinite(v) for v in sample) or sample[1] < 0:
-        scene['wfrl_cinematic_inflow_valid'] = False
+        scene.pop('wfrl_wind_speed_mps', None)
+        if bts:
+            scene.pop(KEY, None)
         return False
     history = json.loads(scene.get(KEY, '[]'))
     if history and sample[0] < history[-1][0]:
@@ -33,7 +47,6 @@ def record(scene, payload):
     scene['wfrl_cinematic_backend_time'] = sample[0]
     scene['wfrl_wind_speed_mps'] = sample[1]
     scene['wfrl_wind_direction_deg'] = float(inflow['direction'])
-    scene['wfrl_wind_coordinates'] = json.dumps(payload.get('wind_coordinates') or {})
     objects = getattr(scene, 'objects', {})
     for index, y in enumerate((-72., 30., 132.), 1):
         shaft = objects.get(f'WFRL.Inflow.Arrow{index}.Shaft')

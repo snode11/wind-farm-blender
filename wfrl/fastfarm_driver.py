@@ -23,27 +23,20 @@ import collections
 import copy
 import logging
 import os
+import shutil
+import threading
+import time
+from dataclasses import dataclass
 from numbers import Real
+from pathlib import Path
+from uuid import uuid4
 
 import numpy as np
 
 from wfrl.mpi_runtime import configure_local_mpi
-
-configure_local_mpi()
-
-from wfcrl import environments as envs
-from wfcrl.rewards import StepPercentage
-
-from wfrl import paths
 from wfrl.safety import DUTY_LIMIT
 
 _LOG = logging.getLogger(__name__)
-
-# wfcrl 用 CWD 相对路径解析可执行文件与工作目录（interface.py:342 的
-# "simulators/fastfarm/bin/FAST.Farm_x64_OMP_2023.exe"、420/555 行的
-# "__simul__/{fastfarm,floris}/"），两者都在仓库根。切过去，否则换个 cwd 起进程就找不到。
-os.chdir(paths.ROOT)
-
 
 # NREL 5MW 轮毂高度 (m)：ElastoDyn 的 TowerHt=87.6 加上轴倾后的悬伸抬升，取 90。
 # 用途是从 .bts 的竖向剖面上插出**自由来流**（剪切很强，取错一层差 0.35 m/s）。
@@ -66,7 +59,69 @@ YAW_DUTY_LIMIT = 0.30       # yaw 滑动窗口默认占空比上限
 YAW_RATE = 0.3             # 偏航电机速率 (°/s)，与 mdp.ACTUATORS_RATE["yaw"] 同源
 
 # 一次训练里删不掉的算例目录（Windows 句柄没释放）。下一次 purge 时一并重试。
-_PENDING_PURGE = []
+_PENDING_PURGE = {}
+_PURGE_LOCK = threading.Lock()
+
+
+@dataclass
+class _OwnedCase:
+    path: Path
+    root: Path
+    identity: os.stat_result
+    token: str
+    detached: bool = False
+
+    @classmethod
+    def claim(cls, path, root, existing):
+        if path.parent != root or path.name in existing or path.resolve() != path:
+            return None
+        if not path.is_dir():
+            return None
+        identity = path.stat()
+        token = uuid4().hex
+        try:
+            with (path / ".wfrl-owner").open("x", encoding="ascii") as marker:
+                marker.write(token)
+        except (FileExistsError, FileNotFoundError):
+            return None
+        return cls(path, root, identity, token)
+
+    @property
+    def staging_path(self):
+        return self.root / (".purge-" + self.token)
+
+    def matches(self, path):
+        return (path.parent == self.root and path.resolve() == path
+                and os.path.samestat(path.lstat(), self.identity))
+
+    def owns(self, path):
+        try:
+            return self.matches(path) and (path / ".wfrl-owner").read_bytes() == self.token.encode()
+        except FileNotFoundError:
+            return False
+
+    def remove(self):
+        staged = self.staging_path
+        try:
+            if not self.detached:
+                if not self.owns(self.path):
+                    return
+                if os.path.lexists(staged):
+                    raise FileExistsError(f"算例清理目标已存在: {staged}")
+                self.path.rename(staged)
+                # A path can be reassigned between the identity check and rename.
+                if not self.owns(staged):
+                    if not os.path.lexists(self.path):
+                        staged.rename(self.path)
+                    else:
+                        _LOG.warning("同名算例已被接手，保留目录 %s", staged)
+                    return
+                self.detached = True
+            if self.matches(staged):
+                shutil.rmtree(staged)
+        except FileNotFoundError:
+            if self.detached and staged.exists():
+                raise
 
 
 def _power_scalar(value):
@@ -125,6 +180,9 @@ class FastFarmDriver:
                  wake_vtk=False, wake_vtk_z=90.0, wind_time_series=None,
                  yaw_duty_sliding=True, yaw_duty_window=YAW_DUTY_WINDOW,
                  yaw_duty_limit=YAW_DUTY_LIMIT, physics=None, substructure=None, live_wind=False):
+        configure_local_mpi()
+        from wfcrl import environments as envs
+        from wfcrl.rewards import StepPercentage
         from wfrl.physics_options import validate_physics, validate_substructure
         self.physics = validate_physics({} if physics is None else physics)
         self.substructure = validate_substructure(substructure, self.physics)
@@ -143,19 +201,18 @@ class FastFarmDriver:
             # WindType=3 并按 .bts 反算低/高分辨率盒子范围。文件名相对模板的
             # FarmInputs/（模板自带 90m_08mps.bts）。
             kw["wind_time_series"] = wind_time_series
-        self.env = envs.make(
-            env_id, controls=self.controls, max_num_steps=self.max_steps,
+        self._create_environment(
+            envs.make, env_id, controls=self.controls, max_num_steps=self.max_steps,
             reward_shaper=reward_shaper or StepPercentage(), load_coef=load_coef,
             **kw,
         )
         self.wind_time_series = wind_time_series
         # 真实扰动风切面：只能改**已生成**的案例文件，且必须在 reset(spawn exe) 前。
-        self.case_dir = self.wake_vtk = None
+        self.wake_vtk = None
         if wake_vtk:
             from wfrl.viz import wakevtk
             itf = self.env.mdp.interface
             z, wdt = wakevtk.enable_disturbed_wind(itf._simul_file, z=wake_vtk_z)
-            self.case_dir = wakevtk.case_dir_of(itf)
             self.wake_vtk = {"z": z, "dt": wdt}
             print(f"[fastfarm-driver] DisXY 切面已开：z={z} m, 每 {wdt} s 一帧 → "
                   f"{self.case_dir}", flush=True)
@@ -164,17 +221,6 @@ class FastFarmDriver:
         self.agents = list(self.env.possible_agents)
         self.n = len(self.agents)
         self._idx = {ag: i for i, ag in enumerate(self.agents)}
-        if self.case_dir is None:
-            # 每次 envs.make() 新建一个 __simul__/fastfarm/<case> 目录（~37 MB）。
-            # 按回合重启训练时这会线性增长，close(purge=True) 要用它来清理。
-            from wfrl.viz import wakevtk
-            itf = getattr(self.env.mdp, "interface", None)
-            if getattr(itf, "_simul_file", None) is not None:
-                try:
-                    self.case_dir = wakevtk.case_dir_of(itf)
-                except TypeError:
-                    _LOG.warning("无法从仿真输入路径确定算例目录", exc_info=True)
-
         # 布局坐标（来自 farm_case，画机组 / 建 FLORIS-proxy 用）
         fc = self.env.mdp.farm_case
         self.xcoords = np.asarray(fc.xcoords, dtype=float)
@@ -224,6 +270,35 @@ class FastFarmDriver:
             # 实例属性覆盖类属性，只影响这个 env，不动上游默认
             self._uenv.mdp.ACTUATORS_RATE = rate
 
+    def _create_environment(self, factory, *args, **kwargs):
+        """记录本次 WFCRL 工厂新建的算例，并固定后端相对路径的解析基准。"""
+        from wfrl.viz import wakevtk
+
+        root = Path.cwd() / "__simul__" / "fastfarm"
+        existing = set(os.listdir(root)) if root.is_dir() else set()
+        self._owned_case = self.case_dir = None
+        self.env = factory(*args, **kwargs)
+        itf = getattr(self.env.mdp, "interface", None)
+        if getattr(itf, "_simul_file", None) is None:
+            return
+        try:
+            itf._simul_file = os.path.abspath(itf._simul_file)
+            self.case_dir = wakevtk.case_dir_of(itf)
+        except TypeError:
+            _LOG.warning("无法从仿真输入路径确定算例目录", exc_info=True)
+            return
+        self._owned_case = _OwnedCase.claim(Path(self.case_dir), root, existing)
+        if hasattr(itf, "_path_to_fastfarm_exe"):
+            exe = itf._path_to_fastfarm_exe
+            bundled = Path("simulators/fastfarm/bin") / (
+                "FAST.Farm_x64_OMP_2023.exe" if os.name == "nt" else "FAST.Farm")
+            if exe and os.path.isfile(exe):
+                itf._path_to_fastfarm_exe = os.path.abspath(exe)
+            elif (not exe or Path(exe) == bundled) and not os.environ.get("WFCRL_FASTFARM_EXECUTABLE"):
+                candidate = Path(__file__).resolve().parents[1] / bundled
+                if candidate.is_file():
+                    itf._path_to_fastfarm_exe = str(candidate)
+
     def set_wind_direction(self, bearing, *, transition_s=0.):
         """Apply a meteorological bearing to the next available native ambient field."""
         return self.env.mdp.interface.set_wind_direction(bearing, transition_s=transition_s)
@@ -262,6 +337,7 @@ class FastFarmDriver:
         env_seed 控制环境抽取默认风况时使用的随机数。
         """
         from wfcrl.interface import FastFarmInterface, WindRequestError, _wind_json
+        from wfrl import paths
         marine = (getattr(self, 'physics_record', None) or {}).get('substructure')
         itf = getattr(self.env.mdp, "interface", None)
         if getattr(self, "cleanup_error", None) is not None:
@@ -744,31 +820,23 @@ class FastFarmDriver:
         重试几次，仍失败就挂到待删队列，下一回合（或下一次训练）再收。
         文件系统错误写入日志并重试；其他异常向调用方传播。
         """
-        import shutil
-        import time
-        if getattr(self, "case_dir", None):
-            _PENDING_PURGE.append(self.case_dir)
-        left = []
-        for d in _PENDING_PURGE:
-            if not d or not os.path.isdir(d):
-                continue
-            # 只允许删 __simul__ 底下的东西，防止 case_dir 反推错了把别的目录端掉
-            if "__simul__" not in os.path.normpath(d).replace("\\", "/"):
-                print(f"[fastfarm-driver] 算例目录不在 __simul__ 下，不删：{d}",
-                      flush=True)
-                continue
-            for attempt in range(3):
-                try:
-                    shutil.rmtree(d)
-                    break
-                except OSError:
-                    _LOG.warning("算例目录清理失败（尝试 %d/3）：%s", attempt + 1, d,
-                                 exc_info=True)
-                    if attempt == 2:
-                        left.append(d)
+        with _PURGE_LOCK:
+            owned = getattr(self, "_owned_case", None)
+            if owned is not None:
+                _PENDING_PURGE[owned.staging_path] = owned
+                self._owned_case = None
+            for key, case in list(_PENDING_PURGE.items()):
+                for attempt in range(3):
+                    try:
+                        case.remove()
+                    except OSError:
+                        _LOG.warning("算例目录清理失败（尝试 %d/3）：%s", attempt + 1, case.path,
+                                     exc_info=True)
+                        if attempt < 2:
+                            time.sleep(1.5)
                     else:
-                        time.sleep(1.5)
-        _PENDING_PURGE[:] = left
+                        del _PENDING_PURGE[key]
+                        break
 
     def _safe_close(self, *, strict=False):
         try:

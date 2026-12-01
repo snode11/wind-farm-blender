@@ -62,26 +62,58 @@ def test_exclusive_checkpoint_rechecks_destination_after_validation(tmp_path, mo
     assert list(tmp_path.iterdir()) == [path]
 
 
+def test_concurrent_exclusive_checkpoint_has_one_winner(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    path = tmp_path / "policy.pt"
+    ready = Barrier(2, timeout=10)
+
+    def synchronized(publish):
+        def at_publication(source, destination):
+            ready.wait()
+            return publish(source, destination)
+        return at_publication
+
+    for operation in ("replace", "link"):
+        monkeypatch.setattr(integrity.os, operation, synchronized(getattr(integrity.os, operation)))
+
+    def save(writer):
+        try:
+            integrity.save_checkpoint_exclusive({"writer": writer}, path)
+        except FileExistsError:
+            return None
+        return writer
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(save, ("a", "b")))
+    winners = [writer for writer in outcomes if writer is not None]
+    assert winners == [torch.load(path, weights_only=False)["writer"]]
+    assert list(tmp_path.iterdir()) == [path]
+
+
 @pytest.mark.parametrize("exclusive", [False, True])
-def test_atomic_checkpoint_validates_before_same_directory_replace(tmp_path, monkeypatch, exclusive):
+def test_atomic_checkpoint_validates_before_same_directory_publication(tmp_path, monkeypatch, exclusive):
     path = tmp_path / "policy.pt"
     events = []
-    original_load, original_replace = torch.load, integrity.os.replace
+    operation = "link" if exclusive else "replace"
+    original_load, original_publish = torch.load, getattr(integrity.os, operation)
 
     def validate(candidate, **kwargs):
         assert Path(candidate).parent == path.parent and Path(candidate) != path
         events.append("validated")
         return original_load(candidate, **kwargs)
 
-    def replace(source, destination):
+    def publish(source, destination):
         assert events == ["validated"] and Path(destination) == path
-        events.append("replaced")
-        return original_replace(source, destination)
+        assert Path(source).parent == path.parent
+        events.append(operation)
+        return original_publish(source, destination)
 
     monkeypatch.setattr(torch, "load", validate)
-    monkeypatch.setattr(integrity.os, "replace", replace)
+    monkeypatch.setattr(integrity.os, operation, publish)
     integrity.save_checkpoint_atomic({"weight": torch.tensor([3.])}, path, exclusive=exclusive)
-    assert events == ["validated", "replaced"]
+    assert events == ["validated", operation]
     assert list(tmp_path.iterdir()) == [path]
 
 
@@ -146,15 +178,16 @@ def test_sb3_failed_generation_keeps_complete_published_pair(saved_sb3_pair, tmp
     elif failure == "norm-validate":
         venv.obs_rms["yaw"].var[:] = -1
     else:
-        replace = integrity.os.replace
+        operation = "replace" if failure == "manifest-replace" else "link"
+        publish = getattr(integrity.os, operation)
         suffix = {"model-replace": ".zip", "norm-replace": ".pkl", "manifest-replace": ".json"}[failure]
 
-        def fail_replace(source, destination):
+        def fail_publish(source, destination):
             if str(destination).endswith(suffix):
-                raise OSError("replacement refused")
-            return replace(source, destination)
+                raise OSError("publication refused")
+            return publish(source, destination)
 
-        monkeypatch.setattr(integrity.os, "replace", fail_replace)
+        monkeypatch.setattr(integrity.os, operation, fail_publish)
     with pytest.raises((RuntimeError, ValueError, OSError)):
         sb3.save_checkpoint_pair(model, venv)
     assert {p: p.read_bytes() for p in tmp_path.iterdir()} == before

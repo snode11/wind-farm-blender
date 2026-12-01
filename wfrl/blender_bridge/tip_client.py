@@ -4,7 +4,7 @@ import ipaddress
 from pathlib import Path
 import socket
 import time
-from .messages import FrameDecoder, encode_message
+from .messages import FrameDecoder, ProtocolError, encode_message, receive_batch
 from .tip_replay import sample_from_snapshot
 
 
@@ -52,10 +52,17 @@ class TipBridgeClient:
             self.socket.settimeout(remaining)
             data=self.socket.recv(65536)
             if not data:raise ConnectionError('Bridge disconnected')
-            self.messages.extend(self.decoder.feed(data))
-            if len(self.messages)>128:raise ValueError('Bridge queue overflow')
+            frames, error = receive_batch(self.decoder, data)
+            if len(frames)>128:raise ValueError('Bridge queue overflow')
+            self.messages.extend(frames)
+            if error is not None:
+                self.messages.append(ProtocolError(error))
             if time.monotonic()>deadline:raise TimeoutError('Bridge response timed out')
         message=self.messages.popleft()
+        if isinstance(message, ProtocolError):
+            self.socket.close()
+            self.socket, self.owned = None, False
+            raise message
         if message['sequence']<=self.received:raise ValueError('Out-of-order Bridge sequence')
         if self.session and message['session_id']!=self.session:raise ValueError('Bridge session changed')
         self.received=message['sequence']
@@ -90,4 +97,6 @@ class TipBridgeClient:
                     message=self._receive(deadline)
                     if message['type']=='lifecycle' and message['payload']['run_status']=='STOPPED':break
         finally:
-            self.socket.close();self.socket=None;self.owned=False
+            if self.socket is not None:
+                self.socket.close()
+            self.socket=None;self.owned=False

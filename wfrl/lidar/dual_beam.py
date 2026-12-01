@@ -5,6 +5,7 @@ import numpy as np
 
 from .physics import first_hit
 from .moving_tower import background_hit
+from .dual_beam_replay import instantaneous_pair
 
 
 METHOD_VERSIONS = {
@@ -137,8 +138,7 @@ def reconstruct(s2, s3, hub_m, effective_length_m, clearance_at, *, time_s,
     if (not limits.valid() or not isinstance(effective_length_m, (int, float))
             or not math.isfinite(effective_length_m) or effective_length_m <= 0):
         return invalid('invalid_calibration')
-    if any(r.get('time_support', 'instantaneous_source_geometry') != 'instantaneous_source_geometry'
-           for r in (s2, s3)):
+    if not instantaneous_pair(s2, s3):
         return invalid('not_instantaneous_observations')
     if not isinstance(time_s, (int, float)) or not math.isfinite(time_s) or any(r.get('time_s') != time_s for r in (s2, s3)):
         return invalid('not_same_time')

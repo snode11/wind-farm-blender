@@ -7,7 +7,7 @@ import select
 import socket
 import time
 
-from .protocol import FrameDecoder, ProtocolError, encode_message, TRAINING_STATS_CAPABILITY
+from .protocol import FrameDecoder, ProtocolError, encode_message, receive_batch, TRAINING_STATS_CAPABILITY
 
 
 class TransportClient:
@@ -65,6 +65,7 @@ class TransportClient:
         self._incoming = deque()
         self._queued_bytes = 0
         self._decoder = FrameDecoder()
+        self._decode_error = None
         self._deadline = 0
 
     @property
@@ -102,6 +103,7 @@ class TransportClient:
         self._incoming.clear()
         self._queued_bytes = 0
         self._decoder = FrameDecoder()
+        self._decode_error = None
 
     def forget_session(self, *, confirmed=False):
         """Discard only local resume identity; this sends no backend stop command."""
@@ -234,7 +236,7 @@ class TransportClient:
                 if chunk == b'':
                     raise ConnectionError('connection lost; backend state unconfirmed')
                 if chunk:
-                    messages = self._decoder.feed(chunk)
+                    messages, self._decode_error = receive_batch(self._decoder, chunk)
                     if len(messages) > self.max_pending_messages:
                         raise ProtocolError('incoming queue overflow')
                     self._incoming.extend(messages)
@@ -246,6 +248,8 @@ class TransportClient:
                     self.last_error_code = message['payload']['code']
                     self._fail(message['payload']['message'])
                     break
+            if not self._incoming and self._decode_error is not None:
+                raise ProtocolError(self._decode_error)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             self._fail(str(exc))
             return result

@@ -6,16 +6,30 @@ Each run contains run_config.json and processed.json from the same fixed window.
 from __future__ import annotations
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import tempfile
-from .replay import _finite, _ordered, _stats
+from .replay import _finite, _measurement_times, _ordered, _stats
 
 
 def summarize_grid(data, fps):
     if not _finite(fps) or fps <= 0:
         raise ValueError('sampling rate must be finite and positive')
+    times = _ordered(data.get('motion', []), 'sampling motion')
+    if len(times) < 2 or any(a >= b for a, b in zip(times, times[1:])):
+        raise ValueError('sampling motion must have unique increasing times spanning an interval')
+    source_fps = (len(times) - 1) / (times[-1] - times[0])
+    interval = 1. / fps
+    if not math.isclose(source_fps, fps, rel_tol=1e-12) or any(
+            not math.isclose(b - a, interval, rel_tol=0.,
+                             abs_tol=max(math.ulp(a), math.ulp(b), math.ulp(interval)))
+            for a, b in zip(times, times[1:])):
+        raise ValueError('sampling motion grid does not match the declared FPS')
     rows = data['measurements']
+    grid = set(times)
+    if any(t not in grid for t in _measurement_times(rows, times[0], times[-1])):
+        raise ValueError('sampling measurement time is not on the motion grid')
     passages = {}
     for row in rows:
         if not row['expected']:
@@ -25,15 +39,15 @@ def summarize_grid(data, fps):
         group = passages.setdefault(row['passage_id'], [])
         group.append(row)
     summary = _stats(rows)
-    summary['sample_interval_s'] = 1. / fps
-    summary['expected_duration_s'] = summary['expected_samples'] / fps
-    summary['valid_duration_s'] = summary['valid_samples'] / fps
+    summary['sample_interval_s'] = 1. / source_fps
+    summary['expected_duration_s'] = summary['expected_samples'] / source_fps
+    summary['valid_duration_s'] = summary['valid_samples'] / source_fps
     summary['passages'] = {}
     for passage, group in sorted(passages.items()):
         valid = [r for r in group if r['beams']['B2']['valid']]
         summary['passages'][passage] = dict(expected_samples=len(group), valid_samples=len(valid),
-            valid_ratio=len(valid) / len(group), expected_duration_s=len(group) / fps,
-            valid_duration_s=len(valid) / fps, missed=not valid,
+            valid_ratio=len(valid) / len(group), expected_duration_s=len(group) / source_fps,
+            valid_duration_s=len(valid) / source_fps, missed=not valid,
             first_valid_time_s=min(r['time_s'] for r in valid) if valid else None,
             last_valid_time_s=max(r['time_s'] for r in valid) if valid else None)
     return summary
@@ -43,20 +57,14 @@ def compare_grids(base_data, refined_data, base_fps, refined_fps):
     if (not all(_finite(fps) for fps in (base_fps, refined_fps))
             or base_fps <= 0 or refined_fps <= base_fps):
         raise ValueError('refined grid must have a higher positive sampling rate')
-    grids = []
-    for data in (base_data, refined_data):
-        times = _ordered(data['motion'], 'sampling motion')
-        if len(times) < 2 or any(a >= b for a, b in zip(times, times[1:])):
-            raise ValueError('sampling motion must have unique increasing times')
-        samples = _ordered(data['measurements'], 'sampling measurements')
-        if any(not times[0] <= t <= times[-1] for t in samples):
-            raise ValueError('sampling measurement outside motion interval')
-        grids.append(times)
-    base_times, refined_times = grids
-    if (base_times[0], base_times[-1]) != (refined_times[0], refined_times[-1]):
-        raise ValueError('sampling comparison requires identical simulation interval')
     base = summarize_grid(base_data, base_fps)
     refined = summarize_grid(refined_data, refined_fps)
+    base_motion, refined_motion = base_data['motion'], refined_data['motion']
+    time_range = [base_motion[0]['time_s'], base_motion[-1]['time_s']]
+    if time_range != [refined_motion[0]['time_s'], refined_motion[-1]['time_s']]:
+        raise ValueError('sampling comparison requires identical simulation interval')
+    if len(refined_motion) <= len(base_motion):
+        raise ValueError('refined motion grid must have a higher sampling rate')
     difference = {}
     for key in ('valid_ratio','valid_duration_s','expected_duration_s','mae_m','max_abs_error_m','p95_abs_error_m','max_positive_bias_m','missed_passage_count'):
         difference[key] = refined[key] - base[key] if refined[key] is not None and base[key] is not None else None
@@ -67,7 +75,7 @@ def compare_grids(base_data, refined_data, base_fps, refined_fps):
         passage_differences[name] = dict(base=b, refined=r,
             validity_class_changed=(b['missed'] != r['missed']) if b and r else True,
             valid_duration_difference_s=r['valid_duration_s'] - b['valid_duration_s'] if b and r else None)
-    return dict(time_range_s=[base_times[0], base_times[-1]], base=base, refined=refined,
+    return dict(time_range_s=time_range, base=base, refined=refined,
         refined_minus_base=difference, passage_comparison=passage_differences,
         verdict='NUMERICAL_COMPARISON_ONLY',
         interpretation='Both independently sampled fixed evaluation grids include misses. Duration uses rectangular sample-count/fps quadrature, with boundary uncertainty of approximately one sample at each transition. Differences combine integration timestep and output-grid effects. No accuracy acceptance tolerance was specified; these differences are evidence, not an automatic convergence pass.')

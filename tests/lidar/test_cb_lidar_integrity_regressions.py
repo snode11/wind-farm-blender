@@ -20,9 +20,11 @@ from wfrl.lidar.physics import collision_excluded, first_hit, read_surface, tip_
 from wfrl.lidar.replay import ReplayPackage, _validate, publish_package
 
 
-def grid(times=(0., 1.)):
+def grid(times=None, fps=10):
+    if times is None:
+        times = [i / fps for i in range(fps + 1)]
     return dict(motion=[{'time_s': t} for t in times], measurements=[dict(
-        time_s=.5, expected=True, passage_id='p1',
+        time_s=.5, blade_id=1, expected=True, passage_id='p1',
         beams={'B2': dict(valid=True, error_m=.1)})])
 
 
@@ -30,7 +32,7 @@ def sampling_cli(tmp_path, monkeypatch):
     for name, fps in (('base', 10), ('refined', 20)):
         run = tmp_path / name
         run.mkdir()
-        (run / 'processed.json').write_text(json.dumps(grid()), encoding='utf-8')
+        (run / 'processed.json').write_text(json.dumps(grid(fps=fps)), encoding='utf-8')
         (run / 'run_config.json').write_text(json.dumps(dict(fps=fps)), encoding='utf-8')
     output = tmp_path / 'comparison.json'
     monkeypatch.setattr(sys, 'argv', ['sampling', str(tmp_path / 'base'),
@@ -103,14 +105,14 @@ def test_sampling_rejects_nonfinite_or_boolean_rates(base_fps, refined_fps):
                                    (0., float('nan'), 1.)])
 def test_sampling_rejects_invalid_motion_grid(times):
     with pytest.raises(ValueError):
-        sampling.compare_grids(grid(times), grid(), 10, 20)
+        sampling.compare_grids(grid(times), grid(fps=20), 10, 20)
 
 
 def test_sampling_rejects_measurement_outside_compared_window():
     data = grid()
     data['measurements'][0]['time_s'] = 2.
     with pytest.raises(ValueError):
-        sampling.compare_grids(data, grid(), 10, 20)
+        sampling.compare_grids(data, grid(fps=20), 10, 20)
 
 
 @pytest.mark.parametrize('error', [float('nan'), float('inf'), True])
@@ -118,7 +120,7 @@ def test_sampling_valid_errors_must_be_finite_numbers(error):
     data = grid()
     data['measurements'][0]['beams']['B2']['error_m'] = error
     with pytest.raises(ValueError):
-        sampling.compare_grids(data, grid(), 10, 20)
+        sampling.compare_grids(data, grid(fps=20), 10, 20)
 
 
 @pytest.mark.parametrize('mutation', ['count', 'missed', 'duration', 'time', 'comparison'])

@@ -105,7 +105,7 @@ def feature_interface():
             get_turbine_TIs=lambda: data["ti"], get_turbine_ais=lambda: data["a"],
             get_turbine_powers=lambda: data["power"],
             floris=NS(farm=NS(yaw_angles=data["yaw"]),
-                      flow_field=NS(wind_speeds=np.array([8.]))))
+                      flow_field=NS(wind_speeds=np.array([8.]), wind_directions=np.array([270.]))))
     return fi, data
 
 
@@ -164,8 +164,10 @@ def test_wake_images_reject_invalid_free_stream_speed(monkeypatch, speed):
 @pytest.mark.parametrize("velocity", [np.nan, np.inf, -np.inf, 1.e50])
 def test_wake_plane_rejects_nonfinite_velocity_before_observation_cast(velocity):
     fi, _ = feature_interface()
+    x, y = np.meshgrid(np.linspace(-500., 1000., 4), np.linspace(-500., 500., 3))
     fi.calculate_horizontal_plane = lambda **kw: NS(
-        df={"u": NS(values=np.full(12, velocity))})
+        resolution=(4, 3), df={"x1": NS(values=x.ravel()), "x2": NS(values=y.ravel()),
+                              "u": NS(values=np.full(12, velocity))})
     with pytest.raises(ValueError, match="finite|有限"):
         multimodal.farm_wake_plane(fi, 90., res=(4, 3))
 

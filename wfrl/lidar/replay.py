@@ -85,6 +85,19 @@ def _ordered(records, name):
     return times
 
 
+def _measurement_times(records, start, end):
+    times = _ordered(records, 'measurements')
+    identities = set()
+    for t, row in zip(times, records):
+        blade = row.get('blade_id')
+        _require(start <= t <= end and type(blade) is int and blade in (1, 2, 3),
+                 'measurement outside segment or invalid blade')
+        identity = (t, blade)
+        _require(identity not in identities, 'duplicate measurement')
+        identities.add(identity)
+    return times
+
+
 def _stats(records):
     expected = [r for r in records if r['expected']]
     valid = [r for r in expected if r['beams']['B2']['valid']]
@@ -217,13 +230,8 @@ def _validate(manifest, motion, measurements, *, require_current_evidence=False)
         _require(_vector(row.get('nacelle_position_m')) and _vector(row.get('nacelle_orientation_deg')), 'missing nacelle pose')
         _require(all(_finite(row.get(k)) for k in ('azimuth_deg', 'yaw_deg', 'rotor_speed_rpm')), 'invalid motion pose')
         _require(len(row.get('pitch_deg', [])) == 3 and all(_finite(p) for p in row['pitch_deg']), 'invalid pitch_deg')
-    _ordered(measurements, 'measurements')
-    identities = set()
+    _measurement_times(measurements, start, end)
     for row in measurements:
-        identity = (row['time_s'], row.get('blade_id'))
-        _require(identity not in identities, 'duplicate measurement')
-        identities.add(identity)
-        _require(start <= row['time_s'] <= end and type(row.get('blade_id')) is int and row['blade_id'] in (1, 2, 3), 'measurement outside segment or invalid blade')
         _require(type(row.get('expected')) is bool and bool(row.get('passage_id')), 'missing evaluation grid/passage')
         for name in ('B1', 'B2', 'B3'):
             beam = row.get('beams', {}).get(name, {})
@@ -300,7 +308,7 @@ class ReplayReader:
         self.start_s = package.manifest['segment']['start_s']
         self.end_s = package.manifest['segment']['end_s']
         self._motion_times = [r['time_s'] for r in package.motion]
-        self._times = [r['time_s'] for r in package.cumulative]
+        self._times = _ordered(package.cumulative, 'cumulative')
         # Resolve held B2 readings to their original sample without changing
         # the serialized cumulative-state contract of existing packages.
         self._b2_ranges = {
@@ -324,9 +332,12 @@ class ReplayReader:
                 motion[key] += ratio * delta
             motion['pitch_deg'] = [a + ratio * (b - a) for a, b in zip(motion['pitch_deg'], following['pitch_deg'])]
         motion['time_s'] = t
-        index = bisect.bisect_right(self._times, t) - 1
+        cutoff = min(t, time_s)
+        index = bisect.bisect_right(self._times, cutoff) - 1
         row = self.package.cumulative[index] if index >= 0 else dict(measurement=None, status='waiting', statistics=_stats([]))
         measurement = row['measurement']
+        _require(measurement is None or measurement['time_s'] <= row['time_s'] <= cutoff,
+                 'cumulative state contains a future measurement')
         age = t - measurement['time_s'] if measurement else None
         expired = measurement is None or t > measurement['expires_at_s']
         displayed = None if expired else deepcopy(measurement)

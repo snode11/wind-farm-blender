@@ -40,6 +40,65 @@ def test_display_url_hides_credentials_and_query():
     assert live_stream.display_url('rtmp://user:pw@host:1935/rtp/a?sign=secret') == 'rtmp://host:1935/rtp/a'
 
 
+@pytest.mark.parametrize('authority', ['[::1]:8554', '[2001:db8::2]', '[fe80::1%25en0]:554'])
+def test_ipv6_display_and_diagnostics_preserve_brackets(authority):
+    url = f'rtsp://user:pw@{authority}/camera?token=private#fragment'
+    expected = f'rtsp://{authority}/camera'
+    displayed = live_stream.display_url(live_stream.check_url(url))
+    assert displayed == expected
+    assert live_stream.check_url(displayed) == expected
+    assert live_stream.scrub_text(f'Cannot open {url}.', url) == f'Cannot open {expected}.'
+
+
+def test_stalled_live_reader_reaps_decoder_and_recovers_on_new_frames(frontend_module, monkeypatch):
+    view = frontend_module('wfrl_blender.live_stream_view')
+    advance = [0.]
+    clock = NS(monotonic=lambda: time.monotonic() + advance[0], sleep=time.sleep)
+    monkeypatch.setattr(live_stream, 'time', clock)
+    monkeypatch.setattr(live_stream, 'RECONNECT_S', .5)
+    ending, release = threading.Event(), threading.Event()
+    end = live_stream.LiveStream._end
+
+    def wait_before_reap(reader, process):
+        if reader.state == 'STALLED':
+            ending.set()
+            release.wait(5)
+        end(reader, process)
+
+    monkeypatch.setattr(live_stream.LiveStream, '_end', wait_before_reap)
+    stream = live_stream.LiveStream(sys.executable, 'test', (1, 1), args=[
+        sys.executable, '-c',
+        "import sys,time; sys.stdout.buffer.write(b'12345678x'); sys.stdout.flush(); time.sleep(30)"])
+
+    def wait_until(predicate):
+        deadline = time.monotonic() + 3
+        while not predicate() and time.monotonic() < deadline:
+            time.sleep(.01)
+        assert predicate(), stream.status()
+
+    try:
+        wait_until(lambda: stream.sequence == 2)
+        original = stream.process
+        assert original.poll() is None and stream.state == 'LIVE' and stream.fps > 0.
+        advance[0] += live_stream.TIMEOUT_US / 1_000_000 + 1
+        assert ending.wait(3)
+        assert original.poll() is None and stream.state == 'STALLED' and stream.fps == 0.
+        monkeypatch.setattr(view, '_SESSION', dict(stream=stream, turbine='T1'))
+        lines = [text for _, text in view.status()]
+        assert '画面停滞' in lines[0] and all('fps' not in text for text in lines)
+        release.set()
+        wait_until(lambda: stream.state == 'RECONNECTING')
+        assert '完整帧' in stream.message and stream.fps == 0.
+        assert stream.sequence == 2 and original.poll() is not None
+        wait_until(lambda: stream.sequence == 4)
+        assert stream.state == 'LIVE' and stream.process is not original
+    finally:
+        release.set()
+        stream.stop()
+        stream.thread.join(timeout=5)
+    assert stream.state == 'STOPPED' and not stream.active
+
+
 _SECRET_URL = 'rtsp://admin:S3cretPw@127.0.0.1:9/Streaming/Channels/101?token=abc123'
 
 

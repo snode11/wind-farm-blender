@@ -111,6 +111,25 @@ def test_all_blades_nearest_occlusion_and_range_before_alarm():
     assert ground['first_object']=='ground' and s1_state(ground)=='not_triggered'
 
 
+@pytest.mark.parametrize('missing', ['tower', 'blade'])
+@pytest.mark.parametrize('faces', [np.empty((0, 3), dtype=int), np.array([[-1, 0, 1]]),
+                                   np.array([[0, 1, 2, 0]])])
+def test_required_surface_without_valid_faces_is_unobserved(missing, faces):
+    good = np.array([[0, 1, 2]])
+    tower = plane(14, 0 if missing == 'tower' else 100)
+    blades = np.array([plane(10)] * 3)
+    ray = (1., [0., 0., 20.], [0., 0., -1.])
+    complete = observe(*ray, blades, good, tower, good)
+    assert complete['first_object'] == ('tower' if missing == 'tower' else 'blade')
+    assert complete['slant_range_m'] == (6. if missing == 'tower' else 10.)
+    assert s1_state(complete) == ('not_triggered' if missing == 'tower' else 'triggered')
+    partial = observe(*ray, blades, faces if missing == 'blade' else good,
+                      tower, faces if missing == 'tower' else good)
+    assert not partial['observed'] and not partial['valid']
+    assert partial['first_object'] is partial['slant_range_m'] is None
+    assert s1_state(partial) == 'unknown'
+
+
 def sample(time,alarm='not_triggered',valid=False):
     return dict(time_s=time,expected_blade_id=1,passage_id='b1',
                 reconstruction=dict(valid=valid,blade_id=1,clearance_estimate=20. if valid else None),

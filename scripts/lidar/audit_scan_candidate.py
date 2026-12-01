@@ -11,12 +11,11 @@ import json
 import math
 import sys
 import numpy as np
-from mathutils import Vector
-from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from scripts.lidar.audit_prebend_baseline import metrics
+from scripts.lidar.audit_prebend_package import parse_audit_args, read_budget
 from scripts.lidar._atomic_output import new_directory
 from wfrl.lidar.physics import first_hit
 
@@ -36,10 +35,15 @@ def save(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False), encoding='utf-8')
 
 
-def audit(package, output):
+def audit(package, output, budget_path=None):
     package, output = Path(package), Path(output)
     with new_directory(output) as output:
-        manifest = json.loads((package/'manifest.json').read_text(encoding='utf-8'))
+        manifest_raw = (package / 'manifest.json').read_bytes()
+        manifest = json.loads(manifest_raw)
+        budget, budget_source = read_budget(package, manifest, budget_path)
+        from mathutils import Vector
+        from mathutils.bvhtree import BVHTree
+
         for name, digest in manifest['files'].items():
             if hashlib.sha256((package/name).read_bytes()).hexdigest() != digest:
                 raise ValueError('Source integrity mismatch: '+name)
@@ -55,7 +59,6 @@ def audit(package, output):
         grid = np.array([(a,b) for a in np.linspace(4,12,161) for b in np.linspace(-6,6,121)])
         a,b = np.radians(grid).T
         directions = np.column_stack((-np.sin(a)*np.cos(b), np.sin(b), -np.cos(a)*np.cos(b)))
-        budget = json.loads((ROOT/'evidence/prebend-20260918/acceptance-budget.json').read_text(encoding='utf-8'))
         rows, summaries = {}, {}
         for k, tid in enumerate(manifest['turbine_ids']):
             rows[tid] = []
@@ -117,12 +120,19 @@ def audit(package, output):
             print(tid,summaries[tid],flush=True)
             save(output/'summary.json',summaries); save(output/'rows.json',rows)
         source_unchanged=all(hashlib.sha256((package/n).read_bytes()).hexdigest()==h for n,h in manifest['files'].items())
-        save(output/'provenance.json',dict(source_manifest_sha256=hashlib.sha256((package/'manifest.json').read_bytes()).hexdigest(),
-            source_package=str(package.resolve()),budget=budget,contract_sha256=hashlib.sha256((output/'contract.json').read_bytes()).hexdigest(),
+        save(output/'provenance.json',dict(source_manifest_sha256=hashlib.sha256(manifest_raw).hexdigest(),
+            source_package=str(package.resolve()),budget=budget,budget_source=budget_source,contract_sha256=hashlib.sha256((output/'contract.json').read_bytes()).hexdigest(),
             status='PASS_IDEAL_SCAN_ONLY' if summaries and source_unchanged and all(v['full']['passed'] and v['held_out']['passed'] for v in summaries.values()) else 'FAILED',
             source_unchanged=source_unchanged))
 
 
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if '--' in argv:
+        argv = argv[argv.index('--')+1:]
+    args = parse_audit_args(__doc__, argv)
+    return audit(args.package, args.output, args.budget)
+
+
 if __name__ == '__main__':
-    args = sys.argv[sys.argv.index('--')+1:]
-    audit(*args)
+    main()

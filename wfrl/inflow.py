@@ -112,10 +112,12 @@ def load_turbulence_manifest(directory=None):
     return manifest
 
 
-def template_dir():
-    """wfcrl 包内的 fastfarm 模板 FarmInputs 目录。"""
-    import wfcrl
-    return os.path.join(os.path.dirname(wfcrl.__file__), _TEMPLATE_REL)
+def template_dir(package_directory=None):
+    """返回选定 wfcrl 包的 FarmInputs 模板目录，默认使用导入的包。"""
+    if package_directory is None:
+        import wfcrl
+        package_directory = os.path.dirname(wfcrl.__file__)
+    return os.path.join(package_directory, _TEMPLATE_REL)
 
 
 def resolve_bts(name, *, library_dir=None, template_directory=None):

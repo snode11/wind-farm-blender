@@ -53,6 +53,26 @@ def test_raw_source_relocation_rejects_parent_traversal(tmp_path):
         resolve_raw_source_path(package,'results/lidar/raw/../other/run_config.json')
 
 
+@pytest.mark.parametrize('recorded', [
+    r'C:\study\results\lidar\raw\run\run_config.json',
+    r'D:/study/Results/LIDAR/Raw/run/run_config.json',
+    r'\\host\share\study\results\lidar\raw\run\run_config.json',
+    r'results\lidar/raw\run\run_config.json',
+])
+def test_windows_raw_source_relocates_to_package_tree(tmp_path, recorded):
+    package = tmp_path / 'results/lidar/packages/sample'
+    config = tmp_path / 'results/lidar/raw/run/run_config.json'
+    config.parent.mkdir(parents=True)
+    config.write_text('{}', encoding='utf-8')
+    assert resolve_raw_source_path(package, recorded) == config.resolve()
+
+
+def test_windows_raw_source_preserves_directory_boundary(tmp_path):
+    package = tmp_path / 'results/lidar/packages/sample'
+    with pytest.raises(ValueError, match='inside results/lidar/raw'):
+        resolve_raw_source_path(package, r'C:\old\results\lidar\raw\..\other\run_config.json')
+
+
 def test_standalone_package_keeps_explicit_raw_source_reference(tmp_path):
     recorded=tmp_path/'archive/normal-v1/run_config.json'
     assert resolve_raw_source_path(tmp_path/'standalone-package',recorded)==recorded.resolve()
@@ -111,6 +131,39 @@ def test_bad_geometry_rejected(reader):
 def test_recorded_options_are_separate_from_policy():
     with pytest.raises(ValueError,match='only replay'):validate_run_options('demo',{'tip_package':str(PACKAGE)})
     with pytest.raises(ValueError,match='no policy'):validate_run_options('replay',{'tip_package':str(PACKAGE),'ckpt_path':'x'})
+
+
+def test_tip_client_delivers_prefix_before_validation_error(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    from wfrl.blender_bridge import messages, tip_client
+
+    def frame(kind, sequence, **payload):
+        return encode_message(dict(protocol_version=1, type=kind, session_id='tip', sequence=sequence,
+                                   payload=dict(mode='replay', capabilities=[], **payload)))
+    ack = frame('hello_ack', 1, run_status='READY', selected_version=1, resumed=False)
+    prefix = frame('lifecycle', 2, run_status='PAUSED', reason=None)
+    following = frame('lifecycle', 3, run_status='STOPPED', reason=None)
+    sock = Mock()
+    sock.recv.side_effect = [ack, prefix + following]
+    monkeypatch.setattr(tip_client.socket, 'create_connection', lambda *a, **kw: sock)
+    validate = messages.validate_message
+
+    def check(item):
+        if item['type'] == 'lifecycle' and item['sequence'] == 3:
+            raise messages.ProtocolError('fixture validation failure')
+        return validate(item)
+
+    monkeypatch.setattr(messages, 'validate_message', check)
+    client = tip_client.TipBridgeClient('127.0.0.1:8765', tmp_path)
+    try:
+        assert client._receive()['sequence'] == 2
+        with pytest.raises(messages.ProtocolError, match='fixture validation failure'):
+            client._receive()
+        assert client.received == 2 and sock.recv.call_count == 2
+        sock.close.assert_called_once()
+    finally:
+        client.owned = False
+        client.close()
 
 
 def test_real_bridge_pause_step_and_stop(reader):

@@ -201,6 +201,8 @@ def draw_dual_measurement(layout, scene, value):
     label = '触发 / 显示保持' if alarm['active'] else '本次观测未触发'
     if alarm['observation_state'] == 'unknown':
         label = '通道状态未知' + (' · 历史报警保持' if alarm['active'] else '')
+    elif value['status'] == 's1_expired':
+        label = '本次观测已触发 · 显示保持已到期'
     lamp.label(text='1号光束报警：' + label, icon='ERROR' if alarm['active'] else 'INFO')
     last = alarm['last_hit_s']
     card.label(text='最近报警：' + ('—' if last is None else f'{last:.3f} s'))

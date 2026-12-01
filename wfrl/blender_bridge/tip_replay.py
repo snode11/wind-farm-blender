@@ -4,7 +4,7 @@ This is recorded-result playback, separate from Trainer's checkpoint policy
 rollout. No solver, training process, pixel inversion, or synthetic fallback.
 """
 from collections import OrderedDict
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import hashlib
 import io
 import json
@@ -24,14 +24,20 @@ def resolve_raw_source_path(package_path, recorded_path):
     package = Path(package_path).resolve()
     recorded = Path(recorded_path)
     if package.parent.parts[-3:] == ('results', 'lidar', 'packages'):
-        parts = recorded.parts
+        # Serialized manifest paths retain the producer's native separators.
+        windows = PureWindowsPath(recorded_path)
+        is_windows = bool(windows.drive) or ('\\' in str(recorded_path) and not str(recorded_path).startswith('/'))
+        parts = windows.parts if is_windows else recorded.parts
+        marker_parts = tuple(part.lower() for part in parts) if is_windows else parts
         matches = [i for i in range(len(parts) - 2)
-                   if parts[i:i + 3] == ('results', 'lidar', 'raw')]
+                   if marker_parts[i:i + 3] == ('results', 'lidar', 'raw')]
         if len(matches) == 1:
-            relative = Path(*parts[matches[0]:])
-            if '..' in relative.parts:
+            raw = (package.parents[1] / 'raw').resolve()
+            relative = Path(*parts[matches[0] + 3:])
+            candidate = (raw / relative).resolve()
+            if '..' in relative.parts or not candidate.is_relative_to(raw):
                 raise ValueError('Raw source path must stay inside results/lidar/raw')
-            return (package.parents[3] / relative).resolve()
+            return candidate
     return recorded.resolve()
 
 

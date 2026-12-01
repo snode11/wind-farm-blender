@@ -120,6 +120,13 @@ class ProtocolError(ValueError):
     """Invalid, unsupported, oversized or out-of-order protocol input."""
 
 
+class FrameDecodeError(ProtocolError):
+    """A terminal framing error preceded by these complete, validated messages."""
+    def __init__(self, message, completed):
+        super().__init__(message)
+        self.completed = completed
+
+
 class FrameTooLarge(ProtocolError):
     """A valid message whose frame exceeds a permanent delivery size limit."""
 
@@ -342,6 +349,8 @@ def _validate_message(message):
         _require(type(p.get('selected_version')) is int and p['selected_version'] == 1, 'Unsupported selected version')
         _require(p.get('run_status') in RUN_STATUSES and p.get('mode') in MODES, 'Invalid session state')
         _require(type(p.get('resumed')) is bool, 'Missing resumed flag')
+        if 'reason' in p:
+            _require(p['reason'] is None or _text(p['reason']), 'Invalid synchronization reason')
         if 'last_command_sequence' in p:
             watermark = p['last_command_sequence']
             _require(type(watermark) is int and -1 <= watermark <= 2**53 - 1,
@@ -456,8 +465,16 @@ class FrameDecoder:
                     result.append(validate_message(message))
         except (ValueError, TypeError, RecursionError, OverflowError) as exc:
             self.failed = True; self._buffer.clear()
-            raise ProtocolError(str(exc)) from exc
+            raise FrameDecodeError(str(exc), result) from exc
         return result
+
+
+def receive_batch(decoder, chunk):
+    """Return the validated prefix and the error to handle after its delivery."""
+    try:
+        return decoder.feed(chunk), None
+    except FrameDecodeError as exc:
+        return exc.completed, str(exc)
 
 
 class SessionSequenceGuard:

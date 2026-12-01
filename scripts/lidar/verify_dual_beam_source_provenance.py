@@ -11,7 +11,9 @@ from collections import Counter
 import hashlib
 from io import BytesIO
 import json
+import lzma
 from pathlib import Path
+import re
 import sys
 
 import numpy as np
@@ -28,6 +30,10 @@ TIP_COMPONENT_TOLERANCE_M = .005
 TIME_TOLERANCE_S = 1e-8
 SAVED_NUMBER_TOLERANCE = 1e-9
 SPOTCHECK_TIMES_S = (117., 132., 147., 162., 177.)
+
+
+class UnsupportedSource(ValueError):
+    """The producer has no raw provenance contract supported by this audit."""
 
 
 def digest(path):
@@ -91,7 +97,7 @@ def difference(actual, expected, tolerance, label):
 
 
 def verify_numeric_turbine(tid, columns, units, geometry, nacelles, payload, telemetry,
-                           scalars, tip_local, turbine_index, deflection=None):
+                           scalars, tip_local, turbine_index, deflection=None, *, optional_generator=False):
     """Check all saved timestamps, poses, telemetry and structural tip components."""
     times = geometry['times']
     require_unit(units, 'Time', '(s)')
@@ -141,7 +147,10 @@ def verify_numeric_turbine(tid, columns, units, geometry, nacelles, payload, tel
     for name, channel, source_unit, saved_unit, scale in (
             ('power', 'GenPwr', '(kW)', 'MW', .001),
             ('torque', 'GenTq', '(kN-m)', 'N m', 1000.)):
-        saved = telemetry['turbines'][tid][name]
+        saved_channels = telemetry['turbines'][tid]
+        if optional_generator and channel not in columns and name not in saved_channels:
+            continue
+        saved = saved_channels[name]
         if saved.get('source_channel') != channel or saved.get('unit') != saved_unit:
             raise ValueError(f'Incorrect telemetry contract: {name}')
         require_unit(units, channel, source_unit)
@@ -156,8 +165,9 @@ def verify_numeric_turbine(tid, columns, units, geometry, nacelles, payload, tel
             continue
         index = int(selected[0])
         spotchecks.append(dict(time_s=float(times[index]), original_output_sample_index=int(indices[index]),
-                               raw_pose=precise[index].tolist(), power_mw=float(original_telemetry['power'][index]),
-                               torque_n_m=float(original_telemetry['torque'][index]),
+                               raw_pose=precise[index].tolist(),
+                               power_mw=float(original_telemetry['power'][index]) if 'power' in original_telemetry else None,
+                               torque_n_m=float(original_telemetry['torque'][index]) if 'torque' in original_telemetry else None,
                                max_tip_component_difference_m=float(np.max(abs(components[index] - simulation[index])))))
     return dict(passed=True, saved_samples_checked=len(times), original_segment_sample_indices=indices[[0, -1]].tolist(),
                 max_timestamp_difference_s=time_difference, max_pose_difference=pose_difference,
@@ -170,10 +180,99 @@ def verify_numeric_turbine(tid, columns, units, geometry, nacelles, payload, tel
                 spotchecks=spotchecks)
 
 
+def run_member(folder, name):
+    path = Path(name)
+    if path.is_absolute() or '..' in path.parts or not path.parts:
+        raise ValueError(f'Expected a run-relative inventory path: {name}')
+    return folder/path
+
+
+def single_run_surfaces(manifest, run, surfaces, case, rest, check_hash, snapshots, gap):
+    """Bind the exported frame selection to the original input and XZ inventories."""
+    if surfaces.get('schema') != 'wfrl.compressed-source-surfaces.v1' or manifest['turbine_ids'] != ['T1']:
+        raise ValueError('Invalid single-turbine source surface contract')
+    if (manifest['run_config_sha256'] != run['run_config_sha256']
+            or run['reference_inventory_sha256'] != surfaces['reference_inventory_sha256']
+            or run['compressed_inventory_sha256'] != surfaces['compressed_inventory_sha256']):
+        raise ValueError('Single-turbine source inventory hashes disagree')
+    config_path = case/'run-config.json'
+    if check_hash('runner_configuration', config_path, run['run_config_sha256'], snapshot=True):
+        config = json.loads(snapshots[config_path])
+        for field in ('inputs', 'fps', 'duration_s', 'dt_s', 'reference_config_sha256'):
+            if config.get(field) != run.get(field):
+                raise ValueError('Source differs from original runner configuration: '+field)
+    check_hash('unloaded_reference_configuration', rest/'probe-config.json', run['reference_config_sha256'])
+    for name, field in [('probe-config.json', 'probe_config_sha256'), ('solver.log', 'solver_log_sha256'),
+                        ('exit-status.json', 'exit_status_sha256')]:
+        check_hash('runner_evidence', case/name, run[field])
+    inputs = run.get('inputs', [])
+    if not inputs:
+        gap('originating_FAST_input', 'The originating run declares no input hashes.')
+    for item in inputs:
+        check_hash('originating_FAST_input', run_member(case, item['path']), item['sha256'])
+    reference_inventory = rest/'reference-inventory.json'
+    if check_hash('unloaded_reference_inventory', reference_inventory, run['reference_inventory_sha256'], snapshot=True):
+        for name, item in json.loads(snapshots[reference_inventory]).items():
+            check_hash('unloaded_reference_input', run_member(rest, name), item['sha256'])
+
+    fps = manifest['source_fps']
+    start, end = (manifest['segment'][key] for key in ('start_s', 'end_s'))
+    first, last = run['exported_grid_indices']
+    if (fps != run['fps'] or [start, end] != run['exported_window_s'] or first < 0 or first >= last
+            or first/fps != start or last/fps != end):
+        raise ValueError('Single-turbine exported frame indices differ from source clock')
+    kinds = ('Blade1', 'Blade2', 'Blade3', 'Nacelle', 'Tower')
+    pattern = re.compile(r'FFTest_WT1\.(Blade[123]|Nacelle|Tower)Surface\.(\d+)\.vtp')
+    remaining = {(kind, frame) for frame in range(first, last+1) for kind in kinds}
+    inventory_path = case/'compressed-surfaces.json'
+    inventory = None
+    if check_hash('compressed_surface_inventory', inventory_path, run['compressed_inventory_sha256'], snapshot=True):
+        inventory = {}
+        for item in json.loads(snapshots[inventory_path])['surfaces']:
+            name = item.get('path', item.get('name'))
+            if name in inventory:
+                raise ValueError('Duplicate original compressed surface: '+name)
+            inventory[name] = dict(item, path=name)
+    records = []
+    for item in surfaces['surfaces']:
+        name = item['path']
+        match = pattern.fullmatch(run_member(case, name).name)
+        key = (match[1], int(match[2])) if match else None
+        if key not in remaining or (inventory is not None and inventory.get(name) != item):
+            raise ValueError('Exported surface differs from originating frame inventory: '+name)
+        remaining.remove(key)
+        records.append(('relative_loaded', run_member(case, item['compressed_path']), item['compressed_sha256'], item))
+    if remaining:
+        raise ValueError(f'Missing exported surface for frame {min(remaining)}')
+    missing_reference = set(kinds)
+    for name, checksum in surfaces['reference_surfaces'].items():
+        match = pattern.fullmatch(Path(name).name)
+        if not match or int(match[2]) != 0 or match[1] not in missing_reference:
+            raise ValueError('Unexpected unloaded reference surface: '+name)
+        missing_reference.remove(match[1])
+        records.append(('absolute_reference', rest/'FarmInputs/vtk'/Path(name).name, checksum, None))
+    if missing_reference:
+        raise ValueError('Missing unloaded reference surfaces: '+', '.join(sorted(missing_reference)))
+    return records
+
+
+def compressed_surface_matches(path, item):
+    compressed = path.read_bytes()
+    if len(compressed) != item['compressed_bytes'] or hashlib.sha256(compressed).hexdigest() != item['compressed_sha256']:
+        return False
+    try:
+        raw = lzma.decompress(compressed)
+    except lzma.LZMAError:
+        return False
+    return len(raw) == item['bytes'] and hashlib.sha256(raw).hexdigest() == item['sha256']
+
+
 def verify_provenance(source, repo_root=ROOT, provenance_root=None):
     source, repo_root = Path(source).resolve(), Path(repo_root).resolve()
     provenance_root = Path(provenance_root).resolve() if provenance_root is not None else None
     verified_bytes = {}
+    relocations = {}
+    retained_paths = set()
     report = dict(schema='wfrl.dual-beam-source-provenance.v1', source_package=str(source),
                   scope='same-run raw-file provenance and exporter interface consistency; no independent performance acceptance',
                   failures=[], evidence_gaps=[], hash_checks=[], numeric_checks={}, reference_geometry=[],
@@ -190,6 +289,9 @@ def verify_provenance(source, repo_root=ROOT, provenance_root=None):
     def resolve_raw(path):
         original = Path(path).resolve()
         if provenance_root is None:
+            for recorded, local in relocations.items():
+                if original.is_relative_to(recorded):
+                    return local/original.relative_to(recorded)
             return original
         try:
             relative = original.relative_to(repo_root)
@@ -202,7 +304,8 @@ def verify_provenance(source, repo_root=ROOT, provenance_root=None):
             relative = str(original.relative_to(repo_root))
         except ValueError:
             relative = None
-        if not any(item['recorded_path'] == str(original) for item in report['portable_copy_inventory']):
+        if original not in retained_paths:
+            retained_paths.add(original)
             report['portable_copy_inventory'].append(dict(kind=kind, recorded_path=str(original),
                                                          resolved_path=str(resolved), repository_relative_path=relative,
                                                          sha256=checksum, size_bytes=resolved.stat().st_size))
@@ -216,7 +319,7 @@ def verify_provenance(source, repo_root=ROOT, provenance_root=None):
             retain(kind, original, resolved, hashlib.sha256(verified_bytes[key]).hexdigest())
         return resolved
 
-    def check_hash(kind, path, expected):
+    def check_hash(kind, path, expected, *, snapshot=False):
         cache_key = Path(path).absolute()
         original = Path(path).resolve()
         path = original if kind == 'source_package' else resolve_raw(original)
@@ -226,7 +329,7 @@ def verify_provenance(source, repo_root=ROOT, provenance_root=None):
             record['status'] = 'MISSING'
             gap(kind, 'Original file is not retained; this check is unavailable.', path=str(path))
         else:
-            raw = path.read_bytes() if kind in ('source_package', 'originating_output', 'originating_FAST_input') else None
+            raw = path.read_bytes() if snapshot or kind in ('source_package', 'originating_output', 'originating_FAST_input') else None
             actual = hashlib.sha256(raw).hexdigest() if raw is not None else digest(path)
             record.update(actual_sha256=actual, size_bytes=path.stat().st_size,
                           status='MATCH' if actual == expected else 'MISMATCH')
@@ -243,8 +346,9 @@ def verify_provenance(source, repo_root=ROOT, provenance_root=None):
     try:
         manifest_bytes = (source / 'manifest.json').read_bytes()
         manifest = json.loads(manifest_bytes)
-        if (manifest.get('schema') != 'wfrl.farm-flex-review.v3'
-                or manifest.get('status') != 'REVIEW_ONLY' or manifest.get('structural_module') != 'BeamDyn'
+        if manifest.get('schema') != 'wfrl.farm-flex-review.v3' or manifest.get('interface_only'):
+            raise UnsupportedSource('Expected a farm v3 or single-turbine validation v3 source with an originating run.')
+        if (manifest.get('status') != 'REVIEW_ONLY' or manifest.get('structural_module') != 'BeamDyn'
                 or not manifest.get('includes_rigid_motion') or manifest.get('tower_model') != 'elastodyn-flexible'):
             raise ValueError('Expected a v3 BeamDyn source including rigid and flexible motion')
         report['source_manifest_sha256'] = hashlib.sha256(manifest_bytes).hexdigest()
@@ -260,6 +364,13 @@ def verify_provenance(source, repo_root=ROOT, provenance_root=None):
             if not check_hash('source_package', source / name, expected):
                 raise ValueError('Source package integrity is not intact: ' + name)
         run = json.loads(verified_bytes[source / 'source-run.json'])
+        surfaces = json.loads(verified_bytes[source / 'source-surfaces.json'])
+        if run.get('schema') not in (None, 'wfrl.dual-beam-validation-run.v1'):
+            raise UnsupportedSource('Unsupported originating run schema: '+str(run['schema']))
+        single = (run.get('schema') == 'wfrl.dual-beam-validation-run.v1'
+                  or surfaces.get('schema') == 'wfrl.compressed-source-surfaces.v1')
+        if not single and 'input_hashes' not in run and manifest.get('source') != 'FAST.Farm':
+            raise UnsupportedSource('Unrecognized v3 originating run type.')
         telemetry = json.loads(verified_bytes[source / 'telemetry.json'])
         deflection = json.loads(verified_bytes[source / 'deflection-t1.json'])
         reference = json.loads(verified_bytes[source / 'blade-reference.json'])
@@ -268,56 +379,68 @@ def verify_provenance(source, repo_root=ROOT, provenance_root=None):
         farm = case / 'FarmInputs'
         rest = Path(run['unloaded_reference'])
         rest = rest.resolve() if rest.is_absolute() else (repo_root / rest).resolve()
+        if single:
+            for field, original in [('run_package', case), ('reference_package', rest)]:
+                pointer = run[field]
+                if Path(pointer).is_absolute() or pointer != manifest[field] or pointer != surfaces[field]:
+                    raise ValueError('Inconsistent single-turbine source pointer: '+field)
+                relocations[original] = (source/pointer).resolve()
         report.update(originating_case=str(case), unloaded_reference=str(rest), segment=manifest['segment'],
                       resolved_originating_case=str(resolve_raw(case)), resolved_unloaded_reference=str(resolve_raw(rest)),
-                      source_fps=manifest['source_fps'], turbine_ids=manifest['turbine_ids'],
-                      input_inventory_boundary='source-run.input_hashes and blade_input_hashes are checked against the originating run; blade_config.inputs describes an earlier single-turbine interface model and is not the originating-run inventory')
-        for name, expected in run['input_hashes'].items():
-            if Path(name).name != name:
-                raise ValueError('Originating FAST input hashes must use local filenames')
-            check_hash('originating_FAST_input', farm / name, expected)
-        for name, expected in run['blade_input_hashes'].items():
-            if Path(name).name != name:
-                raise ValueError('BeamDyn input hashes must use local filenames')
-            check_hash('originating_BeamDyn_input', case / '5MW_Baseline' / name, expected)
-        wind_input = auxiliary('wind_path_input', farm / 'InflowWind.dat')
-        if wind_input.is_file():
-            check_hash('originating_wind', (farm / input_value(BytesIO(verified_bytes[farm / 'InflowWind.dat']), 'FileName_BTS')).resolve(), run['wind_sha256'])
+                      source_fps=manifest['source_fps'], turbine_ids=manifest['turbine_ids'])
+        if single:
+            report['input_inventory_boundary'] = 'Single-turbine runner inputs, lossless surfaces and independent unloaded reference.'
+            records = single_run_surfaces(manifest, run, surfaces, case, rest, check_hash, verified_bytes, gap)
         else:
-            gap('originating_wind', 'InflowWind input is missing; original wind path cannot be resolved.')
-        for tid in manifest['turbine_ids']:
-            recorded_fst = farm / f'FFTest_WT{tid[1:]}.fst'
-            fst = resolve_raw(recorded_fst)
-            if not fst.is_file():
-                gap('originating_controller', 'FAST input is missing; controller path cannot be resolved.', turbine_id=tid)
-                continue
-            auxiliary('controller_path_input', recorded_fst)
-            recorded_servo = (farm / input_value(BytesIO(verified_bytes[recorded_fst]), 'ServoFile')).resolve()
-            servo = auxiliary('controller_path_input', recorded_servo)
-            if not servo.is_file():
-                gap('originating_controller', 'ServoDyn input is missing; controller path cannot be resolved.', turbine_id=tid)
-                continue
-            check_hash('originating_controller', (recorded_servo.parent / input_value(BytesIO(verified_bytes[recorded_servo]), 'DLL_FileName')).resolve(), run['controller_sha256'])
-        surfaces = json.loads(verified_bytes[source / 'source-surfaces.json'])
+            report['input_inventory_boundary'] = 'Farm runner FAST, BeamDyn, wind and controller inputs.'
+            for name, expected in run['input_hashes'].items():
+                if Path(name).name != name:
+                    raise ValueError('Originating FAST input hashes must use local filenames')
+                check_hash('originating_FAST_input', farm / name, expected)
+            for name, expected in run['blade_input_hashes'].items():
+                if Path(name).name != name:
+                    raise ValueError('BeamDyn input hashes must use local filenames')
+                check_hash('originating_BeamDyn_input', case / '5MW_Baseline' / name, expected)
+            wind_input = auxiliary('wind_path_input', farm / 'InflowWind.dat')
+            if wind_input.is_file():
+                check_hash('originating_wind', (farm / input_value(BytesIO(verified_bytes[farm / 'InflowWind.dat']), 'FileName_BTS')).resolve(), run['wind_sha256'])
+            else:
+                gap('originating_wind', 'InflowWind input is missing; original wind path cannot be resolved.')
+            for tid in manifest['turbine_ids']:
+                recorded_fst = farm / f'FFTest_WT{tid[1:]}.fst'
+                fst = resolve_raw(recorded_fst)
+                if not fst.is_file():
+                    gap('originating_controller', 'FAST input is missing; controller path cannot be resolved.', turbine_id=tid)
+                    continue
+                auxiliary('controller_path_input', recorded_fst)
+                recorded_servo = (farm / input_value(BytesIO(verified_bytes[recorded_fst]), 'ServoFile')).resolve()
+                servo = auxiliary('controller_path_input', recorded_servo)
+                if not servo.is_file():
+                    gap('originating_controller', 'ServoDyn input is missing; controller path cannot be resolved.', turbine_id=tid)
+                    continue
+                check_hash('originating_controller', (recorded_servo.parent / input_value(BytesIO(verified_bytes[recorded_servo]), 'DLL_FileName')).resolve(), run['controller_sha256'])
+            records = []
+            for name, expected in surfaces.items():
+                path = Path(name)
+                kind = 'absolute_reference' if path.is_absolute() else 'relative_loaded'
+                original = (path if path.is_absolute() else farm/path).resolve()
+                records.append((kind, original, expected, None))
         counts, missing_examples, mismatches = Counter(), [], []
-        for name, expected in surfaces.items():
-            path = Path(name)
-            kind = 'absolute_reference' if path.is_absolute() else 'relative_loaded'
-            original = (path if path.is_absolute() else farm / path).resolve()
+        for kind, original, expected, compressed in records:
             path = resolve_raw(original)
             counts[kind + '_indexed'] += 1
             if not path.is_file():
                 counts[kind + '_missing'] += 1
                 if len(missing_examples) < 10:
                     missing_examples.append(str(path))
-            elif digest(path) == expected:
+            elif (compressed_surface_matches(path, compressed) if compressed else digest(path) == expected):
                 counts[kind + '_matched'] += 1
                 retain('raw_source_surface', original, path, expected)
             else:
                 counts[kind + '_mismatched'] += 1
                 mismatches.append(str(path))
                 report['failures'].append('Raw surface hash mismatch: ' + str(path))
-        report['raw_surface_hashes'] = dict(indexed_files=len(surfaces), counts=dict(counts),
+        report['raw_surface_hashes'] = dict(indexed_files=len(records), counts=dict(counts),
                                            missing_path_examples=missing_examples, mismatched_paths=mismatches)
         if sum(value for key, value in counts.items() if key.endswith('_missing')):
             gap('raw_source_surfaces', 'Missing loaded/reference VTP prevents full raw-surface reconstruction verification.',
@@ -353,26 +476,40 @@ def verify_provenance(source, repo_root=ROOT, provenance_root=None):
         difference(telemetry['times'], geometry['times'], TIME_TOLERANCE_S, 'telemetry timestamps')
         payload = json.loads(verified_bytes[source / 'data.json'])
         for index, tid in enumerate(manifest['turbine_ids']):
-            output = farm / f'Case.{tid}.out'
+            output = farm / ('FFTest_WT1.out' if single else f'Case.{tid}.out')
             expected = telemetry['sources'][tid]['sha256']
+            if single and run['raw_output']['sha256'] != expected:
+                raise ValueError('Runner and telemetry raw-output hashes differ')
             if tid == 'T1' and deflection['sources']['T1']['sha256'] != expected:
                 raise ValueError('Telemetry and deflection raw-output hashes differ')
             if not check_hash('originating_output', output, expected):
                 continue
             try:
                 columns, units, rows = read_output(BytesIO(verified_bytes[output.absolute()]))
+                raw_times = columns['Time']
+                if single:
+                    from scripts.lidar.export_dual_beam_validation_source import exact_output_grid
+                    clock, clock_check = exact_output_grid(columns, run['fps'], run['duration_s'])
+                    first, last = run['exported_grid_indices']
+                    difference(clock[first:last+1], geometry['times'], TIME_TOLERANCE_S, 'exported source timestamps')
+                    columns['Time'] = clock
                 check = verify_numeric_turbine(tid, columns, units, geometry, nacelles, payload[tid], telemetry,
                                                deflection['scalars'], np.asarray(reference['tip_local_m'], float),
-                                               index, deflection if tid == 'T1' else None)
-                check.update(original_numeric_rows=rows, original_time_range_s=columns['Time'][[0, -1]].tolist())
+                                               index, deflection if tid == 'T1' else None, optional_generator=single)
+                check.update(original_numeric_rows=rows, original_time_range_s=raw_times[[0, -1]].tolist())
+                if single:
+                    check['max_ascii_time_error_s'] = clock_check['max_ascii_time_error_s']
                 report['numeric_checks'][tid] = check
             except (ValueError, KeyError, IndexError) as error:
                 report['numeric_checks'][tid] = dict(passed=False, error=str(error))
                 report['failures'].append(f'Original numeric consistency failed: {tid}: {error}')
+    except UnsupportedSource as error:
+        report['unsupported_reason'] = str(error)
     except (ValueError, KeyError, IndexError, OSError, TypeError) as error:
         report['failures'].append(str(error))
-    report['passed'] = not report['failures']
-    report['status'] = ('FAILED_INTEGRITY' if not report['passed'] else
+    report['passed'] = not report['failures'] and 'unsupported_reason' not in report
+    report['status'] = ('UNSUPPORTED_SOURCE' if 'unsupported_reason' in report else
+                        'FAILED_INTEGRITY' if not report['passed'] else
                         'SAME_RUN_VERIFIED_WITH_EVIDENCE_GAPS' if report['evidence_gaps'] else 'SAME_RUN_VERIFIED')
     report['saved_samples_checked'] = sum(check.get('saved_samples_checked', 0) for check in report['numeric_checks'].values())
     report['max_tip_component_difference_m'] = max((check['max_tip_component_difference_m']
@@ -393,7 +530,9 @@ def markdown_report(report):
             lines.append(f"|{tid}|FAILED|—|—|—|")
     lines += ['', '检查原始 Time、yaw/azimuth/rpm/三叶片 pitch、GenPwr/GenTq 单位转换、BeamDyn pitched-root xyz tip 分量及独立静止参考 VTP。',
               '结构 tip 使用 exporter 原有 0.005 m 接口容差；pose 使用原有 0.002 容差。两者均非新设性能门槛。', '',
-              '保留的源包、FAST/BeamDyn 输入、controller、wind、原始 .out 与 VTP 哈希逐项核验；缺失 VTP 单列证据缺口，存在却哈希不符则失败。', '']
+              '按来源核对 FAST/BeamDyn 输入、原始 .out 和 VTP。风场运行核对风文件和控制器，单机验证运行核对冻结输入及 XZ 和解压后的 VTP。缺失原始文件单列证据缺口。', '']
+    if report.get('unsupported_reason'):
+        lines.append(report['unsupported_reason'])
     if report.get('raw_surface_hashes'):
         lines.append('原始 VTP：`' + json.dumps(report['raw_surface_hashes']['counts'], ensure_ascii=False) + '`。')
     lines += ['', '独立完整第二工况未提供；空间与时间收敛未完成。本工具未启动求解器、未复制原始数据，也未核定现场输入可用性。', '']
@@ -406,7 +545,8 @@ def markdown_report(report):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source', type=Path, required=True)
+    parser.add_argument('--source', type=Path, required=True,
+                        help='Farm v3 source or single-turbine validation v3 with its originating run')
     parser.add_argument('--output', type=Path, required=True, help='New report directory containing provenance.json and report.md')
     parser.add_argument('--repo-root', type=Path, default=ROOT, help='Base for originating relative case paths')
     parser.add_argument('--provenance-root', type=Path, help='Root containing retained raw files at their recorded repository-relative paths')

@@ -16,6 +16,9 @@
 from numbers import Integral, Real
 
 import numpy as np
+from scipy.interpolate import RegularGridInterpolator
+
+from wfrl.floris_field import _plane_grid, _wind_xy
 
 VIB_DIM = 6                 # 振动特征向量维度
 IMG_HW = (48, 48)           # 每台机组 wake 图像分辨率
@@ -120,59 +123,53 @@ def _layout_coordinates(fi):
 def farm_wake_plane(fi, hub_h, res=PLANE_RES, margin=PATCH_M):
     """算一张覆盖全场（+margin）的低分辨率水平风速切面。
 
-    风向非正北时 FLORIS 返回的 x1/x2 是旋转网格、每点坐标不同，不能用 pivot；
-    按已知分辨率 reshape 即可（df 为 C-order，x1 变化最快 → [y, x]）。
-    返回 (U, x0, x1, y0, y1)，U 形状 (y_res, x_res)，U[iy, ix]。
+    返回 (U, x0, x1, y0, y1)。U[iy, ix] 对应场地固定的等距 X/Y 格点，
+    风速来自当前偏航下覆盖该区域的原生水平切面，沿原生格网作双线性插值。
     """
     lx, ly = _layout_coordinates(fi)
     x0, x1 = lx.min() - margin, lx.max() + margin
     y0, y1 = ly.min() - margin, ly.max() + margin
     xr, yr = res
+    direction = np.asarray(fi.floris.flow_field.wind_directions).item()
+    x, y = np.meshgrid(np.linspace(x0, x1, xr), np.linspace(y0, y1, yr))
+    along, cross = _wind_xy(x, y, direction, (lx.min() + lx.max()) / 2.,
+                            (ly.min() + ly.max()) / 2.)
+    x_bounds = (along.min(), along.max())
+    y_bounds = (cross.min(), cross.max())
     plane = fi.calculate_horizontal_plane(
         height=hub_h, x_resolution=xr, y_resolution=yr,
-        x_bounds=(x0, x1), y_bounds=(y0, y1),
+        x_bounds=x_bounds, y_bounds=y_bounds, yaw_angles=fi.floris.farm.yaw_angles,
     )
-    U = plane.df["u"].values.reshape(yr, xr)   # [x2(y) 慢, x1(x) 快]
-    if not np.isfinite(U).all():
+    _, _, native = _plane_grid(plane, direction)
+    if not np.isfinite(native).all():
         raise ValueError("FLORIS 尾流观测风速必须有限")
     try:
         with np.errstate(over="raise", invalid="raise"):
-            U = U.astype(np.float32)
+            axes = (np.linspace(*x_bounds, xr), np.linspace(*y_bounds, yr))
+            U = RegularGridInterpolator(axes, native)((along, cross)).astype(np.float32)
     except FloatingPointError as exc:
         raise ValueError("FLORIS 尾流观测必须为有限 float32 数值") from exc
     return U, float(x0), float(x1), float(y0), float(y1)
 
 
-def _resize_nn(arr, out_hw):
-    """最近邻缩放到 out_hw=(H, W)。"""
-    H, W = out_hw
-    iy = np.linspace(0, arr.shape[0] - 1, H).round().astype(int)
-    ix = np.linspace(0, arr.shape[1] - 1, W).round().astype(int)
-    return arr[np.ix_(iy, ix)]
-
-
 def wake_images(fi, hub_h, res=PLANE_RES, patch_m=PATCH_M, out_hw=IMG_HW):
     """返回 (n_turb, 1, H, W)：每台机组 ±patch_m 的局部风速图像，按自由来流归一化 ~[0,1]。
 
-    小风偏（网格轻微剪切）忽略，用线性索引把机组位置映射到网格再切固定窗口。
+    每台图像以机组场地坐标为中心，在等距 XY 像素位置对全场切面作双线性插值。
     自由来流须为有限正风速，切面须能表示为有限 float32 数值。
     """
     u_free = float(np.ravel(fi.floris.flow_field.wind_speeds)[0])
     if not np.isfinite(u_free) or u_free <= 0:
         raise ValueError("FLORIS 自由来流风速必须为有限正数")
-    U, x0, x1, y0, y1 = farm_wake_plane(fi, hub_h, res=res)
+    U, x0, x1, y0, y1 = farm_wake_plane(fi, hub_h, res=res, margin=max(PATCH_M, patch_m))
     ny, nx = U.shape
     lx, ly = _layout_coordinates(fi)
-    dx, dy = (x1 - x0) / (nx - 1), (y1 - y0) / (ny - 1)
-    half_x, half_y = int(round(patch_m / dx)), int(round(patch_m / dy))
-
-    imgs = np.zeros((len(lx), 1, out_hw[0], out_hw[1]), dtype=np.float32)
+    sample = RegularGridInterpolator((np.linspace(y0, y1, ny), np.linspace(x0, x1, nx)), U)
+    h, w = out_hw
+    dx, dy = np.meshgrid(np.linspace(-patch_m, patch_m, w) if w != 1 else [0.],
+                         np.linspace(-patch_m, patch_m, h) if h != 1 else [0.])
+    imgs = np.empty((len(lx), 1, h, w), dtype=np.float32)
     for k, (xc, yc) in enumerate(zip(lx, ly)):
-        cx = int(round((xc - x0) / dx))
-        cy = int(round((yc - y0) / dy))
-        ix_lo, ix_hi = max(cx - half_x, 0), min(cx + half_x + 1, nx)
-        iy_lo, iy_hi = max(cy - half_y, 0), min(cy + half_y + 1, ny)
-        patch = U[iy_lo:iy_hi, ix_lo:ix_hi]
-        patch = _resize_nn(patch, out_hw) / max(u_free, 1e-6)
+        patch = sample((yc + dy, xc + dx)) / max(u_free, 1e-6)
         imgs[k, 0] = np.clip(patch, 0.0, 1.5)
     return imgs

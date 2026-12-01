@@ -5,6 +5,11 @@ from .. import runtime
 from .ui_helpers import owns_backend_scene
 
 
+def _event_details(event):
+    value = event.get('data', {}).get('value')
+    return value if isinstance(value, dict) else {}
+
+
 class WFRL_PT_WorkflowSafety(bpy.types.Panel):
     bl_label = 'WFRL / SAFETY HISTORY'
     bl_idname = 'WFRL_PT_workflow_safety'
@@ -20,15 +25,19 @@ class WFRL_PT_WorkflowSafety(bpy.types.Panel):
         if not events:
             layout.label(text='No backend safety events for this scene')
             return
-        counts = Counter((event.get('data', {}).get('value') or {}).get('rule', 'unknown') for event in events)
+        counts = Counter()
+        for event in events:
+            rule = _event_details(event).get('rule')
+            counts[rule if isinstance(rule, str) and rule.strip() else 'unknown'] += 1
         layout.label(text=f'Retained events: {len(events)} / 256')
         for rule, count in sorted(counts.items()): layout.label(text=f'{rule}: {count}')
         for event in events[-5:]:
-            raw = event.get('data', {}).get('value') or {}
+            raw = _event_details(event)
             box = layout.box()
             box.label(text=f"Step {event.get('step')} / {event.get('turbine_id') or 'farm'} / {event.get('severity')}")
             box.label(text=event.get('message', ''))
-            box.label(text=f"{raw.get('control', '')}: requested {raw.get('requested', 'unavailable')} / applied {raw.get('applied', 'unavailable')}")
+            if any(key in raw for key in ('control', 'requested', 'applied')):
+                box.label(text=f"{raw.get('control', 'Control')}: requested {raw.get('requested', 'unavailable')} / applied {raw.get('applied', 'unavailable')}")
             box.label(text=event.get('data', {}).get('fidelity', 'UNKNOWN'))
 
 

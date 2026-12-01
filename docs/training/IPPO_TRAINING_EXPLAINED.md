@@ -71,6 +71,8 @@ def __init__(self, par_env):
 
 `step_wait`（`wfrl/mappo_sb3.py::MAParallelVecEnv.step_wait`）将 `(7, 1)` 动作打包为 `{机组: {"yaw": 动作}}`，一次调用 `par_env.step()`，再按机组顺序组织观测、奖励、结束标记与信息。
 
+共用风场的所有机组使用同一个 reset 种子和同一组选项，逐机组选项必须一致。这些设置在下一次显式 reset 时交给风场一次。每个控制步须包含所有机组的有限标量奖励，缺报会报出机组名。
+
 共用风场要求机组同步结束。自动 reset 前，包装器将每台机组的完整终点观测复制到 `infos[i]["terminal_observation"]`，包括多模态派生字段；返回的普通观测则属于新回合。`TimeLimit.truncated` 仅在时间截断且没有真正终止时为真，使 SB3 可以用终点价值自举，同时阻止 GAE 跨回合递推。终点观测和 reset 后观测不能互换。
 
 **为什么没有「等最慢的 agent」**：
@@ -102,7 +104,7 @@ def _pack_obs(self, obs_dict):
 - 输出：`{"yaw": (7,1), "wind_speed": (7,1), ...}`（按 key 组织，每个 key 把 7 台**堆叠成一个批**）。
 - **为什么**：网络前向要的是「批张量」。把 7 台同一个 key 堆成 `(7, dim)`，就能一次前向同时算 7 台——批里的第 i 行就是第 i 台机组。这一步是「7 台共用一次前向」的物理形态。
 
-多模态版 `MMVecEnv` 在此加入 `vibration (7,6)` 和可选的 `wake_image (7,1,48,48)`；`--no-image` 省略图像字段。Actor 与 critic 都读取这些本机观测，机组仍映射为 VecEnv 的各行样本。
+多模态版 `MMVecEnv` 在此加入 `vibration (7,6)` 和可选的 `wake_image (7,1,48,48)`；`--no-image` 省略图像字段。尾流图使用当前偏航角计算 FLORIS 水平切面，在场地固定 XY 格点上作双线性插值，再以各机组的实际坐标为中心取图。Actor 与 critic 都读取这些本机观测，机组仍映射为 VecEnv 的各行样本。
 
 ---
 

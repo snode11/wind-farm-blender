@@ -8,6 +8,8 @@ from pathlib import PurePosixPath
 
 CONTRACT = 'numerical-comparison-v2'
 ASSESSMENT = 'NOT_ASSESSED_NO_TOLERANCE'
+SPATIAL_KIND = 'span_only_19_to_37'
+TEMPORAL_KIND = 'integration_and_output_timestep_halved'
 
 
 def require(condition, message):
@@ -23,6 +25,18 @@ def number(value, name, nonnegative=True):
 
 def same(a, b, name):
     require(math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-10), 'inconsistent ' + name)
+
+
+def require_halved_timesteps(base_dt, refined_dt, base_fps, refined_fps):
+    for value in (base_dt, refined_dt, base_fps, refined_fps):
+        require(type(value) in (int, float) and math.isfinite(value) and value > 0,
+                'invalid temporal grid')
+    require(2 * refined_dt == base_dt and refined_fps == 2 * base_fps,
+            'integration and output timesteps must both be halved')
+
+
+def truth_numerical_error(spatial, temporal):
+    return max(spatial['max_truth_difference_m'], temporal['max_truth_difference_m'], 1e-5)
 
 
 def run_name(value):
@@ -93,13 +107,14 @@ def validate_numerical_evidence(evidence, run_id):
         value = comparison.get('max_paired_slant_difference_m')
         if value is not None:
             number(value, 'paired slant difference')
-    require(space.get('kind') == 'span_only_19_to_37', 'invalid spatial comparison kind')
-    require(time.get('kind') == 'integration_and_output_timestep_halved', 'invalid temporal comparison kind')
+    require(space.get('kind') == SPATIAL_KIND, 'invalid spatial comparison kind')
+    require(time.get('kind') == TEMPORAL_KIND, 'invalid temporal comparison kind')
     require((space.get('baseline_span_sections'), space.get('refined_span_sections'),
              time.get('baseline_span_sections'), time.get('refined_span_sections')) == (19, 37, 37, 37), 'invalid spatial grids')
     require(space['baseline_dt_s'] == space['refined_dt_s'] and space['baseline_fps'] == space['refined_fps'], 'spatial comparison changes time grid')
     require(time['baseline_dt_s'] == space['refined_dt_s'] and time['baseline_fps'] == space['refined_fps'], 'temporal grid linkage mismatch')
-    require(time['refined_dt_s'] < time['baseline_dt_s'] and time['refined_fps'] > time['baseline_fps'], 'temporal grid not refined')
+    require_halved_timesteps(time['baseline_dt_s'], time['refined_dt_s'],
+                             time['baseline_fps'], time['refined_fps'])
     sampling = evidence['sampling']
     require(sampling.get('verdict') == 'NUMERICAL_COMPARISON_ONLY', 'invalid sampling verdict')
     require(run_name(sampling.get('base_run')) == time['base_run'] and run_name(sampling.get('refined_run')) == time['refined_run'], 'sampling run mismatch')
@@ -152,5 +167,5 @@ def validate_numerical_evidence(evidence, run_id):
             same(number(difference, 'passage duration difference', False),
                  b['valid_duration_s'] - a['valid_duration_s'], 'passage duration difference')
     difference = number(evidence.get('truth_numerical_error_m'), 'truth numerical difference')
-    same(difference, max(space['max_truth_difference_m'], time['max_truth_difference_m'], 1e-5), 'truth numerical difference')
+    same(difference, truth_numerical_error(space, time), 'truth numerical difference')
     return evidence

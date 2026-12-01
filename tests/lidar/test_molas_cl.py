@@ -81,6 +81,43 @@ def test_data_and_bus_heartbeats_are_independent_and_wrap():
     with pytest.raises(ValueError):d.decode(packet(),9.)
 
 
+def test_reordered_dp_does_not_repeat_s1_or_move_trusted_counter():
+    decoder = DPDecoder()
+    hit = packet(7, 1)
+    miss = dict(packet(8, 2), Data_Valid=0)
+    assert decoder.decode(hit, 1.)['s1_state'] == 'triggered'
+    assert decoder.decode(miss, 1.02)['s1_state'] == 'not_triggered'
+    repeated = decoder.decode(hit, 1.04)
+    assert not repeated['fresh']
+    assert repeated['s1_state'] == 'unknown'
+    assert repeated['s1_available_at_receiver_s'] is None
+    assert decoder.last_data_index == 8
+    assert not decoder.decode(miss, 1.06)['fresh']
+    next_hit = decoder.decode(packet(9, 3), 1.08)
+    assert next_hit['fresh'] and next_hit['data_index_delta'] == 1
+    assert next_hit['s1_available_at_receiver_s'] == 1.08
+
+
+def test_dp_counter_jump_requires_elapsed_periods():
+    decoder = DPDecoder()
+    decoder.decode(packet(254), 1.)
+    assert not decoder.decode(packet(40), 1.02)['fresh']
+    wrapped = decoder.decode(packet(0), 1.04)
+    assert wrapped['fresh'] and wrapped['data_index_delta'] == 2
+    assert not decoder.decode(packet(128), 4.)['fresh']
+    assert decoder.decode(packet(1), 4.02)['data_index_delta'] == 1
+
+
+def test_dp_full_cycle_gap_requires_a_new_baseline():
+    decoder = DPDecoder()
+    decoder.decode(packet(7), 1.)
+    ambiguous = decoder.decode(packet(70), 8.)
+    assert not ambiguous['fresh'] and ambiguous['s1_available_at_receiver_s'] is None
+    assert decoder.last_data_index == 7
+    resumed = decoder.decode(packet(71), 8.02)
+    assert resumed['fresh'] and resumed['data_index_delta'] == 1
+
+
 def test_ground_is_not_blade_and_bad_units_are_rejected():
     p=packet();p['Data_Valid']=0
     r=DPDecoder().decode(p,1.)

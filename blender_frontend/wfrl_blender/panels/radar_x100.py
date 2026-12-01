@@ -359,6 +359,12 @@ class WFRL_PT_X100Setup(_X100Panel, bpy.types.Panel):
             layout.separator()
             message(layout, '挂载与安装参数：应用后生效', 'INFO', context=context)
             _property(layout, scene, 'wfrl_x100_mount', narrow=narrow)
+            position_frame = {
+                'NACELLE': '安装位置沿 T1 机舱局部轴：+X 朝尾部、+Y 朝面向叶轮时的右侧、+Z 朝机舱上方',
+                'TOWER_BASE': '安装位置相对 T1 塔基原点，沿塔基局部 X/Y/Z 轴',
+                'WORLD': '安装位置相对世界原点，沿世界 X/Y/Z 轴',
+            }[scene.wfrl_x100_mount]
+            message(layout, position_frame, 'NONE', context=context)
             for name in ('wfrl_x100_location', 'wfrl_x100_rotation', 'wfrl_x100_field_of_view'):
                 vector = layout.column(align=True)
                 vector.use_property_split = False
@@ -386,7 +392,7 @@ class WFRL_PT_X100Setup(_X100Panel, bpy.types.Panel):
             message(fov, f"显示长度：{schema.DISPLAY_DEFAULTS['fov_length_m']:g} m · 即时显示", 'NONE', context=context)
             _notes(layout, 'wfrl_x100_simulation_notes', (
                 'T1 · 保存运动 · 同源几何与遮挡',
-                '安装坐标：+X 前、+Y 左、+Z 上',
+                '传感器点云坐标：+X 前、+Y 左、+Z 上',
                 '雷达外形为显示模型，不参与遮挡；相位中心未知',
                 'GEOMETRY 为几何可见性；DETECTIONS 为未标定工程检测',
                 '模型 SNR 为线性比；厂家原始 RCS/SNR 未知'), context=context)

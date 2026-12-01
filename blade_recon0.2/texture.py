@@ -23,11 +23,13 @@ texture.py —— 把三路视频里叶片表面的真实像素"贴回"重建出
     python texture.py --data data/synth_tex --recon out/synth_tex/recon.json
 """
 import argparse
+from collections import Counter
 import json
 import os
 import hashlib
 from pathlib import Path
 import time
+import tempfile
 from types import SimpleNamespace
 
 import cv2
@@ -90,7 +92,14 @@ def sample_view(cam, img, obs_mask, R, V, nrm, b, atlas, rows, row_ok, omega_deg
     if ok.sum() < 50:
         return None
     # 像素脚印：纹素网格在像面上的步长 → 每像素对应多少米
-    du_r = np.gradient(uv, axis=0)                                  # 每行(展向 dr)的像素位移
+    if h == 1:
+        row = rows.indices(atlas.H)[0]
+        first, last = max(0, row - 1), min(atlas.H - 1, row + 1)
+        endpoints = triangulated_atlas_surface(atlas, V[b], [first, last])
+        span_uv, _ = cam.project(endpoints)
+        du_r = np.diff(span_uv, axis=0) / (last - first)
+    else:
+        du_r = np.gradient(uv, axis=0)
     du_c = np.gradient(uv, axis=1)                                  # 每列(周向)的像素位移
     ds, dc = rows_cols_step(atlas)
     dc = dc[rows][:, None]
@@ -152,13 +161,21 @@ def register(val, w, ref, ref_m, atlas, rows):
     """把一个视角配准到锚点视角(该叶片最清楚的一次观测)：在高通细节上找整数纹素平移。
     返回 (drow, dcol, 相关系数提升)。没有可靠细节(平坦表面)时返回 0 平移。"""
     ds, dc = rows_cols_step(atlas)
-    Rr = int(round(REG_RANGE_M[0] / ds))
-    Rc = int(round(REG_RANGE_M[1] / float(np.median(dc[rows]))))
+    Rr = min(int(REG_RANGE_M[0] / ds), len(val) - 1)
     mv = w > 0
     if (mv & ref_m).sum() < 500:
         return 0, 0, 0.0
     A = highpass(val, mv, atlas, rows)
     B = highpass(ref, ref_m, atlas, rows)
+
+    source_rows = np.arange(len(dc))[rows][mv.any(axis=1)]
+    def column_limit(dy):
+        dest = source_rows + dy
+        inside = (dest >= 0) & (dest < len(dc))
+        if not inside.any():
+            return 0
+        largest_step = max(dc[source_rows[inside]].max(), dc[dest[inside]].max())
+        return int(REG_RANGE_M[1] / largest_step)
 
     def score(dy, dx):
         sh = shift_span_cols(A, dy, dx)
@@ -171,13 +188,15 @@ def register(val, w, ref, ref_m, atlas, rows):
     best = (s0, 0, 0)
     step_r = max(1, Rr // 6)
     for dy in range(-Rr, Rr + 1, step_r):
+        Rc = column_limit(dy)
         for dx in range(-Rc, Rc + 1):
             s = score(dy, dx)
             if s > best[0]:
                 best = (s, dy, dx)
     _, by, bx = best
-    for dy in range(by - step_r + 1, by + step_r):
-        for dx in range(bx - 1, bx + 2):
+    for dy in range(max(-Rr, by - step_r + 1), min(Rr, by + step_r - 1) + 1):
+        Rc = column_limit(dy)
+        for dx in range(max(-Rc, bx - 1), min(Rc, bx + 1) + 1):
             s = score(dy, dx)
             if s > best[0]:
                 best = (s, dy, dx)
@@ -192,6 +211,7 @@ class Accum:
         if mode not in ('best', 'mean', 'both'):
             raise ValueError('accumulator mode must be best, mean, or both')
         self.mode = mode
+        self.fusion_frames = []
         H, W = atlas.H, atlas.W
         self.num = np.zeros((3, H, W), np.float32) if mode != 'best' else None
         self.raw = np.zeros((3, H, W), np.float32) if mode != 'best' else None
@@ -210,7 +230,7 @@ class Accum:
             start = (rows.start or 0) + shift[0]
             first, last = max(0, -start), min(len(val), self.den.shape[1] - start)
             if last <= first:
-                return
+                return False
             rows = slice(start + first, start + last)
             val, raw, w, rs, rc = [np.roll(a[first:last], shift[1], axis=1)
                                    for a in (val, raw, w, rs, rc)]
@@ -230,6 +250,7 @@ class Accum:
         self.res_s[b, rows] = np.where(better, rs, self.res_s[b, rows])
         self.res_c[b, rows] = np.where(better, rc, self.res_c[b, rows])
         self.nview[b, rows] += (w > 0).astype(np.uint16)
+        return bool((wp > 0).any())
 
     def result(self, mode='best'):
         """best：每个纹素取权重最高的那个视角(清晰，不会因视角间错位出现重影)；
@@ -346,7 +367,7 @@ def validate_geometry_sidecar_provenance(saved, R, source):
 
     A sparse texture pass has only selected RGB in memory. Read exactly the
     original allowlisted manifest for all frame/time/camera declarations, and
-    compare sidecar RGB hashes to the solver's frozen full input access log.
+    compare sidecar RGB hashes to references recorded by the solver.
     Unselected RGB is not opened/decoded/rehashed for this metadata check.
     Selected RGB/masks, unknown domains and healthy assets retain their usual
     independent current-file checks in validate_input_provenance.
@@ -376,54 +397,99 @@ def validate_geometry_sidecar_provenance(saved, R, source):
     manifest = json.loads(manifest_content)
     if manifest.get('schema') != 'blade-surface-input.v1':
         raise ValueError('solver RGB sidecar original manifest schema mismatch')
-    rgb_entries = {a['path']: a for a in declared if a.get('role') == 'RGB'}
-    for frame in manifest['frames']:
-        for camera in frame['cameras']:
-            _provenance_path(camera['rgb'], root)
-            entry = rgb_entries.get(camera['rgb'])
-            if entry is None or not isinstance(entry.get('sha256'), str):
-                raise ValueError('solver RGB sidecar full declared RGB identity missing')
+    rgb_log = [a for a in declared if a.get('role') == 'RGB']
+    refs = {(a['frame'], a['camera'], a['path']) for a in rgb_log if 'frame' in a and 'camera' in a}
+    legacy_counts = Counter(a['path'] for a in rgb_log if 'frame' not in a)
+    saved_times = {f['frame']: f['t'] for f in R.get('frames', [])}
+    solver_ids = set(saved_times) | {frame for frame, _, _ in refs}
+    # Complete legacy logs identify all manifest references by path and multiplicity.
+    if legacy_counts and legacy_counts == Counter(c['rgb'] for f in manifest['frames'] for c in f['cameras']):
+        solver_ids.update(f['frame'] for f in manifest['frames'])
+    solver_frames = [f for f in manifest['frames'] if f['frame'] in solver_ids]
+    if len(solver_frames) != len(solver_ids):
+        raise ValueError('solver RGB sidecar frame absent from original manifest')
+    for f in solver_frames:
+        frame = f['frame']
+        if frame in saved_times and not np.isclose(f['t'], saved_times[frame], rtol=0, atol=1e-7):
+            raise ValueError('solver RGB sidecar reconstruction timestamp mismatch')
+        for camera in f['cameras']:
+            path_key = camera['rgb']
+            _provenance_path(path_key, root)
+            if (frame, camera['name'], path_key) not in refs:
+                if legacy_counts[path_key] <= 0:
+                    raise ValueError('solver RGB sidecar declared RGB identity missing')
+                legacy_counts[path_key] -= 1
+    if any(not isinstance(a.get('sha256'), str) or len(a['sha256']) != 64 for a in rgb_log):
+        raise ValueError('solver RGB sidecar declared RGB digest missing')
     # The existing geometry reader validates role/schema/pixel convention and
     # every anchor/target frame, time, camera and RGB hash. Only its constructor
     # is used: prepare()/bind_anchors()/residuals() are never called by texture.
-    full_declaration = SimpleNamespace(bundle=SimpleNamespace(manifest=manifest,
-        frame_ids=[f['frame'] for f in manifest['frames']]), access_log=declared)
-    checked = RC.TextureGeometry(path, full_declaration, Rotor(source.cfg))
+    solver_input = SimpleNamespace(bundle=SimpleNamespace(manifest={'frames': solver_frames},
+                                                         frame_ids=solver_ids), access_log=declared)
+    checked = RC.TextureGeometry(path, solver_input, Rotor(source.cfg))
     if checked.access_log[0]['sha256'] != expected:
         raise ValueError('solver RGB sidecar changed during provenance validation')
     return {**checked.access_log[0], 'schema': 'blade-texture-geometry.v1',
             'purpose': 'reconstruction provenance only',
             'used_for_texture_sampling': False, 'used_for_surface_binding': False,
-            'identity_frame_scope': 'original full declared manifest, including unselected frames',
+            'identity_frame_scope': 'solver frame references recorded in original manifest and input access log',
             'unselected_RGB_file_bytes_checked': False,
             'planned_tracks': len(checked.tracks),
             'planned_observations': sum(len(t['observations']) for t in checked.tracks)}
 
 
+def _static_reference_selected(entry, frames):
+    if 'frame' in entry:
+        return entry['frame'] in frames
+    path = Path(entry['path'])
+    if entry['role'] in ('RGB', 'explicit_mask') and path.suffix.lower() in ('.png', '.jpg') and path.stem.isdigit():
+        return int(path.stem) in frames
+    return True
+
+
+def _provenance_scope(records):
+    if not records:
+        return 'unavailable'
+    return 'sha256' if all(a.get('sha256') for a in records) else 'paths_only'
+
+
 def validate_input_provenance(R, source, identities):
     """新结果声明的 RGB/掩码文件身份和摘要必须仍匹配；旧结果无此声明时保持兼容。"""
+    contract = R.get('input_contract', {})
+    metadata = getattr(source, 'metadata', {})
+    if 'mask_source' in contract and contract['mask_source'] != metadata.get('mask_source'):
+        raise ValueError('reconstruction/input mask source mismatch')
     declared = R.get('input_access_log')
     if declared is None:
+        if contract.get('file_identity') == 'sha256':
+            raise ValueError('reconstruction input file identity log missing')
         return []
-    current = {(a['path'], a['role']): a for a in source.access_log}
+    static = metadata.get('mode') == 'legacy-static'
     selected_frames = {f['frame'] for f in identities}
+    current = {(a['path'], a['role']): a for a in source.access_log
+               if not static or _static_reference_selected(a, selected_frames)}
+    if static:
+        declared = [a for a in declared if _static_reference_selected(a, selected_frames)]
+        if set(current) != {(a['path'], a['role']) for a in declared}:
+            raise ValueError('reconstruction/input selected file role or identity mismatch')
     sidecars = []
     for saved in declared:
         if saved.get('role') == 'solver_rgb_observations':
             sidecars.append(validate_geometry_sidecar_provenance(saved, R, source))
             continue
-        if saved['role'] == 'explicit_mask' and getattr(source, 'bundle', None) is None:
-            stem = Path(saved['path']).stem
-            if stem.isdigit() and int(stem) not in selected_frames:
-                continue
         key = (saved['path'], saved['role'])
         if key in getattr(source, 'unselected_access_keys', set()):
             continue
         if key not in current:
             raise ValueError('reconstruction/input declared file identity mismatch: ' + str(saved['path']))
-        if 'sha256' in saved and saved['sha256'] != current[key].get('sha256'):
+        actual = current[key]
+        if static and contract.get('file_identity') == 'sha256':
+            if not saved.get('sha256') or saved.get('bytes') != actual.get('bytes'):
+                raise ValueError('reconstruction/input file hash or size mismatch: ' + str(saved['path']))
+            if any(saved.get(field) != actual.get(field) for field in ('frame', 'camera')):
+                raise ValueError('reconstruction/input frame or camera identity mismatch: ' + str(saved['path']))
+        if 'sha256' in saved and saved['sha256'] != actual.get('sha256'):
             raise ValueError('reconstruction/input file hash mismatch: ' + str(saved['path']))
-    contract = R.get('input_contract', {})
     for key, actual in (('mask_polarity', RC.POLARITY), ('min_contrast', RC.MIN_CONTRAST),
                         ('min_area_frac', RC.MIN_AREA_FRAC)):
         if key in contract and contract[key] != actual:
@@ -468,6 +534,7 @@ def run_pass(args, rotor, atlas, R, ref=None, sequence=None):
             imgs = [cv2.cvtColor(i, cv2.COLOR_RGB2GRAY) for i in record.rgbs]
             st = np.asarray(f['state'], float)
             omega = f.get('rpm', 0.0) * 6.0
+            contributed = False
             for name, b, rows, g, w, rs, rc in frame_views(rotor, atlas, record.cameras, imgs,
                     record.masks, st, seen, omega, exposure_s, faces):
                 val = normalize(g, w, atlas, rows)
@@ -480,14 +547,19 @@ def run_pass(args, rotor, atlas, R, ref=None, sequence=None):
                                    'shift_span_m': round(dy * atlas.dr, 4),
                                    'shift_chord_m': round(float(dx * np.median(atlas.perim_rows[rows]) / atlas.W), 4),
                                    'ncc_gain': round(gain, 3)})
-                acc.add(b, rows, val, g, w, rs, rc, shift)
+                if acc.add(b, rows, val, g, w, rs, rc, shift):
+                    contributed = True
                 nview += 1
+            if contributed:
+                acc.fusion_frames.append({'frame': record.frame, 't': record.t})
             if index % 10 == 0:
                 print('  帧 %4d  累计视角 %d  (%.2f s/帧)' % (record.frame, nview,
                     (time.time() - t0) / (index + 1)), flush=True)
         sidecars = validate_input_provenance(R, source, identities)
+        scope = _provenance_scope(R.get('input_access_log'))
         acc.input_contract = {'metadata': source.metadata, 'frames': identities, 'access_log': source.access_log + sidecars,
-                              'reconstruction_input_provenance_checked': 'input_access_log' in R,
+                              'reconstruction_input_provenance_checked': scope == 'sha256',
+                              'reconstruction_input_provenance_scope': scope,
                               'masks': 'exact shared input masks; no implicit hole filling'}
         if sidecars:
             acc.input_contract['solver_sidecar_provenance'] = sidecars
@@ -497,7 +569,30 @@ def run_pass(args, rotor, atlas, R, ref=None, sequence=None):
 
 
 def write_outputs(out_dir, atlas, acc, rotor, shifts, args):
-    os.makedirs(out_dir, exist_ok=True)
+    destination = Path(out_dir).resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination, prefix='.texture-') as tmp:
+        staged = Path(tmp)
+        _write_output_files(staged, atlas, acc, rotor, shifts, args)
+        files = [*staged.glob('*.png'), staged / 'texture_data.npz', staged / 'texture.json']
+        for path in files:
+            target = destination / path.name
+            if target.is_dir():
+                raise IsADirectoryError(str(target))
+        for path in files:
+            path.replace(destination / path.name)
+
+
+def _write_output_files(out_dir, atlas, acc, rotor, shifts, args):
+    def write_png(name, pixels):
+        target = out_dir.parent / name
+        try:
+            written = cv2.imwrite(str(out_dir / name), pixels)
+        except cv2.error as exc:
+            raise OSError('unable to write texture PNG: ' + str(target)) from exc
+        if not written:
+            raise OSError('unable to write texture PNG: ' + str(target))
+
     val, raw, has = acc.result(args.fusion)
     stats = []
     for b in range(3):
@@ -505,26 +600,27 @@ def write_outputs(out_dir, atlas, acc, rotor, shifts, args):
         tex = np.clip(150.0 * val[b], 0, 255).astype(np.uint8)
         tex[a == 0] = 128
         bgra = cv2.merge([tex, tex, tex, a])
-        cv2.imwrite(os.path.join(out_dir, 'blade%d_tex.png' % (b + 1)), bgra)
+        write_png('blade%d_tex.png' % (b + 1), bgra)
         rw = raw[b].copy()
         rw[a == 0] = 128
-        cv2.imwrite(os.path.join(out_dir, 'blade%d_raw.png' % (b + 1)),
-                    cv2.merge([np.clip(rw, 0, 255).astype(np.uint8)] * 3 + [a]))
+        write_png('blade%d_raw.png' % (b + 1),
+                  cv2.merge([np.clip(rw, 0, 255).astype(np.uint8)] * 3 + [a]))
         rs = np.nan_to_num(acc.res_s[b], nan=1.0) * 100            # 厘米/像素
         col = cv2.applyColorMap(np.clip(255 - rs / 20.0 * 255, 0, 255).astype(np.uint8), cv2.COLORMAP_TURBO)
         col[a == 0] = 90
-        cv2.imwrite(os.path.join(out_dir, 'blade%d_res.png' % (b + 1)), col)
+        write_png('blade%d_res.png' % (b + 1), col)
         # 逐 5 m 统计：覆盖率(吸力面) + 展向/弦向分辨率中位数
         bands = []
         suction = atlas.c_grid > 0
-        for r_lo in range(0, 65, 5):
-            rr = (atlas.r_rows >= r_lo) & (atlas.r_rows < r_lo + 5)
-            if not rr.any():
-                continue
+        for edge in range(5 * int(np.floor(atlas.r0 / 5)), int(np.ceil(atlas.r1)), 5):
+            r_lo, r_hi = max(atlas.r0, edge), min(atlas.r1, edge + 5)
+            rr = (atlas.r_rows >= r_lo) & (atlas.r_rows < r_hi)
             sel = has[b][rr] & suction[rr]
-            cover = float(sel.sum() / max(suction[rr].sum(), 1))          # 占背风面的比例
+            observed, total = int(sel.sum()), int(suction[rr].sum())
+            cover = round(observed / total, 3) if total else None
             rsb, rcb = acc.res_s[b][rr][sel], acc.res_c[b][rr][sel]
-            bands.append({'r_m': [r_lo, r_lo + 5], 'suction_cover': round(cover, 3),
+            bands.append({'r_m': [r_lo, r_hi], 'suction_cover': cover,
+                          'observed_suction_texels': observed, 'total_suction_texels': total,
                           'res_span_cm_median': round(float(np.nanmedian(rsb)) * 100, 2) if sel.any() else None,
                           'res_chord_cm_median': round(float(np.nanmedian(rcb)) * 100, 2) if sel.any() else None,
                           'views_median': int(np.median(acc.nview[b][rr][sel])) if sel.any() else 0})
@@ -540,7 +636,8 @@ def write_outputs(out_dir, atlas, acc, rotor, shifts, args):
         'params': {'pow': POW, 'edge_px': EDGE_PX, 'min_cos': MIN_COS, 'low_sigma_m': LOW_SIGMA_M,
                    'fusion': args.fusion, 'register': args.register, 'reg_range_m': REG_RANGE_M,
                    'exposure_ms': args.exposure_ms, 'skip': args.skip},
-        'blades': stats, 'registration': shifts, 'input_contract': acc.input_contract})
+        'blades': stats, 'fusion_frames': acc.fusion_frames,
+        'registration': shifts, 'input_contract': acc.input_contract})
 
 
 def main():

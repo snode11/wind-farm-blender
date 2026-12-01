@@ -9,13 +9,18 @@ remain frozen separately and must not be replaced when comparing candidates.
 """
 import cv2
 import numpy as np
-from raster import vertex_frames
+from raster import triangle_geometry
+from rgb_masks import binary_mask
 PARAMS={'background_ring_expand_px':40,'feature_exclusion_dilate_px':15,
         'background_polynomial_degree':2,'relative_component_contrast_level':.5,
         'minimum_feature_relative_contrast':.04,'boundary':'linear subpixel iso crossings on original pixel grid',
         'coarse_detector':'frozen RGB-v2 fixed sensor ROI; threshold15; missing-only 201px local median'}
 
 def refine(rgb,mask,detail):
+ rgb = np.asarray(rgb)
+ if rgb.ndim != 3 or rgb.shape[2] != 3:
+  raise ValueError('refinement requires an HxWx3 RGB image')
+ mask = binary_mask(mask, rgb.shape[:2])
  if not mask.any():return mask,detail
  gray=cv2.cvtColor(rgb,cv2.COLOR_RGB2GRAY).astype(np.float32);blur=cv2.GaussianBlur(gray,(0,0),1.)
  ys,xs=np.nonzero(mask);h,w=mask.shape;margin=PARAMS['background_ring_expand_px'];x0=max(0,int(xs.min())-margin);x1=min(w,int(xs.max())+margin+1);y0=max(0,int(ys.min())-margin);y1=min(h,int(ys.max())+margin+1)
@@ -48,12 +53,18 @@ def refine(rgb,mask,detail):
 
 def bind_points(cam,rotor,state,points):
  """Exact camera-ray intersection of RGB subpixel samples with estimated mesh."""
- V,_=rotor.forward(np.asarray(state,float));faces=rotor.tpl.faces();alltri=V.reshape(3,-1,3)[:,faces].reshape(-1,3,3);normal=np.stack([vertex_frames(v)[0] for v in V]).reshape(3,-1,3)[:,faces].mean(2).reshape(-1,3)
+ vertices, _ = rotor.forward(np.asarray(state, float))
+ faces = rotor.tpl.faces()
+ triangles, e1, e2, normal = triangle_geometry(vertices, faces)
  center=np.linalg.solve(cam.R,-cam.t)
- front=np.einsum('fc,fc->f',center-alltri.mean(1),normal)>0
+ front = np.einsum('fc,fc->f', center - triangles.mean(axis=1), normal) > 0
  # Back faces and other blades must block the ray too. Selecting front faces
  # before intersection can see through an occluder to a farther surface.
- ids=np.arange(len(alltri));tri=alltri;a=tri[:,0];e1=tri[:,1]-a;e2=tri[:,2]-a;tv=center-a;qv=np.cross(tv,e1);numerator=np.einsum('fc,fc->f',e2,qv);uv=np.asarray(points,float).reshape(-1,2)
+ ids = np.arange(len(triangles))
+ tv = center - triangles[:, 0]
+ qv = np.cross(tv, e1)
+ numerator = np.einsum('fc,fc->f', e2, qv)
+ uv = np.asarray(points, float).reshape(-1, 2)
  directions=np.linalg.solve(cam.R,np.linalg.solve(cam.K,np.column_stack([uv,np.ones(len(uv))]).T)).T
  hit=[];bary=[];anchor=[];ambiguous_count=0
  for first in range(0,len(uv),32):

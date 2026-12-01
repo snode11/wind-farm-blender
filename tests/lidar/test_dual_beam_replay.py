@@ -2,9 +2,11 @@
 from copy import deepcopy
 from types import SimpleNamespace
 from pathlib import Path
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
+from blender_frontend.tests.conftest import frontend_module
 from wfrl.lidar.dual_beam import observe
 from wfrl.lidar.dual_beam_replay import DualBeamReader, METHOD_ALGORITHM_VERSIONS, precompute
 from wfrl.lidar.replay import ReplayReader
@@ -51,6 +53,54 @@ def test_seeking_hold_group_expiry_and_no_future_alarm():
     assert reader.at(1.)['alarm']['event_count']==0
     assert reader.beam_activity(1.)==(False,False,False)
     assert reader.beam_activity(1.025)==(True,True,True)
+
+
+@pytest.mark.parametrize('channel', ['S2', 'S3'])
+def test_reader_rejects_interval_support_on_valid_pair(channel):
+    _, motion, overlay = make_reader()
+    row = overlay['results']['T1']['samples'][2]
+    row['observations'][channel]['time_support'] = '20ms_processed_interval_unknown_hit_times'
+    with pytest.raises(ValueError, match='instantaneous'):
+        DualBeamReader(motion, overlay, 'T1')
+
+
+def short_hold_reader(measurement_hold=.01, alarm_hold=.01):
+    _, motion, overlay = make_reader()
+    result = overlay['results']['T1']
+    rows = result['samples']
+    rows[1]['reconstruction'] = deepcopy(rows[2]['reconstruction'])
+    rows[1]['evaluation'] = deepcopy(rows[2]['evaluation'])
+    overlay['config'].update(measurement_hold_s=measurement_hold, alarm_hold_s=alarm_hold)
+    result['cumulative'], result['events'] = precompute(rows, overlay['config'])
+    return DualBeamReader(motion, overlay, 'T1')
+
+
+@pytest.mark.parametrize('measurement_hold,alarm_hold', [(.01, .01), (.01, .02), (.02, .01)])
+def test_independent_holds_expire_between_source_frames(measurement_hold, alarm_hold):
+    reader = short_hold_reader(measurement_hold, alarm_hold)
+    hit = 1.025
+    assert reader.at(hit + measurement_hold)['measurement_status'] == 'valid'
+    assert reader.at(hit + alarm_hold)['alarm']['active']
+    state = reader.at(hit + .0125)
+    assert state['observation_time_s'] == state['alarm']['last_hit_s'] == hit
+    assert state['alarm']['observation_state'] == 'triggered'
+    assert state['statistics']['valid_samples'] == state['alarm']['event_count'] == 1
+    assert (state['measurement'] is not None) == (measurement_hold > .0125)
+    assert state['measurement_status'] == ('valid' if measurement_hold > .0125 else 'waiting')
+    assert state['alarm']['active'] == (alarm_hold > .0125)
+    assert state['status'] == ('s1_triggered' if alarm_hold > .0125 else 's1_expired')
+
+
+def test_card_preserves_last_s1_hit_after_display_expiry(frontend_module):
+    panel = frontend_module('wfrl_blender.panels.clearance')
+    value = short_hold_reader().at(1.0375)
+    layout = Mock()
+    panel.draw_dual_measurement(layout, {}, value)
+    card = layout.box.return_value
+    labels = [c.kwargs['text'] for c in card.row.return_value.label.call_args_list]
+    alarm = next(label for label in labels if label.startswith('1号光束报警'))
+    assert '已触发' in alarm and '到期' in alarm
+    assert '净空测量：等待双束' in [c.kwargs['text'] for c in card.label.call_args_list]
 
 
 def test_prefix_statistics_are_exact_and_unchanged_errors_are_not_resorted(monkeypatch):

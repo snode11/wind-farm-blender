@@ -1,7 +1,7 @@
 """Bounded, ID-addressed telemetry history and optional Blender viewport plots.
 
 Importing this module requires neither bpy nor GPU. Gaps are retained explicitly;
-plotting never interpolates over missing/invalid records or across unit changes.
+plotting never interpolates over missing/invalid records or across sources and units.
 """
 from collections import OrderedDict, deque
 from copy import deepcopy
@@ -40,6 +40,11 @@ def selected_channels(channel):
     return tuple(GROUPS.get(channel, (channel,)))
 FARM = '__farm__'
 _ATOMIC_METADATA_TYPES = frozenset((str, int, float, bool, type(None)))
+_SOURCE_FIELDS = {
+    'SYNTH': ('formula', 'channel'),
+    'DIRECT': ('backend_session', 'channel'),
+    'EXPORTED': ('file', 'channel', 'sha256', 'file_sha256', 'source_sha256', 'manifest_sha256'),
+}
 
 
 def _copy_metadata(value):
@@ -115,7 +120,7 @@ class ChartHistory:
                 validity = record.get('validity', 'unsupported')
                 if validity == 'valid' and not scalar(value):
                     validity = 'invalid'
-                if record.get('source_age_seconds', 0) >= record.get('stale_after_seconds', 2):
+                if validity == 'valid' and record.get('source_age_seconds', 0) >= record.get('stale_after_seconds', 2):
                     validity = 'stale'
                 stamp = record.get('timestamp', payload['timestamp'])
                 point = Point(step, stamp['value'], value if validity == 'valid' else None,
@@ -149,13 +154,32 @@ def _plottable(point):
     return point.validity == 'valid' and scalar(point.value) and scalar(point.time)
 
 
+def _source_identity(point):
+    source = point.provenance
+    if not isinstance(source, dict):
+        return None
+    fields = _SOURCE_FIELDS.get(point.fidelity)
+    if fields is not None:
+        return tuple(source.get(key) for key in fields)
+    # Replay totals retain per-turbine observations. Only their sources identify the line.
+    inputs = source.get('inputs')
+    input_sources = ()
+    if isinstance(inputs, list):
+        input_sources = tuple((row.get('turbine_id'), row['provenance'].get('source_channel'),
+                               row['provenance'].get('source_sha256')) for row in inputs
+                              if isinstance(row, dict) and isinstance(row.get('provenance'), dict))
+    return (source.get('geometry_sha256'), source.get('policy_sha256'),
+            source.get('source_channel'), source.get('source_sha256'), input_sources)
+
+
 def segments(points, *, timebase=None):
-    """Split at gaps and changes of clock, episode, fidelity or unit."""
+    """Split at gaps and changes of clock, episode, source or unit."""
     result, current, previous = [], [], None
     previous_time = None
     for point in points:
-        signature = (point.unit, point.fidelity, point.episode, point.timebase)
         valid = _plottable(point) and (timebase is None or point.timebase == timebase)
+        signature = (point.unit, point.fidelity, point.episode, point.timebase,
+                     _source_identity(point)) if valid else None
         if (not valid or (previous is not None and signature != previous)
                 or (previous_time is not None and point.time < previous_time)):
             if current:
@@ -325,7 +349,10 @@ def record_farm(time_s, poses, manifest, extra=None, *, scene=None):
     powers = [t['channels'].get('power') for t in turbines]
     scales = {'W': 1e-6, 'kW': 1e-3, 'MW': 1.}
     if powers and all(p is not None and p['unit'] in scales for p in powers):
-        farm['power'] = record(sum(p['value'] * scales[p['unit']] for p in powers), 'MW')
+        total = sum(p['value'] * scales[p['unit']] for p in powers)
+        farm['power'] = record(total, 'MW')
+        if not math.isfinite(total):
+            farm['power'].update(value=None, validity='invalid', error='Overflow while summing farm power in MW')
         farm['power']['provenance']['inputs'] = [
             dict(turbine_id=t['turbine_id'], value=p['value'], unit=p['unit'],
                  provenance=_copy_metadata(p['provenance'])) for t, p in zip(turbines, powers)]
@@ -520,10 +547,10 @@ def _axis_commands(data, scale, panel_width, panel_height, x, y, blf):
         line([(left, yy), (left + width, yy)], (.2,.28,.36,.6))
         label(x + 6 * scale, yy - 4 * scale, text, _MUTED, 10)
     origin = xmin if data.timebase == 'unix_seconds' else 0.
-    for value in xticks:
+    xlabels = tick_labels(tuple(value - origin for value in xticks))
+    for value, text in zip(xticks, xlabels):
         xx = px(value)
         line([(xx, bottom), (xx, bottom + height)], (.2,.28,.36,.4))
-        text = f'{value-origin:.4g}'
         blf.size(0, 10 * scale)
         label(xx - blf.dimensions(0, text)[0] / 2, bottom - 17 * scale, text, _MUTED, 10)
     axis_label = f's since {origin:.3f} Unix' if origin else data.timebase

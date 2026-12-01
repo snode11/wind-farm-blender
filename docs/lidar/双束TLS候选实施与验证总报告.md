@@ -253,14 +253,14 @@ v3 源几何包的 `data.json` 只提供真实 motion，旧 B2 `measurements`/`c
 |实现|职责|
 |---|---|
 |[dual_beam.py](../../wfrl/lidar/dual_beam.py)、[dual_beam_replay.py](../../wfrl/lidar/dual_beam_replay.py)|旧法默认、TLS 显式选择、合法性/退化拒绝、版本合同及回放保持|
-|[postprocess_dual_beam.py](../../scripts/lidar/postprocess_dual_beam.py)、[audit_dual_beam_accuracy.py](../../scripts/lidar/audit_dual_beam_accuracy.py)|完整前向扫描、按声明方法处理及实际源 FPS 报告|
-|[compare_dual_beam_methods.py](../../scripts/lidar/compare_dual_beam_methods.py)|独立评分、公共/自身集合、覆盖、未知、经过最低值|
+|[postprocess_dual_beam.py](../../scripts/lidar/postprocess_dual_beam.py)、[audit_dual_beam_accuracy.py](../../scripts/lidar/audit_dual_beam_accuracy.py)|按声明方法重建，区分有效配对与有独立真值的可评分样本，按实际源 FPS 计算抽稀延迟|
+|[compare_dual_beam_methods.py](../../scripts/lidar/compare_dual_beam_methods.py)|核对标定与真值定义，独立评分，统计公共和各自有效集合、覆盖、未知及经过最低值|
 |[verify_dual_beam_isolation.py](../../scripts/lidar/verify_dual_beam_isolation.py)、[stress_dual_beam_pointing.py](../../scripts/lidar/stress_dual_beam_pointing.py)|真值隔离/读取守卫/数值交叉与实际指向压力|
 |[diagnose_dual_beam_tls_residuals.py](../../scripts/lidar/diagnose_dual_beam_tls_residuals.py)、[audit_dual_beam_observability.py](../../scripts/lidar/audit_dual_beam_observability.py)|评分后残差、站位追踪及说明性前向 Jacobian/零空间试验|
-|[verify_dual_beam_source_provenance.py](../../scripts/lidar/verify_dual_beam_source_provenance.py)|主来源数字输出、独立参考、历史哈希与缺失清单核验|
+|[verify_dual_beam_source_provenance.py](../../scripts/lidar/verify_dual_beam_source_provenance.py)|按风场或独立单机运行核对原始输出、输入清单、零载参考与表面摘要，列出缺失的原始证据|
 |[run_dual_beam_validation.py](../../scripts/lidar/run_dual_beam_validation.py)|隔离输入、真实求解状态、完整原时钟/帧审计及逐文件无损 XZ|
-|[export_dual_beam_validation_source.py](../../scripts/lidar/export_dual_beam_validation_source.py)|匹配独立参考、实际 VTP 拟合、源几何导出和严格接口核验|
-|[compare_dual_beam_time_refinement.py](../../scripts/lidar/compare_dual_beam_time_refinement.py)|冻结输入/来源链接、共同时刻及所有新增网格的比较|
+|[export_dual_beam_validation_source.py](../../scripts/lidar/export_dual_beam_validation_source.py)|匹配独立参考，拟合实际 VTP，按各轴声明的单位核对塔顶位移并报告可核对的时刻数|
+|[compare_dual_beam_time_refinement.py](../../scripts/lidar/compare_dual_beam_time_refinement.py)|核对冻结输入、来源链接及各方法跨层的标定与评分定义，比较共同时刻和新增网格|
 |[源几何读取器](../../wfrl/camera_video/data.py)、[移动塔筒评分](../../wfrl/lidar/moving_tower.py)|源几何/坐标合同与同高度塔筒净空|
 
 实现合同要求统计浮点值按 `1e-12` 舍入口径核对，测量、报警、时间、计数和类型严格一致；历史结果复现容差为 `1e-8 m`。塔顶位移使用 TowerHt=87.6 m，轮毂根坐标包含 Twr2Shft。source→run/reference 以相对 pointer 绑定原 run-config、参考 config、输入、库存和表面哈希，不能通过移动目录重新冻结被篡改的来源。

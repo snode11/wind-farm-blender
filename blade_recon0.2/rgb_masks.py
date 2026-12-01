@@ -31,6 +31,28 @@ def _rgb_array(value):
     return a
 
 
+def binary_mask(mask, image_shape):
+    """Return a boolean HxW mask in the original image pixel coordinates."""
+    mask = np.asarray(mask)
+    if mask.ndim != 2 or mask.shape != tuple(image_shape) or min(mask.shape) <= 0:
+        raise ValueError('mask must match the original HxW image dimensions')
+    if mask.dtype == np.bool_:
+        return mask
+    if mask.dtype.kind in 'iuf':
+        foreground = mask != 0
+        levels = mask[foreground]
+        if (levels == 1).all() or (levels == 255).all():
+            return foreground
+    raise ValueError('mask must contain binary values encoded as 0/1 or 0/255')
+
+
+def _flood_background(occupancy):
+    """Label background as 2 at the eight-connected exterior and 1 in bounded holes."""
+    background = np.pad((occupancy == 0).astype(np.uint8), 1, constant_values=1)
+    cv2.floodFill(background, None, (0, 0), 2, flags=8)
+    return background[1:-1, 1:-1]
+
+
 def known_observation_domain(shape, unknown_polygons=()):
     """Rasterize declared RGB unknown regions without changing occupancy.
 
@@ -82,19 +104,16 @@ def background_instance_mask(rgb, reference_rgb, config=BackgroundMaskConfig(), 
     red = ((h < 10) | (h > 170)) & (s >= config.red_saturation_min) & (v >= config.red_value_min)
     occupancy = ((delta >= threshold) & (neutral | red)).astype(np.uint8)*255
     if config.close_kernel_px > 1:
+        exterior = _flood_background(occupancy) == 2
         occupancy = cv2.morphologyEx(occupancy, cv2.MORPH_CLOSE,
             np.ones((config.close_kernel_px, config.close_kernel_px), np.uint8))
+        occupancy[exterior] = 0
     n, labels, stats, _ = cv2.connectedComponentsWithStats(occupancy, 8)
     kept = np.zeros_like(occupancy)
     for label in range(1,n):
         if stats[label,cv2.CC_STAT_AREA] >= config.component_area_min_px:
             kept[labels == label] = 255
-    # Preserve every eight-connected exterior background channel, including
-    # diagonal pixel gaps that an external contour's filled polygon closes.
-    # Padding gives all image-edge background a single exterior flood seed.
-    background = np.pad((kept == 0).astype(np.uint8), 1, constant_values=1)
-    cv2.floodFill(background, None, (0, 0), 2, flags=8)
-    bounded_holes = background[1:-1, 1:-1] == 1
+    bounded_holes = _flood_background(kept) == 1
     result = kept.copy()
     result[bounded_holes] = 255
     return result, {'config':asdict(config), 'foreground_pixels':int(np.count_nonzero(result)),

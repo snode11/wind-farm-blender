@@ -131,3 +131,29 @@ def test_selected_native_group_precedes_core_cards_and_hides_other_groups(live_c
     assert not any('Tip displacement y:' in text for text in labels)
     assert labels.index(selected[0]) < next(i for i,text in enumerate(labels) if text.startswith('Power:'))
     assert 'Sample: 12.5 s' in labels
+
+
+@pytest.mark.parametrize('value', [1, 'warning', [1], True, None, {}, {'rule': ['limit']},
+                                   {'rule': {'id': 1}}, {'rule': 3}])
+def test_safety_history_draws_protocol_values_without_rule_details(frontend_module, live_cards, monkeypatch, value):
+    from wfrl_blender.protocol import validate_message
+    from test_animation_math import record
+
+    panel = frontend_module('wfrl_blender.panels.safety').WFRL_PT_WorkflowSafety
+    monkeypatch.setattr(runtime, 'backend_events', [])
+    monkeypatch.setattr(runtime, 'safety_events', [])
+    details = {'rule': 'yaw_limit', 'control': 'yaw', 'requested': 8, 'applied': 6}
+    for sequence, (raw, scope) in enumerate(((details, 'T1'), (value, None)), 1):
+        data = record(raw, '', stale_after_seconds=10)
+        if raw is None:
+            data.update(validity='waiting', error='Waiting for details')
+        event = dict(protocol_version=1, type='safety_event', session_id='s', sequence=sequence,
+                     payload=dict(event_id=str(sequence), severity='warning', message=f'Event {sequence}',
+                                  turbine_id=scope, mode='demo', step=sequence, data=data,
+                                  timestamp=dict(value=sequence, timebase='simulation_seconds')))
+        validate_message(event)
+        runtime._apply_messages([event])
+    layout = Layout()
+    panel.draw(NS(layout=layout), live_cards.bpy.context)
+    assert {'Event 1', 'Event 2', 'Step 2 / farm / warning', 'yaw_limit: 1', 'unknown: 1',
+            'yaw: requested 8 / applied 6'} <= set(layout.labels)

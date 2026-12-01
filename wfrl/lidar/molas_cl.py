@@ -53,13 +53,38 @@ class DPDecoder:
     timestamp_s is the receiver's monotonic timestamp; the manual does not
     provide individual optical hit timestamps or blade IDs in DP packets.
     A duplicate Data_Index never creates a new S1 event, even if BUS_Index moves.
-    The initial receiver packet establishes a baseline; freshness before that
-    packet is unknown. Reconnect after >255 DP periods requires a fresh baseline.
+    The first packet establishes the data counter. After a full counter cycle
+    without trusted progress, an adjacent successor confirms a new baseline.
     """
     def __init__(self):
         self.last_data_index = None
         self.last_bus_index = None
         self.last_timestamp_s = None
+        self._last_data_time_s = None
+        self._resync_candidate = None
+
+    def _counter_progress(self, data, timestamp_s):
+        if self.last_data_index is None:
+            fresh, delta = True, None
+        else:
+            index, received = self._resync_candidate or (self.last_data_index, self._last_data_time_s)
+            delta = (data - index) % 256
+            period = SPEC['dp_period_s']
+            if timestamp_s >= received + 256 * period:
+                self._resync_candidate = (data, timestamp_s)
+                return False, delta
+            if self._resync_candidate is not None:
+                fresh = delta == 1
+                if not fresh and delta:
+                    self._resync_candidate = (data, timestamp_s)
+            else:
+                # Only the forward half of the serial space has a unique order.
+                # A skipped index needs enough receiver time for the missing periods.
+                fresh = delta == 1 or (1 < delta < 128 and timestamp_s >= received + delta * period)
+        if fresh:
+            self.last_data_index, self._last_data_time_s = data, timestamp_s
+            self._resync_candidate = None
+        return fresh, delta
 
     def decode(self, packet, timestamp_s):
         if type(timestamp_s) not in (int, float) or not math.isfinite(timestamp_s):
@@ -75,11 +100,7 @@ class DPDecoder:
         intensities = [_integer(packet, 'Laser_Intensity_'+str(i), 255) for i in (1, 2, 3)]
         clearance = _integer(packet, 'Laser_Distance_4', 65535)
         initial = self.last_data_index is None
-        elapsed = None if initial else timestamp_s - self.last_timestamp_s
-        delta = None if initial else (data - self.last_data_index) % 256
-        # A gap longer than a full counter cycle is ambiguous, not proof of a
-        # fresh sample. Fault handling is conservative; warning bits stay visible.
-        fresh = initial or (delta != 0 and elapsed < 256 * SPEC['dp_period_s'])
+        fresh, delta = self._counter_progress(data, timestamp_s)
         visibility_valid = not bool(flags & 8)
         critical_fault_mask = sum(1 << bit for bit in (15, 14, 13, 12, 11, 1, 0))
         low_intensity = any(value < 10 for value in intensities)
@@ -115,5 +136,5 @@ class DPDecoder:
             system_status=status, visibility_valid=visibility_valid, fault_word=fault,
             fault_policy='local conservative rejection of manual fault-grade bits; not a claim about undocumented firmware fault handling',
             alarm_end_to_end_latency_s=None)
-        self.last_data_index, self.last_bus_index, self.last_timestamp_s = data, bus, timestamp_s
+        self.last_bus_index, self.last_timestamp_s = bus, timestamp_s
         return result

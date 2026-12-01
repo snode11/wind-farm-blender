@@ -68,7 +68,7 @@ class ParallelFarm:
                         "wind_direction": np.array([270.0], np.float32)}
                 for agent in self.possible_agents}
 
-    def reset(self):
+    def reset(self, *, seed=None, options=None):
         self.steps = 0
         return self.observations(1.0), {agent: {} for agent in self.possible_agents}
 

@@ -1,7 +1,9 @@
 """Provisional replay contracts use small synthetic files without a solver."""
 
+import errno
 import hashlib
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -65,6 +67,99 @@ def physical_run(tmp_path):
 def preview(physical_run):
     flex_provisional.build(physical_run.path, physical_run.destination)
     return physical_run.destination
+
+
+@pytest.mark.parametrize('entry', ['build', 'load'])
+@pytest.mark.parametrize('times,reason', [((2., 1.), 'unordered'), ((1., 1.), 'duplicate'),
+                                         ((1., 3.), 'outside')])
+def test_preview_rejects_invalid_measurement_timeline(physical_run, entry, times, reason):
+    run = physical_run
+    if entry == 'load':
+        flex_provisional.build(run.path, run.destination)
+        payload = _read_json(run.destination / 'data.json')
+    else:
+        payload = run.data
+    for row, time_s in zip(payload['measurements'], times):
+        row['time_s'] = time_s
+    if entry == 'load':
+        config = _read_json(run.destination / 'manifest.json')['replay']
+        payload['cumulative'], payload['statistics'] = flex_provisional.precompute(
+            payload['measurements'], payload['motion'], config)
+        _replace_payload(run.destination, payload)
+        with pytest.raises(ValueError, match=reason):
+            flex_provisional.load(run.destination)
+    else:
+        _write_json(run.path / 'processed.json', payload)
+        with pytest.raises(ValueError, match=reason):
+            flex_provisional.build(run.path, run.destination)
+        assert not run.destination.exists()
+
+
+@pytest.mark.parametrize('field', ['held_time', 'prefix_count', 'final_count'])
+def test_preview_recomputes_saved_measurements_and_counts(preview, field):
+    data = _read_json(preview / 'data.json')
+    if field == 'held_time':
+        data['cumulative'][1]['measurement']['time_s'] = 2.
+    elif field == 'prefix_count':
+        data['cumulative'][0]['statistics']['valid_samples'] += 1
+    else:
+        data['statistics']['valid_samples'] += 1
+    _replace_payload(preview, data)
+    with pytest.raises(ValueError, match='precomputed'):
+        flex_provisional.load(preview)
+
+
+def test_preview_seek_excludes_future_readings_and_counts(preview):
+    reader = flex_provisional.load(preview)
+    assert reader.at(1.)['measurement']['time_s'] == 0.
+    before = reader.at(-.5)
+    assert before['time_s'] == before['motion']['time_s'] == reader.start_s
+    assert before['measurement'] is before['measurement_age_s'] is None
+    assert before['statistics']['valid_samples'] == 0
+    assert reader.at(0.)['statistics']['valid_samples'] == 1
+    reader.package.cumulative[1]['measurement']['time_s'] = 2.
+    with pytest.raises(ValueError, match='future'):
+        reader.at(1.)
+    reader.package.cumulative[1]['time_s'] = 2.
+    with pytest.raises(ValueError, match='future'):
+        reader.at(1.)
+
+
+def test_preview_failed_manifest_write_leaves_destination_retryable(physical_run, monkeypatch):
+    destination = physical_run.destination
+    write_text = Path.write_text
+
+    def fail_manifest(path, content, **kwargs):
+        if path.name == 'manifest.json':
+            write_text(path, content[:5], **kwargs)
+            raise OSError(errno.ENOSPC, 'injected disk full')
+        return write_text(path, content, **kwargs)
+
+    with monkeypatch.context() as fault:
+        fault.setattr(Path, 'write_text', fail_manifest)
+        with pytest.raises(OSError) as error:
+            flex_provisional.build(physical_run.path, destination)
+    assert error.value.errno == errno.ENOSPC
+    assert not destination.exists()
+    assert list(destination.parent.iterdir()) == []
+    reader = flex_provisional.build(physical_run.path, destination)
+    assert reader.at(1.) == flex_provisional.load(destination).at(1.)
+
+
+def test_preview_checks_staged_bytes_before_publication(physical_run, monkeypatch):
+    destination = physical_run.destination
+    write_bytes = Path.write_bytes
+
+    def truncate_data(path, payload):
+        return write_bytes(path, payload[:-1] if path.name == 'data.json' else payload)
+
+    with monkeypatch.context() as fault:
+        fault.setattr(Path, 'write_bytes', truncate_data)
+        with pytest.raises(ValueError, match='integrity'):
+            flex_provisional.build(physical_run.path, destination)
+    assert list(destination.parent.iterdir()) == []
+    flex_provisional.build(physical_run.path, destination)
+    assert flex_provisional.load(destination).at(1.)['measurement']['time_s'] == 0.
 
 
 def test_checked_bytes_returns_exact_binary_content(tmp_path):

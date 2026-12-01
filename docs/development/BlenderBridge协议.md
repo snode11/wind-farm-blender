@@ -10,7 +10,11 @@
 
 新连接在 `accept()` 时中止（`ECONNABORTED`），同一次轮询继续处理当前客户端的命令与事件，下次轮询继续接收连接。监听套接字失效（如 `EBADF`）时，服务循环报告错误并进入关闭流程。
 
+同一批字节中的后续帧未通过校验时，`FrameDecodeError.completed` 保存之前已完整校验的消息。服务器、Blender 客户端和叶尖回放客户端按序处理这些消息，再处理解码错误并关闭连接。分段方式不影响有效前缀和已接受的序号。Blender 客户端仍按每次轮询的消息预算交付。
+
 `run.start` 进入 `STARTING` 后，遇到缺少 `mpiexec`、无法启动训练线程等可预期的错误，Bridge 在原连接上返回非致命的 `COMMAND_REJECTED`，其中 `command_sequence` 对应启动请求。同一作业的 `FAILED` 生命周期携带原因，客户端可继续发送 `session.sync` 查询清理状态。
+
+失败作业的 `lifecycle.reason` 与 `hello_ack.reason` 来自同一份会话状态。其他状态的握手省略 `reason`。后端连接面板显示当前失败作业的原因，并单独显示连接错误。重连按会话、作业与状态版本核对历史通知。作业复位后清除原因。协议 v1 允许旧后端在失败握手中省略 `reason`，此时握手只能提供失败状态。
 
 ### fatal 后的连接收尾
 
@@ -31,6 +35,12 @@
 ## 场景风况覆盖
 
 `scene.load` 及使用场景的运行请求可传入 `scene_overrides.inflow`。该对象按字段覆盖场景副本，接受 `speed`、`direction`、`turbulence`、布尔型 `live_direction`，未知字段由场景 schema 拒绝。开启 `live_direction` 需要陆上 FAST.Farm 解析风，且不能同时指定 BTS 或 `substructure`。给出 `false` 可选择固定风向场景。配置通过校验后才生效。当前协议通过场景设置初始风况，回合中的指令由 Python 调用 `set_wind_direction()`。见[字段与本机证据](../training/FASTFarm风况.md#运行中指定风向)及[覆盖合同测试](../../tests/blender_bridge/test_workflow.py)。
+
+FAST.Farm 快照把 BTS 覆盖的 YAML 风速保存在 `scene.inflow.configured_speed`，角色为 `speed_role=overridden_by_bts`，省略 `scene.inflow.speed`。全场瞬时风速使用 `farm.wind_speed` 通道。常规 BTS 快照缺少该观测时发送 `null / unsupported`，前端撤下风速读数并等待有效样本。各机轮毂读数保留机组作用域，BTS 全文件均值用于输入统计。场景配置文件及握手的场景定义仍使用 `inflow.speed`。
+
+## 隔离 worker 的本机连接
+
+POSIX 的 Interactive 和 Replay 隔离 worker 在系统暂存目录写入场景与配置。若套接字路径的编码长度达到 104 字节，监听端改在 `/tmp` 下创建会话私有目录，并将套接字路径写入同一份 worker 配置。会话清理负责释放两个目录。
 
 ## 正式训练的停止与清理
 

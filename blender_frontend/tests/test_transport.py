@@ -4,6 +4,8 @@ import struct
 import time
 import unittest
 from unittest.mock import Mock
+import pytest
+from wfrl_blender.protocol import FrameDecoder, ProtocolError
 from wfrl_blender.transport import TransportClient
 from wfrl_blender.protocol import encode_message
 
@@ -32,6 +34,37 @@ def test_accepted_lifecycle_survives_later_sequence_error():
     assert client.last_error == 'inbound sequence must increase'
     assert client.status == 'DISCONNECTED'
     assert not client._incoming
+    sock.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize('one_read', [True, False])
+def test_valid_lifecycles_precede_decode_error_across_poll_budget(monkeypatch, one_read):
+    lifecycle = dict(protocol_version=1, type='lifecycle', session_id='test', sequence=1,
+                     payload=dict(run_status='PAUSED', reason=None, mode='demo', capabilities=[]))
+    messages = [dict(lifecycle, sequence=i) for i in (1, 2, 3)]
+    frames = [encode_message(item) for item in messages]
+    codec = FrameDecoder.feed.__globals__
+    validate = codec['validate_message']
+
+    def check(item):
+        if item['sequence'] == 3:
+            raise ProtocolError('fixture validation failure')
+        return validate(item)
+
+    monkeypatch.setitem(codec, 'validate_message', check)
+    client = TransportClient(5555, max_messages_per_poll=1, max_pending_messages=2)
+    client._phase, client.status, client.session_id = 'connected', 'CONNECTED', 'test'
+    sock = client._socket = Mock()
+    sock.recv.side_effect = [b''.join(frames)] if one_read else frames
+    received = []
+    for _ in range(3):
+        batch = client.poll()
+        assert len(batch) <= client.max_messages_per_poll
+        received.extend(batch)
+        if client.status == 'DISCONNECTED':
+            break
+    assert received == messages[:2]
+    assert client._last_inbound == 2 and client.last_error == 'fixture validation failure'
     sock.close.assert_called_once_with()
 
 

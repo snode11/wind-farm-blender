@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import struct
 import subprocess
 
 from .publication import open_staging
@@ -43,12 +44,33 @@ def read_frames(path):
     return rows
 
 
-def validate_video(video, frames_csv, fps, *, ffprobe='ffprobe'):
-    """Decode every frame and require exact 1/fps time base, PTS and GOP."""
+def _check_master_dimensions(paths, ffprobe, expected=None):
+    for path in paths:
+        with path.open('rb') as handle:
+            header = handle.read(24)
+        if len(header) == 24 and header[:16] == b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR':
+            width, height = struct.unpack('>II', header[16:])
+            if not width or not height:
+                raise ValueError(f'Invalid PNG dimensions in {path.name}')
+            size = f'{width}x{height}'
+        else:
+            # Ask the PNG decoder for a frame when the header cannot identify one.
+            size = _run([ffprobe, '-v', 'error', '-f', 'png_pipe', '-show_entries',
+                         'frame=width,height', '-of', 'csv=p=0:s=x', path]).strip()
+            if not size or '\n' in size:
+                raise ValueError(f'Cannot determine PNG dimensions for {path.name}')
+        if expected is None:
+            expected = size
+        elif size != expected:
+            raise ValueError(f'PNG {path.name} is {size}, expected {expected}')
+
+
+def validate_video(video, frames_csv, fps, *, ffprobe='ffprobe', master_frames=None, master_size=None):
+    """Probe the track and container clocks and check any supplied PNG masters."""
     rows = read_frames(frames_csv)
     result = json.loads(_run([ffprobe, '-v', 'error', '-threads', '0', '-select_streams', 'v:0', '-show_streams',
                               '-show_frames', '-show_entries',
-                              'stream=codec_name,pix_fmt,time_base,avg_frame_rate,has_b_frames,width,height,color_space,color_transfer,color_primaries,color_range:frame=pts,key_frame,pict_type',
+                              'stream=codec_name,pix_fmt,time_base,duration_ts,avg_frame_rate,has_b_frames,width,height,color_space,color_transfer,color_primaries,color_range:frame=pts,key_frame,pict_type:format=duration',
                               '-of', 'json', video]))
     stream = result['streams'][0]
     frames = result['frames']
@@ -58,16 +80,23 @@ def validate_video(video, frames_csv, fps, *, ffprobe='ffprobe'):
                       'color_primaries': 'bt709', 'color_range': 'tv'}
     if any(stream.get(key) != value for key, value in expected_color.items()):
         raise ValueError('Video color metadata does not match sRGB-transfer / BT.709-matrix / limited-range contract')
-    if Fraction(stream['time_base']) != Fraction(1, fps) or Fraction(stream['avg_frame_rate']) != fps:
+    time_base = Fraction(stream['time_base'])
+    if time_base != Fraction(1, fps) or Fraction(stream['avg_frame_rate']) != fps:
         raise ValueError('Unexpected video time base or frame rate')
     if len(frames) != len(rows) or [int(f['pts']) for f in frames] != [int(r['video_pts']) for r in rows]:
         raise ValueError('Decoded presentation frames do not exactly match frames.csv')
+    if (stream.get('duration_ts') != len(frames)
+            or abs(Fraction(result['format']['duration']) - len(frames) * time_base) > Fraction(1, 10**6)):
+        raise ValueError('MP4 video track or container duration differs from the decoded frame schedule')
+    if master_frames is not None:
+        width, height = master_size or (stream['width'], stream['height'])
+        _check_master_dimensions(master_frames, ffprobe, f'{width}x{height}')
     if any(f['pict_type'] == 'B' for f in frames):
         raise ValueError('B frames are not permitted')
     keys = [i for i, f in enumerate(frames) if f['key_frame']]
     if not keys or keys[0] != 0 or any(b - a > fps for a, b in zip(keys, keys[1:] + [len(frames)])):
         raise ValueError('Video requires an initial keyframe and a maximum one-second GOP')
-    return {'valid': True, 'frame_count': len(frames), 'fps': fps, 'time_base': f'1/{fps}',
+    return {'valid': True, 'frame_count': len(frames), 'fps': fps, 'time_base': str(time_base),
             'pts': [int(f['pts']) for f in frames], 'keyframes': keys,
             'width': stream['width'], 'height': stream['height'], 'color_contract': expected_color, 'video_sha256': sha256(video),
             'frames_csv_sha256': sha256(frames_csv)}
@@ -132,7 +161,8 @@ def encode_video(package_dir, fps, *, pattern='%06d.png', ffmpeg='ffmpeg', ffpro
         if report and report.get('encoding_intent') != intent:
             raise ValueError('Completed encoding belongs to different masters, CSV, code or parameters')
         if report and sha256(output) == report['video_sha256']:
-            verified = validate_video(output, root / 'frames.csv', fps, ffprobe=ffprobe)
+            verified = validate_video(output, root / 'frames.csv', fps, ffprobe=ffprobe,
+                                      master_frames=expected)
             if any(report.get(key) != value for key, value in verified.items()):
                 raise ValueError('Saved encoding report differs from the verified video')
             _write_json_atomic(final_report, report)
@@ -141,6 +171,7 @@ def encode_video(package_dir, fps, *, pattern='%06d.png', ffmpeg='ffmpeg', ffpro
         raise FileExistsError(output)
     if temporary.exists() and state is None:
         raise FileExistsError(f'Unowned encoding temporary: {temporary}')
+    _check_master_dimensions(expected, ffprobe)
     args = [ffmpeg, '-v', 'error', '-nostdin', '-n', '-framerate', fps, '-start_number', 0,
             '-i', master / pattern, '-frames:v', len(rows), '-an', '-c:v', 'libx264', '-preset', preset,
             '-crf', crf, '-vf', 'scale=in_range=full:out_range=tv:out_color_matrix=bt709,setparams=range=limited:color_primaries=bt709:color_trc=iec61966-2-1:colorspace=bt709',

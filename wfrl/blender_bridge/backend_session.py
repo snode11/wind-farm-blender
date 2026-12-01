@@ -213,7 +213,7 @@ class BackendSession:
             self._lifecycle_reason = reason
             self._refresh_cleanup_state()
             self.state_revision += 1
-            self.emit('lifecycle', dict(self._state_payload(), reason=self._lifecycle_reason))
+            self.emit('lifecycle', self._state_payload())
 
     def _failure_reason(self, reason):
         message = str(reason) or type(reason).__name__
@@ -298,7 +298,7 @@ class BackendSession:
         return before != (confirmed, alive, self.status, self._lifecycle_reason)
 
     def _state_payload(self):
-        return dict(run_status=self.status, mode=self.mode, run_id=self.run_id,
+        return dict(run_status=self.status, mode=self.mode, run_id=self.run_id, reason=self._lifecycle_reason,
                     state_revision=self.state_revision, capabilities=self.capabilities,
                     cleanup_confirmed=self.cleanup_confirmed, worker_alive=self.worker_alive,
                     scene=self.scene.to_dict() if self.scene is not None else None,
@@ -309,7 +309,7 @@ class BackendSession:
         with self._condition:
             if self._refresh_cleanup_state():
                 self.state_revision += 1
-                self.emit('lifecycle', dict(self._state_payload(), reason=self._lifecycle_reason))
+                self.emit('lifecycle', self._state_payload())
             return self._state_payload()
 
     def _collect_progress(self, final=False):
@@ -359,7 +359,7 @@ class BackendSession:
                         self.lifecycle('FAILED' if error else 'STOPPED', error)
             if self._refresh_cleanup_state():
                 self.state_revision += 1
-                self.emit('lifecycle', dict(self._state_payload(), reason=self._lifecycle_reason))
+                self.emit('lifecycle', self._state_payload())
 
     def poll(self):
         with self._condition:

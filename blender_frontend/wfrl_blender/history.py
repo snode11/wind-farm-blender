@@ -138,8 +138,14 @@ class ExportJob:
                 self._result = ('COMPLETE', None)
             except Exception as exc:
                 self._result = ('FAILED', f'{type(exc).__name__}: {exc}')
-        self.thread = threading.Thread(target=write, name='wfrl-history-export', daemon=True)
-        self.thread.start()
+        try:
+            self.thread = threading.Thread(target=write, name='wfrl-history-export', daemon=True)
+            self.thread.start()
+        except Exception as exc:
+            self.thread = None
+            self.status = 'FAILED'
+            self.error = f'Could not start history export ({type(exc).__name__}): {exc}'
+            raise RuntimeError(self.error) from exc
 
     def poll(self):
         if self._result is not None:

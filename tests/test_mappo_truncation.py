@@ -59,6 +59,87 @@ class _MultimodalVecEnv(sb3.MAParallelVecEnv):
         return obs
 
 
+def test_shared_reset_forwards_seed_and_options_once_on_explicit_reset(monkeypatch):
+    par = _ParallelEnv()
+    calls = []
+    reset = par.reset
+
+    def record(**kwargs):
+        calls.append(kwargs)
+        return reset(**kwargs)
+
+    monkeypatch.setattr(par, "reset", record)
+    vec = sb3.MAParallelVecEnv(par)
+    vec.reset()
+    seeds = vec.seed(17)
+    options = {"wind_speed": 8.}
+    vec.set_options([options.copy(), options])
+    options["wind_speed"] = 10.
+    vec.step(np.zeros((2, 1), np.float32))  # synchronized automatic reset
+    vec.reset()
+    vec.reset()
+    assert calls == [{}, {}, {"seed": 17, "options": {"wind_speed": 8.}}, {}]
+    assert seeds == [17, 17]
+
+
+@pytest.mark.parametrize("options", [[{"wind_speed": 8.}, {"wind_speed": 9.}], [{}]])
+def test_shared_reset_rejects_incompatible_agent_options(options):
+    par = _ParallelEnv()
+    vec = sb3.MAParallelVecEnv(par)
+    with pytest.raises(ValueError, match="options"):
+        vec.set_options(options)
+        vec.reset()
+    assert par.resets == 0
+
+
+@pytest.mark.parametrize("reward", ["missing", [1., 2.], np.nan, np.inf, 1.e50, True])
+def test_vecenv_rejects_missing_or_invalid_agent_reward(monkeypatch, reward):
+    par = _ParallelEnv(horizon=2)
+    step = par.step
+
+    def incomplete(actions):
+        obs, rewards, term, trunc, info = step(actions)
+        if reward == "missing":
+            del rewards["t2"]
+        else:
+            rewards["t2"] = reward
+        return obs, rewards, term, trunc, info
+
+    monkeypatch.setattr(par, "step", incomplete)
+    vec = sb3.MAParallelVecEnv(par)
+    vec.reset()
+    with pytest.raises((KeyError, ValueError), match="t2"):
+        vec.step(np.zeros((2, 1), np.float32))
+
+
+@pytest.mark.parametrize("budget", [0, -1])
+def test_central_nonpositive_budget_does_not_open_a_sampler(monkeypatch, budget):
+    monkeypatch.setattr(central, "Sampler", lambda **kw: pytest.fail("sampler opened"))
+    assert central.train(budget) is None
+
+
+@pytest.mark.parametrize("budget,expected", [(1, 1), (7168, 1), (50000, 7)])
+def test_central_budget_plans_complete_rollouts_without_sampling(monkeypatch, budget, expected):
+    par = _ParallelEnv()
+    par.possible_agents = [f"t{i}" for i in range(7)]
+    monkeypatch.setattr(central, "_parallel_environment", lambda: par)
+
+    class RolloutBoundary(Exception):
+        pass
+
+    def first_rollout(start, stop):
+        assert (start, stop) == (1, expected + 1)
+        raise RolloutBoundary
+
+    # Stop at the outer loop, before the first transition or optimizer step.
+    monkeypatch.setattr(central, "range", first_rollout, raising=False)
+    monkeypatch.setattr(central, "Actor", lambda *_: torch.nn.Linear(1, 1))
+    monkeypatch.setattr(central, "Critic", lambda *_: torch.nn.Linear(1, 1))
+    with pytest.raises(RolloutBoundary):
+        central.train(budget)
+    assert par.steps == 0
+
+
 @pytest.mark.parametrize("terminated, truncated, expected_timeout", [
     ((False, False), (True, True), [True, True]),
     ((True, True), (False, False), [False, False]),

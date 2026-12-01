@@ -13,6 +13,8 @@ from pathlib import Path
 
 import numpy as np
 
+from raster import triangle_geometry
+
 
 SCHEMA = 'blade-texture-geometry.v1'
 VISIBILITY_PROTOCOL = 'estimated_surface.v1'
@@ -167,7 +169,7 @@ def binding_visibility(cam, vertices, faces, binding):
             return result
     except (KeyError, TypeError, ValueError):
         return result
-    triangles = flat[:, F].reshape(-1, 3, 3)
+    triangles, e1, e2, normals = triangle_geometry(V, F)
     target_index = blade * len(F) + face
     point = bary @ triangles[target_index]
     uv, depth = cam.project(point[None])
@@ -193,24 +195,10 @@ def binding_visibility(cam, vertices, faces, binding):
     result.update(target_distance=target_distance, tolerance_m=tolerance)
 
     a = triangles[:, 0]
-    e1, e2 = triangles[:, 1] - a, triangles[:, 2] - a
-    normals = np.cross(e1, e2)
     normal_length = np.linalg.norm(normals, axis=1)
     if normal_length[target_index] <= 1e-12:
         result['reason'] = 'DEGENERATE_BOUND_FACE'
         return result
-    if V.ndim == 4:
-        sections, ring = V.shape[1:3]
-        centers = V.mean(axis=2)
-        section_indices = F // ring
-        outward = (V - centers[:, :, None, :]).reshape(3, -1, 3)[:, F].mean(axis=2)
-        cap = (section_indices == sections - 1).all(axis=1)
-        if sections > 1:
-            outward[:, cap] = (centers[:, -1] - centers[:, -2])[:, None, :]
-            root_cap = (section_indices == 0).all(axis=1)
-            outward[:, root_cap] = (centers[:, 0] - centers[:, 1])[:, None, :]
-        outward = outward.reshape(-1, 3)
-        normals *= np.where(np.einsum('ij,ij->i', normals, outward) < 0, -1., 1.)[:, None]
     facing = -normals @ direction / np.maximum(normal_length, 1e-300)
     result['front_facing_cosine'] = float(facing[target_index])
 
@@ -299,19 +287,16 @@ class FrameFeatures:
             cam, full = self.cams_fit[slot], self.cams_full[slot]
             uv, depth = cam.project(point[None])
             scale = np.array([cam.W / full.W, cam.H / full.H])
-            target = (entry['uv'] + .5) * scale - .5
-            delta = uv[0] - target if depth[0] > .05 and np.isfinite(uv).all() else np.full(2, 30.)
-            if self.visibility == VISIBILITY_PROTOCOL:
-                visible = binding_visibility(full, vertices, self.faces, binding)['visible']
-                if not visible:
-                    # Keep both residual rows and their declared weight. A
-                    # hidden fixed material point is not zero image error.
-                    delta = np.full(2, 30.) * scale
+            usable = depth[0] > .05 and np.isfinite(uv).all()
+            if usable and self.visibility == VISIBILITY_PROTOCOL:
+                usable = binding_visibility(full, vertices, self.faces, binding)['visible']
+            if usable:
+                target = (entry['uv'] + .5) * scale - .5
+                delta_original = (uv[0] - target) / scale
+            else:
+                delta_original = np.full(2, 30.)
             sigma = max(float(entry['quality']['localization_sigma_px']), GATES['effective_sigma_px_floor'])
-            # Sigma is measured in original pixels. Transform it by the same
-            # center-aware scale as delta, preserving the uncertainty-normalized
-            # feature objective under --fit-scale (raw scores remain original).
-            values.append(delta * self.weight / (sigma * scale))
+            values.append(delta_original * self.weight / sigma)
         return np.concatenate(values) if values else np.empty(0)
 
     def summary(self, vertices):
@@ -361,7 +346,7 @@ class FrameFeatures:
                     'front face or coincident topological edge/vertex; occluded rows retain 30 original px penalty'
                     if self.visibility == VISIBILITY_PROTOCOL else
                     'RGB support and positive depth only; geometric self-occlusion is not accepted here'),
-                'residual_scale_contract': 'original-pixel sigma scaled with image delta; sigma floor 0.25 px'}
+                'residual_scale_contract': 'per-axis reprojection delta or 30 px penalty in original pixels; sigma floor 0.25 px'}
 
 
 class TextureGeometry:

@@ -9,7 +9,8 @@ import hashlib
 import cv2
 import numpy as np
 
-from raster import rasterize, vertex_frames
+from raster import rasterize
+from rgb_masks import binary_mask
 
 
 DETECTION = {'sensor_roi_fraction_xyxy': [.25, .20, .75, .80],
@@ -98,10 +99,10 @@ def bind_observed_boundary(cam, rotor, state, mask):
     Stable (blade, face, perspective barycentric) identities are retained across
     frames. No nearest-source-point search, truth alignment or reacquisition.
     """
+    mask = binary_mask(mask, (cam.H, cam.W))
     vertices, _ = rotor.forward(np.asarray(state, float))
     faces = rotor.tpl.faces()
-    normals = np.stack([vertex_frames(v)[0] for v in vertices])
-    ras = rasterize(cam, vertices, faces, normals)
+    ras = rasterize(cam, vertices, faces)
     boundary = mask & (cv2.erode(mask.astype(np.uint8), np.ones((3, 3), np.uint8)) == 0)
     selected = boundary[ras.ys, ras.xs]
     expected = int(boundary.sum())

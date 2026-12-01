@@ -484,7 +484,7 @@ def _display_state():
                     tuple((key, record['validity'], int(record['age']) if 'age' in record else None)
                           for key in training_dashboard.metrics
                           for record in (training_dashboard.metric(key),)))
-    return (_state.connection, _state.run_status, _state.confirmed, _state.error,
+    return (_state.connection, _state.run_status, _state.confirmed, _state.error, _state.failure_reason,
             _state.mode, _desired_mode, _pending_command,
             _client.progress if _client is not None else None,
             _client.last_error if _client is not None else None,
@@ -527,7 +527,7 @@ def _apply_message(message, batch):
             message['session_id'], payload['run_status'], payload['mode'], payload['capabilities'],
             state_revision=payload.get('state_revision'),
             cleanup_confirmed=payload.get('cleanup_confirmed'),
-            worker_alive=payload.get('worker_alive')):
+            worker_alive=payload.get('worker_alive'), reason=payload.get('reason'), run_id=payload.get('run_id')):
         return False
     if kind in {'hello_ack', 'lifecycle'}:
         _apply_session_metadata(payload, batch)
@@ -582,7 +582,7 @@ def _on_hello_ack(message, payload, batch):
                        payload['mode'], payload['capabilities'],
                        state_revision=payload.get('state_revision'),
                        cleanup_confirmed=payload.get('cleanup_confirmed'),
-                       worker_alive=payload.get('worker_alive'))
+                       worker_alive=payload.get('worker_alive'), reason=payload.get('reason'))
     if payload['run_status'] in _ACTIVE_RUN_STATUSES:
         _desired_mode = payload['mode']
 
@@ -712,14 +712,13 @@ def _apply_latest_wake():
             apply_disxy_frame(wake_frame, scene=scene)
 
 
-def _tick():
-    """Timer work is bounded by transport budgets; health polls only queued results."""
-    global _last_tick, _last_async_display_state, _last_display_state
+def _poll_backend_display():
+    """Apply backend traffic and return the display state and its redraw targets."""
+    global _last_tick
     import bpy
-    performance.count("runtime.timer_calls")
     if _client is not None and _backend_scene is None and manual_display_active():
         _last_tick = None
-        return 0.05
+        return _last_display_state, []
     now = time.monotonic()
     display_before = _last_display_state
     first_backend_display = (_last_display_state is None
@@ -773,7 +772,18 @@ def _tick():
         from .live_scene import animate_illustrative_wake
         animate_illustrative_wake(scene, dt,
                                  running=connected and _state.run_status == 'RUNNING')
+    if display_changed or messages:
+        return display_state, [display_scene if display_scene is not None else bpy.context.scene]
+    return display_state, []
+
+
+def _tick():
+    """Timer work is bounded by transport budgets; health polls only queued results."""
+    global _last_async_display_state, _last_display_state
+    import bpy
     from . import charts
+    performance.count("runtime.timer_calls")
+    display_state, targets = _poll_backend_display()
     async_before = (_async_display_state(charts.export_job, bpy.context)
                       if _last_async_display_state is None else _last_async_display_state)
     charts.export_job.poll()
@@ -784,12 +794,8 @@ def _tick():
         for result in _health.poll():
             health_results[result.component] = result
             health_changed = True
-    backend_changed = display_changed or bool(messages)
     _last_display_state = display_state
-    targets = []
     current_scene = bpy.context.scene
-    if backend_changed:
-        targets.append(display_scene if display_scene is not None else current_scene)
     if health_changed or async_state[:3] != async_before[:3]:
         targets.append(current_scene)
     previous_rows = {row[0]: row[1:] for row in async_before[3]}

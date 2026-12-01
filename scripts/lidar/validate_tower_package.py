@@ -5,7 +5,7 @@ import numpy as np
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'blender_frontend'))
 from wfrl_blender.farm_flex import read_package
-from wfrl_blender.deflection import read_comparison,rigid_frame,compare
+from wfrl_blender.deflection import beamdyn_root_frame, read_comparison, rigid_frame, compare
 from wfrl_blender.tower_motion import read_tower
 from scripts.lidar._atomic_output import write_text
 
@@ -13,14 +13,21 @@ from scripts.lidar._atomic_output import write_text
 def validate(package,output):
     manifest,times,transforms,poses,readers=read_package(package)
     d=read_comparison(package,manifest,times,poses)
+    if d is None:
+        raise ValueError('Missing T1 structural deflection comparison')
     support=read_tower(package,manifest,times)
     errors=[]
+    beamdyn = 'tip_local_m' in d
+    tip = d['tip_local_m'] if beamdyn else np.array([0., 0., d['scalars']['TipRad']])
     for b in (1,2,3):
-        hub,axes,_=rigid_frame(d['scalars'],[0]*6,b)
-        rest=hub+axes[:,2]*d['scalars']['TipRad']
+        hub, _, rest_axes = rigid_frame(d['scalars'], [0]*6, b)
+        rest = hub + rest_axes @ tip
         for i,pose in enumerate(d['poses']):
-            hub,axes,_=rigid_frame(d['scalars'],pose,b,d['nacelle'][i])
-            ref=hub+axes[:,2]*d['scalars']['TipRad']
+            if beamdyn:
+                hub, axes = beamdyn_root_frame(d['scalars'], b, transforms[i,0,b-1,0])
+            else:
+                hub, axes, _ = rigid_frame(d['scalars'], pose, b, d['nacelle'][i])
+            ref = hub + axes @ tip
             tr=transforms[i,0,b-1,-1]
             actual=tr[:,:3]@rest+tr[:,3]
             errors.append(compare(actual,ref,axes,d['simulation'][i,b-1])['error'])

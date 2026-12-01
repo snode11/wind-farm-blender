@@ -44,7 +44,7 @@ class SceneDTO:
             turbine_model=str(data.get("turbine", "nrel5mw")),
             dt_s=float(data.get("dt", 1.0)),
             turbines=turbines,
-            wind_speed_mps=float(inflow.get("speed", 8.0)),
+            wind_speed_mps=float(inflow.get("speed", inflow.get("configured_speed", 8.0))),
             wind_direction_deg=float(inflow.get("direction", 270.0)),
             terrain=str(data.get("terrain", "flat")),
         )

@@ -1,6 +1,7 @@
 """X100 replay controls and 3D overlay redraw scheduling."""
 import sys
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 from wfrl_blender.radar_x100 import runtime
@@ -76,3 +77,26 @@ def test_3d_views_redraw_only_when_overlay_inputs_change(monkeypatch):
     assert tick() == 1                     # overlay removed once on close
     assert tick() == 0
     assert other_draws == [] and 'image' not in draws
+
+
+@pytest.mark.parametrize('mount, reference, axes', [
+    ('NACELLE', '机舱', ('+X', '尾部', '+Y', '面向叶轮', '右侧', '+Z', '上方')),
+    ('TOWER_BASE', '塔基', ('局部', 'X', 'Y', 'Z')),
+    ('WORLD', '世界', ('原点', 'X', 'Y', 'Z')),
+])
+def test_setup_distinguishes_mount_position_from_sensor_axes(frontend_module, monkeypatch, mount, reference, axes):
+    panel = frontend_module('wfrl_blender.panels.radar_x100')
+    monkeypatch.setattr(panel, '_busy', lambda scene: '')
+    monkeypatch.setattr(runtime, 'session_for', lambda scene: None)
+    scene = SimpleNamespace(wfrl_x100_source='SIMULATION', wfrl_x100_observation_mode='GEOMETRY',
+                            wfrl_x100_mount=mount, bl_rna=MagicMock())
+    context = SimpleNamespace(scene=scene, region=SimpleNamespace(width=1200),
+                              preferences=SimpleNamespace(system=SimpleNamespace(ui_scale=1.)))
+    layout, notes = MagicMock(), MagicMock()
+    layout.panel.side_effect = lambda key, **kwargs: (layout, notes if key == 'wfrl_x100_simulation_notes' else None)
+    panel.WFRL_PT_X100Setup.draw(SimpleNamespace(layout=layout), context)
+    labels = [call.kwargs['text'] for call in layout.label.call_args_list]
+    assert any(reference in text and all(axis in text for axis in axes) for text in labels)
+    notes_text = [call.kwargs['text'] for call in notes.label.call_args_list]
+    assert any('点云' in text and '+X 前、+Y 左、+Z 上' in text for text in notes_text)
+    assert not any('安装坐标：+X 前' in text for text in notes_text)

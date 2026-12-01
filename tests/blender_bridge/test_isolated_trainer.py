@@ -1,6 +1,8 @@
 import importlib.util
+import os
 from pathlib import Path
 import sys
+import tempfile
 import time
 
 import pytest
@@ -93,6 +95,64 @@ def wait_for(predicate, timeout=5):
     while not predicate():
         assert time.monotonic() < deadline
         time.sleep(.01)
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='POSIX worker socket')
+def test_long_tmpdir_worker_connects_and_releases_private_socket(tmp_path, monkeypatch):
+    from wfrl.blender_bridge.isolated_trainer import IsolatedTrainer
+    from wfrl.scene.schema import load_scene
+
+    root = tmp_path / ('風' * 40)
+    root.mkdir()
+    monkeypatch.setenv('TMPDIR', str(root))
+    monkeypatch.setattr(tempfile, 'tempdir', None)
+    worker = """import json, os, sys
+from wfrl.blender_bridge import trainer_worker
+def connected(config, connection, commands):
+    directory = os.path.dirname(config['socket'])
+    payload = dict(socket=config['socket'], config=sys.argv[1], mode=os.stat(directory).st_mode & 0o777)
+    connection.sendall((json.dumps(dict(kind='snapshot', payload=payload, events=[])) + '\\n').encode())
+    assert json.loads(commands.readline())['command'] == 'continue'
+trainer_worker._run_connected = connected
+trainer_worker.main()
+"""
+    received = []
+    trainer = IsolatedTrainer(load_scene('scenes/turb3_ctrl3.yaml'), lambda s: received.append(s.payload))
+    monkeypatch.setattr(trainer, '_worker_command', lambda: [
+        sys.executable, '-B', '-c', worker, str(Path(trainer._directory.name) / 'config.json')])
+    try:
+        trainer.start()
+        trainer._thread.join(5)
+        assert not trainer.running and trainer.error is None
+        sample, = received
+        assert sample['mode'] == 0o700
+        assert Path(sample['config']).is_relative_to(root)
+    finally:
+        trainer.stop(timeout=0)
+    assert not trainer.pending_cleanup_resources
+    assert not Path(sample['socket']).parent.exists() and not Path(sample['config']).parent.exists()
+    assert root.is_dir() and not list(root.iterdir())
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='POSIX worker socket')
+def test_worker_ipc_bind_error_has_context_and_cleans_up(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    from wfrl.blender_bridge import isolated_trainer
+    from wfrl.scene.schema import load_scene
+
+    root = tmp_path / ('風' * 40)
+    root.mkdir()
+    monkeypatch.setenv('TMPDIR', str(root))
+    monkeypatch.setattr(tempfile, 'tempdir', None)
+    listener = Mock()
+    listener.bind.side_effect = PermissionError('bind denied')
+    monkeypatch.setattr(isolated_trainer.socket, 'socket', lambda *_: listener)
+    trainer = isolated_trainer.IsolatedTrainer(load_scene('scenes/turb3_ctrl3.yaml'), lambda _: None)
+    with pytest.raises(RuntimeError, match='IPC.*bind denied'):
+        trainer.start()
+    assert not Path(listener.bind.call_args.args[0]).parent.exists()
+    assert not trainer.pending_cleanup_resources
+    listener.close.assert_called_once()
 
 
 def test_cancel_owns_worker_group_and_allows_restart(tmp_path):

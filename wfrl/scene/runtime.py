@@ -119,8 +119,9 @@ class SceneRuntime:
 
     def _build_driver(self):
         """按场景构造 driver，绕开 env_id → 预注册布局的那条路。"""
-        from wfcrl.rewards import DoNothingReward
         from wfrl import fastfarm_driver as fd
+        fd.configure_local_mpi()
+        from wfcrl.rewards import DoNothingReward
         d = self.driver
         fd.check_mpi_launcher()
         d.env_id = f"scene:{self.scene.name}"
@@ -128,15 +129,10 @@ class SceneRuntime:
         d.controls = list(self.scene.controls)
         d.wind_time_series = self.scene.turbulence
         d.physics = dict(self.scene.physics)
-        d.env = self.scene.make_env(
-            max_iter=self.max_steps, load_coef=self.load_coef,
+        d._create_environment(
+            self.scene.make_env, max_iter=self.max_steps, load_coef=self.load_coef,
             reward_shaper=self.reward_shaper or DoNothingReward())
-        d.case_dir = d.wake_vtk = None
-        try:
-            from wfrl.viz import wakevtk
-            d.case_dir = wakevtk.case_dir_of(d.env.mdp.interface)
-        except Exception:                                    # noqa: BLE001
-            pass
+        d.wake_vtk = None
         d._uenv = getattr(d.env, "unwrapped", d.env)
         d.agents = list(d.env.possible_agents)
         d.n = len(d.agents)
