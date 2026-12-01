@@ -25,7 +25,7 @@
   },
   "validation": {
     "verification": "publication/blender-0.5.2.1/verification.json",
-    "daily_installation": "publication/daily-installation.json",
+    "daily_installation": "publication/blender-0.5.2.1/installation.json",
     "scope": "核对发布版本、扩展 manifest 和下载入口。安装包由项目构建脚本生成，随附文件清单和 SHA-256。",
     "package_build": "PASS",
     "tests": "NOT_RUN",

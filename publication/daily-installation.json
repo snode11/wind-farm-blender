@@ -1,18 +1,25 @@
 {
   "schema": "wfrl.daily-installation.v1",
   "status": "PASS",
-  "version": "0.5.2",
-  "extension_version": "0.5.2",
-  "installation_kind": "LOCAL_WORKSPACE_BUILD",
-  "source_archive": "/Users/eason/Desktop/wfcrl/wind farm RL/publication/blender-0.5.2/package/wfrl_blender-0.5.2.zip",
-  "archive_sha256": "6a72e5cb7085089db9d9754f2febeab51b419809b3c34c6e40db0b7a882118f2",
-  "installed_files_checked": 245,
+  "version": "0.5.2.1",
+  "extension_version": "0.5.2+1",
+  "installation_kind": "PUBLIC_RELEASE_ARCHIVE",
+  "source_archive": "/Users/eason/Desktop/wfcrl/wind farm RL/publication/blender-0.5.2.1/package/wfrl_blender-0.5.2+1.zip",
+  "archive_sha256": "5966887b490c43d3e9557cfa387bfa09df71bbab65c0e19bdb179223eeb1f0e1",
+  "remote_asset_check": {
+    "source": "GitHub Release snode11/wind-farm-blender v0.5.2.1 的 ZIP 附件元数据和 wfrl_blender-0.5.2+1.zip.sha256 附件",
+    "bytes": 93160891,
+    "digest": "sha256:5966887b490c43d3e9557cfa387bfa09df71bbab65c0e19bdb179223eeb1f0e1",
+    "matches_local_archive": true,
+    "method": "将本地 ZIP 的大小和 SHA-256 与 GitHub 附件元数据比对，并核对 .sha256 附件中的文件名和摘要。未重新下载 ZIP 本体。"
+  },
+  "installed_files_checked": 256,
   "file_mismatches": 0,
   "module": "bl_ext.user_default.wfrl_blender",
   "module_file": "/Users/eason/Library/Application Support/Blender/5.2/extensions/user_default/wfrl_blender/__init__.py",
   "blender": "5.2.1 LTS",
   "platform": "macOS",
-  "loaded_module_files_checked": 155,
+  "loaded_module_files_checked": 165,
   "enablement_persisted": true,
   "startup_file_preserved": true,
   "user_preferences_preserved": true,
@@ -26,12 +33,12 @@
   "native_window_status": "NOT_RUN",
   "physical_input_status": "NOT_RUN",
   "evidence": {
-    "installation": "publication/blender-0.5.2/installation.json"
+    "installation": "publication/blender-0.5.2.1/installation.json"
   },
   "backups": {
-    "previous_extension_and_config": "/Users/eason/Library/Application Support/WFRL/Backups/pre-install-0.5.2.5jne22gx"
+    "previous_extension_and_config": "/Users/eason/Library/Application Support/WFRL/Backups/pre-install-0.5.2.1.vc4xs415"
   },
-  "limits": "安装核对覆盖 ZIP 文件、新进程自动加载、MAPPO 与 X100 面板注册、Blender 配置及扩展设置。功能回归、窗口／GPU、性能和科学精度待验证。",
+  "limits": "已核对安装文件、Blender 新进程的模块来源、MAPPO、X100 和 T1 Down 合成面板注册，以及 Blender 配置和扩展设置。远端 SHA-256 已核对，ZIP 本体未重新下载。功能、窗口、性能和科学精度需独立验证。",
   "local_source_archive_available": true,
-  "source_archive_download_url": "https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2/wfrl_blender-0.5.2.zip"
+  "source_archive_download_url": "https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.1/wfrl_blender-0.5.2%2B1.zip"
 }
