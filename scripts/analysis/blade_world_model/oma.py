@@ -26,6 +26,7 @@ GATES = {
     "phase_amplitude_floor": 0.02,
 }
 SYNTHETIC_ORDERS = (1, 3, 6, 7)
+MATCHING = {"max_relative_frequency_difference": 0.12, "minimum_mac": 0.65}
 
 
 def mac(a, b):
@@ -309,9 +310,11 @@ def shape_report(vector, labels, mbc, ref_azimuth):
             continue
         refv = v[ids[1]]
         phases[key] = {
-            f"B{b}-B1": float(np.angle(v[ix] * refv.conjugate(), deg=True))
-            if min(abs(v[ix]), abs(refv)) > floor
-            else None
+            f"B{b}-B1": (
+                float(np.angle(v[ix] * refv.conjugate(), deg=True))
+                if min(abs(v[ix]), abs(refv)) > floor
+                else None
+            )
             for b, ix in ids.items()
             if b != 1
         }
@@ -541,8 +544,8 @@ def synthetic(seed, crossing=False, seconds=600, fs=20, snr_db=20):
     )
 
 
-def match_truth(result, freq, shapes, labels):
-    candidates = [c for c in result["candidates"] if c["fn_hz"] is not None]
+def match_modes(freq, shapes, candidates, labels):
+    """One-to-one correspondence using frequency and complex shape in a common basis."""
     cost = np.full((len(freq), len(candidates)), 1e6)
     similarity = np.zeros_like(cost)
     for i, f in enumerate(freq):
@@ -552,20 +555,35 @@ def match_truth(result, freq, shapes, labels):
                 shapes[:, i], np.array([complex(*v[k]) for k in labels])
             )
             difference = abs(c["fn_hz"] / f - 1)
-            if difference < 0.12 and similarity[i, j] >= 0.65:
+            if (
+                difference < MATCHING["max_relative_frequency_difference"]
+                and similarity[i, j] >= MATCHING["minimum_mac"]
+            ):
                 cost[i, j] = 4 * difference + 1 - similarity[i, j]
+    return [
+        (int(i), int(j), float(similarity[i, j]))
+        for i, j in zip(*optimize.linear_sum_assignment(cost))
+        if cost[i, j] < 1e6
+    ]
+
+
+def relative_sd_c1(fn, zeta, duration):
+    return np.sqrt(zeta / (np.pi * fn * duration))
+
+
+def match_truth(result, freq, shapes, labels):
+    candidates = [c for c in result["candidates"] if c["fn_hz"] is not None]
     matched = [None] * len(freq)
-    for i, j in zip(*optimize.linear_sum_assignment(cost)):
-        if cost[i, j] < 1e6:
-            c = candidates[j]
-            matched[i] = {
-                "fn_hz": c["fn_hz"],
-                "zeta": c["zeta"],
-                "mac": float(similarity[i, j]),
-                "usable": c["usable"],
-                "reasons": c["reasons"],
-                "near_orders": c["near_orders"],
-            }
+    for i, j, similarity in match_modes(freq, shapes, candidates, labels):
+        c = candidates[j]
+        matched[i] = {
+            "fn_hz": c["fn_hz"],
+            "zeta": c["zeta"],
+            "mac": similarity,
+            "usable": c["usable"],
+            "reasons": c["reasons"],
+            "near_orders": c["near_orders"],
+        }
     return matched
 
 
@@ -579,10 +597,7 @@ def synthetic_validation(realizations=32, first_seed=461901, fs=40):
         "n": realizations,
         "seed_start": first_seed,
         "paired_conditions": True,
-        "truth_matching": {
-            "max_relative_frequency_difference": 0.12,
-            "minimum_mac": 0.65,
-        },
+        "truth_matching": MATCHING,
         "conditions": {},
     }
     for crossing in (False, True):
@@ -643,7 +658,7 @@ def synthetic_validation(realizations=32, first_seed=461901, fs=40):
                 "matched": len(matched),
                 "usable": len(usable),
                 "all_realizations": realizations,
-                "nominal_relative_sd_c1": np.sqrt(zi / (np.pi * fn * 600)),
+                "nominal_relative_sd_c1": relative_sd_c1(fn, zi, 600),
             }
             for key, group in (
                 ("matched_statistics", matched),
@@ -691,23 +706,25 @@ def native_analysis(
     reference_azimuth=0.0,
 ):
     if __package__:
-        from .operating_pilot import NativeOutput
+        from . import operating_pilot as pilot
     else:
-        from operating_pilot import NativeOutput
-    out = NativeOutput(path)
-    tip = max(int(m[1]) for n in out.names if (m := re.fullmatch(r"B1N(\d+)_?TDxr", n)))
-    labels = channels or [
-        f"B{b}N{n:03d}_{axis}"
-        for b in (1, 2, 3)
-        for n in ((tip + 1) // 2, tip)
-        for axis in ("TDxr", "TDyr")
-    ]
+        import operating_pilot as pilot
+    out = pilot.NativeOutput(path)
+    nodes = pilot.observation_nodes(out)
+    labels = channels or pilot.displacement_names(nodes)
     metadata = path.parent.parent / "record.json"
-    native_window = (
-        json.loads(metadata.read_text(encoding="utf-8"))["window"]
-        if metadata.is_file()
-        else {}
+    record = (
+        json.loads(metadata.read_text(encoding="utf-8")) if metadata.is_file() else {}
     )
+    native_window = record.get("window", {})
+    if "run" in record:
+        manifest, digest = pilot.server.load_manifest(path.parents[3])
+        if digest != record["run"]["case_manifest_sha256"]:
+            raise ValueError("record refers to a different case manifest")
+        tips = [f"B{b}N{nodes[-1]}_TDxr" for b in (1, 2, 3)]
+        native_window = pilot.stationarity(
+            out, manifest["configuration"]["transient_s"], tips
+        )
     reason = None
     if native_window.get("reason") == "startup_only" or startup:
         reason = "startup_only"
@@ -755,6 +772,13 @@ def native_analysis(
     rpm = out.read(["RotSpeed"])[sl, 0]
     r["units"] = [out.units[out.index[n.replace("_", "")] + 1] for n in labels]
     r["rpm_min_mean_max"] = [float(v) for v in (rpm.min(), rpm.mean(), rpm.max())]
+    add_wind_spectrum(r, out, sl)
+    return r
+
+
+def add_wind_spectrum(r, out, sl):
+    if "Wind1VelX" not in out.index:
+        return
     freq, wind_psd = signal.welch(
         out.read(["Wind1VelX"])[sl, 0], fs=r["fs_hz"], nperseg=r["fdd"]["nperseg"]
     )
@@ -765,7 +789,6 @@ def native_analysis(
             "hz": freq[i - 1 : i + 2].tolist(),
             "m2_s2_per_hz": wind_psd[i - 1 : i + 2].tolist(),
         }
-    return r
 
 
 def plot_stability(result, output):

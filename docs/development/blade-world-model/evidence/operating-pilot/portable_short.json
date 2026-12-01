@@ -1,0 +1,197 @@
+{
+  "scope": "5th-order NREL 5 MW closed-loop startup, one shared 30 s wind request; separate synthetic identification check",
+  "host": {
+    "system": "Darwin",
+    "machine": "arm64",
+    "logical_cpus": 18,
+    "python": "3.11.16",
+    "server_python_flags": [
+      "-I",
+      "-S",
+      "-B"
+    ],
+    "openfast": "OpenFAST-v3.5.3-dirty",
+    "turbsim": "TurbSim from OpenFAST-v3.5.3-dirty",
+    "jobs": 2
+  },
+  "native_bundle": {
+    "case_manifest_sha256": "69f6ce3ff0ef8941aaa89e377eb7c3eeab520479bb8bcd94d5cce1afcedbbc52",
+    "runner_sha256": "dfff7d88c5e928710dc412a12a673af3cf2efdbfca27693d7cb849eb9ffd94f4",
+    "source_sha256": {
+      "reference-data.zip": "17ae01dbb9cd04849a32f66f5c39104561ecaa0c444c32eaa5ead40a9d8cd67d",
+      "material_case.py": "34bbb8eb63aa1898c711c3e397bf1a26b63f4a7b06acbd17343bd186f4bb41a2"
+    },
+    "records_in_manifest": 21,
+    "wind_inputs": 3,
+    "order": 5,
+    "outputs": "oma",
+    "sample_hz": 40,
+    "duration_s": 30,
+    "required_transient_s": 120,
+    "required_effective_s": 600,
+    "controller_header": [
+      "Mach-O",
+      [
+        "arm64"
+      ]
+    ],
+    "runtime_sha256": {
+      "controller_sha256": "32e47d1f4cf8981fce322e794b648bb9832476babef0957edf9294c9351d0f88",
+      "openfast_sha256": "95a286bcff9326973da53523268bd4f90624d4489c0f852567197259e6fe753a",
+      "turbsim_sha256": "4d5b320fdd41db687c8a8f6c3b84bae3e06eac19f86f45192b687dd1886b8019"
+    }
+  },
+  "wind": {
+    "wall_s": 69.85821770795155,
+    "cpu_s": 69.584274,
+    "exit_code": 0,
+    "normal_termination": true,
+    "input_sha256": "0ced5d2be5efc6e5a5a82e9eb3c8f3a50ef45719f86077c811e3aaa8670e7273",
+    "turbsim_sha256": "4d5b320fdd41db687c8a8f6c3b84bae3e06eac19f86f45192b687dd1886b8019",
+    "bts_sha256": "28b6bd115e9ac9669b117576fac547617e50d574d3b7200fa9a0fcc38b765e6f",
+    "bts_bytes": 16518772
+  },
+  "native_records": [
+    {
+      "id": "s271828183_healthy_p5",
+      "seed": 271828183,
+      "case": "healthy",
+      "wall_s": 65.17136162507813,
+      "cpu_s": 64.361103,
+      "exit_code": 0,
+      "normal_termination": true,
+      "output": {
+        "sha256": "f6264cca01dddbeccf8ffdd105e34afde15a2d1c4618f473caaed11160c3da12",
+        "bytes": 41649,
+        "channels_excluding_time": 17,
+        "samples": 1201,
+        "first_s": 0.0,
+        "last_s": 30.0,
+        "dt_s": 0.025,
+        "header_bytes": 815
+      },
+      "rpm_min_mean_max": [
+        8.546121760745157,
+        8.754858820913933,
+        9.080438772226584
+      ],
+      "analysis_status": "insufficient_effective_window",
+      "effective_samples": 0
+    },
+    {
+      "id": "s271828183_b1_target_1_p5",
+      "seed": 271828183,
+      "case": "b1_target_1",
+      "wall_s": 65.24713208305184,
+      "cpu_s": 64.446356,
+      "exit_code": 0,
+      "normal_termination": true,
+      "output": {
+        "sha256": "bc682b6baf572464307b3fa16d0a96b9294f3f7b1f29a4edc0910e8a8730d99b",
+        "bytes": 41649,
+        "channels_excluding_time": 17,
+        "samples": 1201,
+        "first_s": 0.0,
+        "last_s": 30.0,
+        "dt_s": 0.025,
+        "header_bytes": 815
+      },
+      "rpm_min_mean_max": [
+        8.546071325199042,
+        8.754810308155285,
+        9.080398819399997
+      ],
+      "analysis_status": "insufficient_effective_window",
+      "effective_samples": 0
+    }
+  ],
+  "timing": {
+    "native_process_wall_sum_s": 200.27671141608153,
+    "native_process_cpu_sum_s": 198.391733,
+    "batch_lock_creation_to_last_record_s": 135.14088129997253
+  },
+  "resume": {
+    "skipped_ids": [
+      "s271828183_healthy_p5",
+      "s271828183_b1_target_1_p5"
+    ],
+    "native_processes_restarted": 0
+  },
+  "native_analysis": {
+    "record_counts": {
+      "insufficient_effective_window": 2,
+      "missing_record": 19
+    },
+    "effective_600s_windows": 0,
+    "matched_mode_pairs": 0,
+    "healthy_scatter_estimates": 0
+  },
+  "returned_record_verification": {
+    "distributed_runner_sha256": "c1aebea9b5426b5d0bd332260c2cc105f52941dd1737c1c8e6e9f8789e75db98",
+    "distributed_short_manifest_sha256": "7a466d374cfc8460723bfa96ba9d0da7143ea5aa4885fa35324e7122f9d2eb87",
+    "same_all_case_and_wind_inputs": true,
+    "verified_skips_of_native_records": 2,
+    "shared_field_check": {
+      "reference": "pilot_timing.json",
+      "same_record_ids": true,
+      "scope": "identical min/mean/max for RotSpeed and 3 tip TDxr channels"
+    }
+  },
+  "operating_bundle_dry_run": {
+    "manifest_sha256": "e7478341b81be0a62d8085a936a392ad91baf715c6beee60133d43d12090227e",
+    "records": 21,
+    "wind_inputs": 3,
+    "duration_s": 720,
+    "jobs": 18,
+    "per_record_output": {
+      "oma": {
+        "channels_excluding_time": 17,
+        "estimated_outb_bytes": 983840
+      },
+      "full": {
+        "channels_excluding_time": 1485,
+        "estimated_outb_bytes": 85587616
+      }
+    },
+    "native_720s_records": 0
+  },
+  "synthetic_analysis": {
+    "source": "tests/test_blade_world_model_operating_bundle.py",
+    "target_frequencies_hz": [
+      1.08,
+      1.05
+    ],
+    "target_shift_hz": -0.03,
+    "target_zeta": 0.012,
+    "same_seed": 271828183,
+    "matched": {
+      "healthy_candidate": 1,
+      "case_candidate": 1,
+      "healthy_fn_hz": 1.0813691089239001,
+      "case_fn_hz": 1.0512499651073552,
+      "delta_fn_hz": -0.030119143816544902,
+      "delta_fn_percent": -2.7852787330421602,
+      "healthy_zeta": 0.014528450997492273,
+      "case_zeta": 0.0135419384720334,
+      "delta_zeta": -0.0009865125254588727,
+      "mac": 0.9999490744007298
+    },
+    "healthy_spread": {
+      "n": 2,
+      "expected_seeds": 3,
+      "mean_fn_hz": 1.0799293006324602,
+      "mean_zeta": 0.013398241339047464,
+      "sd_hz": 0.0020361964129714826,
+      "relative_sd": 0.0018854904777368157,
+      "c": 0.7349345578293514
+    },
+    "order_7_windows": 9,
+    "failed_seed": 161803399,
+    "failed_stationarity_ranges": {
+      "RotSpeed": 0.6999974863281739,
+      "BlPitch3": 0.5999999999999999,
+      "B2N2_TDxr": 0.3996910782329974
+    },
+    "failed_seed_in_spread": false
+  }
+}

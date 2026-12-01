@@ -1,0 +1,452 @@
+"""Portable input identity, native record recovery and analysis of known operating shifts."""
+
+import json
+from pathlib import Path
+import os
+import struct
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from scipy import signal
+
+from scripts.analysis.blade_world_model import (
+    bundle_runner as server,
+    operating_analysis as analysis,
+)
+from scripts.analysis.blade_world_model import operating_pilot as pilot
+
+
+def export(path, *opts):
+    if not (pilot.ARCHIVE.is_file() and (pilot.WM / "material_case.py").is_file()):
+        pytest.skip("native input archive and material generator unavailable")
+    pilot.main(
+        [
+            "--export-bundle",
+            str(path),
+            "--outputs",
+            "oma",
+            "--controller",
+            "/absent/DISCON.so",
+            "--openfast",
+            "/absent/openfast",
+            "--turbsim",
+            "/absent/turbsim",
+            *opts,
+        ]
+    )
+    return path
+
+
+@pytest.fixture(scope="module")
+def bundle(tmp_path_factory):
+    return export(tmp_path_factory.mktemp("inputs") / "portable")
+
+
+def isolated(script, *args):
+    return subprocess.run(
+        [sys.executable, "-I", "-S", "-B", str(script), *args],
+        cwd=script.parent.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+
+def test_reproducible_self_contained_inputs_and_isolated_dry_run(bundle, tmp_path):
+    second = export(tmp_path / "copy")
+    manifest, digest = server.load_manifest(bundle)
+    assert server.load_manifest(second)[1] == digest
+    for root in (bundle, second):
+        server.verify_bundle(root, manifest)
+        assert not list(root.rglob("*.dll"))
+    assert len(manifest["records"]) == 21 and len(manifest["wind_inputs"]) == 3
+    assert {(r["seed"], r["case"]) for r in manifest["records"]} == {
+        (s, c) for s in pilot.SEEDS for c in pilot.CASES
+    }
+    assert manifest["configuration"]["effective_s"] == 600
+    expected = pilot.ED_CHANNELS + [
+        f"B{b}N{n}TD{axis}r" for b in (1, 2, 3) for n in (1, 2) for axis in ("x", "y")
+    ]
+    assert manifest["output_profiles"]["oma"]["channels"] == expected
+    for r in manifest["records"]:
+        assert r["channels_excluding_time"] == 17
+        assert r["output_profiles"]["full"]["channels_excluding_time"] == 1485
+        assert (
+            r["estimated_outb_bytes"]
+            < r["output_profiles"]["full"]["estimated_outb_bytes"]
+        )
+        assert all(
+            f"5MW_Baseline/material_B{b}.dat" in r["input_sha256"] for b in (1, 2, 3)
+        )
+    r = manifest["records"][0]
+    for name, src, sha in server.deck_files(manifest, r, "full"):
+        server.check_hash(bundle / src, sha)
+        if name.endswith("beam_B3.dat"):
+            assert b'"TAzr"' in (bundle / src).read_bytes()
+    # Isolated mode plus -S removes both site directories and the repository from the import path.
+    code = (
+        "import importlib.util,runpy,sys; assert importlib.util.find_spec('numpy') is None; "
+        "runpy.run_path(sys.argv[1],run_name='portable'); assert 'numpy' not in sys.modules"
+    )
+    subprocess.run(
+        [sys.executable, "-I", "-S", "-B", "-c", code, str(bundle / server.RUNNER)],
+        cwd=tmp_path,
+        check=True,
+    )
+    assert "--controller" in isolated(bundle / server.RUNNER, "--help").stdout
+    for scope in server.SCOPES:
+        result = json.loads(
+            isolated(
+                bundle / server.RUNNER,
+                "--dry-run",
+                "--outputs",
+                scope,
+                "--jobs",
+                str(os.cpu_count() or 1),
+            ).stdout
+        )
+        assert len(result["records"]) == 21 and result["outputs"] == scope
+    (second / r["wind_input"]).write_bytes(b"damaged input")
+    with pytest.raises(ValueError, match="SHA-256"):
+        server.verify_bundle(second, manifest)
+
+
+def test_higher_order_compact_nodes_and_archived_full_deck(tmp_path):
+    root = export(tmp_path / "p11", "--order", "11", "--outputs", "full")
+    m, _ = server.load_manifest(root)
+    r = m["records"][1]
+    assert r["channels_excluding_time"] == 5805
+    base = pilot.source_files(pilot.ARCHIVE)
+    original, _ = pilot.case_files(base, r["seed"], r["case"], 11, 720)
+    for name, path, _ in server.deck_files(m, r, "full"):
+        assert original[name] == (root / path).read_bytes()
+    compact = {
+        name: (root / p).read_bytes() for name, p, _ in server.deck_files(m, r, "oma")
+    }
+    assert b"97,193 OutNd" in compact["5MW_Baseline/beam_B1.dat"]
+    assert b"RtAeroPwr\n" not in compact[pilot.AD]
+    assert b'"N2TDyr"' in compact["5MW_Baseline/beam_B3.dat"]
+    assert m["output_profiles"]["oma"]["selected_nodes"] == [97, 193]
+
+
+def elf(machine):
+    return (
+        b"\x7fELF"
+        + bytes([2, 1, 1])
+        + bytes(9)
+        + struct.pack("<HHI", 3, machine, 1)
+        + bytes(40)
+    )
+
+
+def mach(cpu):
+    return struct.pack("<8I", 0xFEEDFACF, cpu, 0, 6, 0, 0, 0, 0)
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        (mach(0x100000C), ("Mach-O", ["arm64"])),
+        (mach(0x1000007), ("Mach-O", ["x86_64"])),
+        (elf(62), ("ELF", ["x86_64"])),
+        (elf(183), ("ELF", ["arm64"])),
+        (
+            b"MZ"
+            + bytes(58)
+            + struct.pack("<I", 64)
+            + b"PE\0\0"
+            + struct.pack("<H", 0x8664),
+            ("PE", ["x86_64"]),
+        ),
+        (
+            struct.pack(">II", 0xCAFEBABE, 2)
+            + struct.pack(">5I", 0x1000007, 0, 0, 0, 0)
+            + struct.pack(">5I", 0x100000C, 0, 0, 0, 0),
+            ("Mach-O", ["x86_64", "arm64"]),
+        ),
+    ],
+)
+def test_controller_header(tmp_path, header, expected):
+    path = tmp_path / "DISCON.so"
+    path.write_bytes(header)
+    assert server.controller_header(path) == expected
+
+
+def test_linux_rejects_wrong_format_and_cpu_before_native_start(tmp_path, monkeypatch):
+    path = tmp_path / "reference_DISCON.dll"
+    monkeypatch.setattr(server.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(server.platform, "machine", lambda: "x86_64")
+    for header, message in [
+        (mach(0x100000C), "Mach-O arm64"),
+        (elf(183), "ELF arm64"),
+        (b"xx", "truncated"),
+    ]:
+        path.write_bytes(header)
+        with pytest.raises(ValueError, match=message):
+            server.check_controller(path)
+    path.write_bytes(elf(62))
+    assert server.check_controller(path)["format"] == "ELF"
+
+
+def write_outb(path, names, values, dt=1 / pilot.FS):
+    nt, nc = values.shape
+    width = max(11, max(map(len, names)))
+    low, high = values.min(axis=0), values.max(axis=0)
+    scale = (60000 / np.where(high > low, high - low, 1)).astype("<f4")
+    offset = (-scale * (high + low) / 2).astype("<f4")
+    packed = np.rint(values * scale + offset).astype("<i2")
+    raw_units = {
+        "Azimuth": "(deg)",
+        "RotSpeed": "(rpm)",
+        **dict.fromkeys(pilot.ED_CHANNELS[2:], "(deg)"),
+    }
+    units = ["(s)", *(raw_units.get(n, "(m)") for n in names)]
+    with path.open("wb") as f:
+        f.write(struct.pack("<hhii2d", 4, width, nc, nt, 0, dt))
+        f.write(scale.tobytes() + offset.tobytes() + struct.pack("<i", 0))
+        for strings in (["Time", *names], units):
+            for item in strings:
+                f.write(item.encode("ascii").ljust(width))
+        packed.tofile(f)
+
+
+def commands():
+    return SimpleNamespace(openfast=sys.executable, turbsim=sys.executable, jobs=2)
+
+
+def fake_wind(inp):
+    inp.with_suffix(".bts").write_bytes(
+        b"synthetic wind identity: " + inp.name.encode("ascii")
+    )
+
+
+SUCCESS = {"exit_code": 0, "normal_termination": True, "cpu_s": 0.01, "wall_s": 0.02}
+
+
+def test_select_full_at_runtime_from_an_oma_bundle(tmp_path, monkeypatch):
+    bundle = export(tmp_path / "short", "--short-seconds", "30")
+    manifest, digest = server.load_manifest(bundle)
+    root = tmp_path / "results"
+    root.mkdir()
+    rec = manifest["records"][0]
+    fields = [
+        f"B{b}N{n:03d}{field}"
+        for b in (1, 2, 3)
+        for n in range(1, 50)
+        for field in pilot.FAMILIES
+    ]
+    names = (
+        pilot.ED_CHANNELS
+        + pilot.ACTUATORS
+        + pilot.WIND_CHANNELS
+        + ["RtAeroFxh", "RtAeroPwr"]
+        + fields
+    )
+
+    def fake_native(binary, inp, marker):
+        if inp.suffix == ".inp":
+            fake_wind(inp)
+        else:
+            case = inp.parent.parent
+            assert b'"TAzr"' in (case / "5MW_Baseline/beam_B2.dat").read_bytes()
+            assert b"RtAeroPwr" in (case / pilot.AD).read_bytes()
+            write_outb(inp.with_suffix(".outb"), names, np.zeros((1201, len(names))))
+        return SUCCESS.copy()
+
+    monkeypatch.setattr(server, "measured", fake_native)
+    server.run_batch(
+        commands(), bundle, root, manifest, digest, [rec], "full", Path(sys.executable)
+    )
+    info = server.read_json(root / "cases" / rec["id"] / "record.json")
+    assert (
+        info["run"]["outputs"] == "full"
+        and info["output"]["channels_excluding_time"] == 1485
+    )
+
+
+def test_resume_quarantines_bad_records_and_reserves_only_pending_bytes(
+    tmp_path, monkeypatch
+):
+    bundle = export(tmp_path / "short", "--short-seconds", "30")
+    m, digest = server.load_manifest(bundle)
+    root = tmp_path / "results"
+    root.mkdir()
+    case = m["records"][0]
+    calls = []
+
+    def fake_native(binary, inp, marker):
+        calls.append(inp.suffix)
+        if inp.suffix == ".inp":
+            fake_wind(inp)
+        else:
+            names = m["output_profiles"]["oma"]["channels"]
+            write_outb(inp.with_suffix(".outb"), names, np.ones((1201, len(names))))
+        return SUCCESS.copy()
+
+    monkeypatch.setattr(server, "measured", fake_native)
+
+    def run():
+        server.run_batch(
+            commands(), bundle, root, m, digest, [case], "oma", Path(sys.executable)
+        )
+
+    run()
+    assert calls == [".inp", ".fst"]
+    real_usage = server.shutil.disk_usage
+    monkeypatch.setattr(server.shutil, "disk_usage", lambda p: SimpleNamespace(free=0))
+    run()
+    assert calls == [".inp", ".fst"]
+    target = root / "cases" / case["id"]
+    output = target / server.OUTB
+    with output.open("r+b") as f:
+        f.seek(20)
+        f.write(struct.pack("<d", 0.024))
+    with pytest.raises(ValueError, match="disk space"):
+        run()
+    monkeypatch.setattr(server.shutil, "disk_usage", real_usage)
+    run()
+    assert calls == [".inp", ".fst", ".fst"]
+    archived = list((root / "incomplete").rglob(server.OUTB.name))
+    assert len(archived) == 1 and archived[0].stat().st_size == output.stat().st_size
+    output.write_bytes(output.read_bytes()[:-2])
+    run()
+    assert len(list((root / "incomplete").rglob("record.json"))) == 2
+    record = server.read_json(target / "record.json")
+    assert record["output"]["samples"] == 1201 and record["normal_termination"]
+    record["normal_termination"] = False
+    server.save(target / "record.json", record)
+    run()
+    assert calls.count(".fst") == 4 and calls.count(".inp") == 1
+
+    def failed_native(binary, inp, marker):
+        return dict(SUCCESS, exit_code=2, normal_termination=False)
+
+    monkeypatch.setattr(server, "measured", failed_native)
+    with output.open("r+b") as f:
+        f.seek(-2, 2)
+        f.write(b"\x01\x02")
+    with pytest.raises(ValueError, match="did not terminate normally"):
+        run()
+    failure = server.read_json(target / "record.json")
+    assert failure["status"] == "failed" and failure["exit_code"] == 2
+    assert failure["wall_s"] == SUCCESS["wall_s"] and failure["output"] is None
+
+
+def synthetic_native(inp, rec, names):
+    fs = pilot.FS
+    t = np.arange(720 * fs + 1) / fs
+    rpm = np.where(t < 120, 9.25, 9.25 + 0.65 * np.sin(2 * np.pi * (t - 120) / 140))
+    az = np.r_[0.0, np.cumsum((rpm[:-1] + rpm[1:]) * 3 / fs)] % 360
+    frequency = 1.08 if rec["case"] == "healthy" else 1.05
+    rng = np.random.default_rng(rec["seed"])
+    shape_rng = np.random.default_rng(19)
+    response = np.zeros((len(t), 12))
+    for fn, zeta in [(frequency, 0.012), (1.95, 0.04)]:
+        root = np.exp(2 * np.pi * fn / fs * (-zeta + 1j * np.sqrt(1 - zeta**2)))
+        x = signal.lfilter(
+            [1.0], [1.0, -2 * root.real, abs(root) ** 2], rng.normal(size=len(t))
+        )
+        response += (x / x.std())[:, None] * shape_rng.normal(size=12)
+        v = np.gradient(x)
+        response += (v / v.std())[:, None] * shape_rng.normal(size=12)
+    response += 0.03 * rng.normal(size=response.shape) + 0.1 * np.cos(
+        7 * np.deg2rad(az[:, None])
+    )
+    pitch = np.zeros((len(t), 3))
+    if rec["seed"] == pilot.SEEDS[2]:
+        pitch[(t >= 90) & (t < 120), 2] = 0.6
+        rpm[(t >= 60) & (t < 90)] += 0.7
+        response[(t >= 30) & (t < 60), 6] += 40
+    write_outb(
+        inp.with_suffix(".outb"),
+        names,
+        np.column_stack((az, rpm, pitch, 0.01 * response)),
+    )
+
+
+def test_returned_synthetic_records_recover_shift_scatter_and_gates(
+    bundle, tmp_path, monkeypatch
+):
+    m, digest = server.load_manifest(bundle)
+    root = tmp_path / "returned"
+    root.mkdir()
+    cases = [
+        r
+        for r in m["records"]
+        if r["case"] == "healthy"
+        or (r["case"] == "b1_target_1" and r["seed"] == pilot.SEEDS[0])
+    ]
+    by_id = {r["id"]: r for r in cases}
+    names = m["output_profiles"]["oma"]["channels"]
+
+    def fake_native(binary, inp, marker):
+        if inp.suffix == ".inp":
+            fake_wind(inp)
+        else:
+            synthetic_native(inp, by_id[inp.parent.parent.name], names)
+        return SUCCESS.copy()
+
+    monkeypatch.setattr(server, "measured", fake_native)
+    server.run_batch(
+        commands(), bundle, root, m, digest, cases, "oma", Path(sys.executable)
+    )
+    # Returned records can omit the large wind boxes while retaining their receipts.
+    for box in (root / "wind").glob("*.bts"):
+        box.unlink()
+    pilot.main(["--analyse", str(root), "--archive", "/absent/reference-data.zip"])
+    result = server.read_json(root / "analysis.json")
+    assert (root / "analysis.md").is_file()
+    pair = next(
+        p
+        for p in result["pairs"]
+        if p["seed"] == pilot.SEEDS[0] and p["case"] == "b1_target_1"
+    )
+    target = min(pair["matches"], key=lambda p: abs(p["healthy_fn_hz"] - 1.08))
+    assert target["healthy_fn_hz"] == pytest.approx(1.08, abs=0.01)
+    assert target["case_fn_hz"] == pytest.approx(1.05, abs=0.01)
+    assert target["delta_fn_hz"] == pytest.approx(-0.03, abs=0.006)
+    assert target["case_zeta"] == pytest.approx(0.012, abs=0.01)
+    assert target["mac"] > 0.95
+    spread = min(result["healthy_spread"], key=lambda g: abs(g["mean_fn_hz"] - 1.08))
+    assert spread["n"] == 2 and spread["expected_seeds"] == 3
+    sd = np.std([m["fn_hz"] for m in spread["members"]], ddof=1)
+    assert spread["sd_hz"] == pytest.approx(sd)
+    assert spread["c"] == pytest.approx(
+        sd
+        / spread["mean_fn_hz"]
+        / np.sqrt(spread["mean_zeta"] / (np.pi * spread["mean_fn_hz"] * 600))
+    )
+    rows = {r["id"]: r for r in result["records"]}
+    healthy = rows[pair["healthy_id"]]
+    near = healthy["oma"]["candidates"][target["healthy_candidate"] - 1][
+        "rpm_order_windows"
+    ]
+    assert any(
+        w["n"] == 7 and 120 <= w["start_s"] < w["stop_s_exclusive"] <= 720 for w in near
+    )
+    bad = rows[pilot.record_id(pilot.SEEDS[2], "healthy", 5)]
+    assert bad["status"] == "stationarity_gate_failed" and bad["oma"] is None
+    checks = bad["window"]["checks"]
+    assert {k for k, passed in checks.items() if not passed} == {
+        "RotSpeed",
+        "BlPitch3",
+        "B2N2_TDxr",
+    }
+    assert sum(r["status"] == "missing_record" for r in rows.values()) == 17
+    assert all(not v["bts_present"] for v in result["wind_verification"].values())
+    failed_pair = analysis.compare(
+        healthy, dict(rows[pair["case_id"]], wind_bts_sha256="different")
+    )
+    assert failed_pair["status"] == "wind_mismatch" and not failed_pair["matches"]
+    missing = analysis.compare(healthy, dict(rows[pair["case_id"]], oma=None))
+    assert not missing["matches"] and missing["unmatched_healthy"]
+    (root / "cases" / pair["case_id"] / pilot.ED).write_bytes(b"corrupt")
+    result = analysis.analyse_results(root)
+    damaged = next(r for r in result["records"] if r["id"] == pair["case_id"])
+    assert damaged["status"] == "invalid_record" and "SHA-256" in damaged["reason"]
+    (root / server.MANIFEST).write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="SHA-256"):
+        analysis.analyse_results(root)

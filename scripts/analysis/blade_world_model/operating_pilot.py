@@ -6,12 +6,12 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 import hashlib
 import importlib.util
-import json
 import math
 import os
 from pathlib import Path
 import platform
-import struct
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +19,14 @@ import time
 from zipfile import ZipFile
 
 import numpy as np
+
+if __package__:
+    from . import bundle_runner as server
+else:
+    import bundle_runner as server
+
+save = server.save
+file_hash = server.file_hash
 
 ROOT = Path(__file__).resolve().parents[3]
 WM = ROOT.parent / "openfast/glue-codes/fast-farm/world_model"
@@ -74,6 +82,7 @@ ED_CHANNELS = ["Azimuth", "RotSpeed", "BlPitch1", "BlPitch2", "BlPitch3"]
 ACTUATORS = ["GenTq", "GenPwr", "BlPitchC1", "BlPitchC2", "BlPitchC3"]
 WIND_CHANNELS = ["Wind1VelX", "Wind1VelY", "Wind1VelZ"]
 FST = "FarmInputs/FFTest_WT1.fst"
+AD = "5MW_Baseline/AD.dat"
 ED = "FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat"
 SERVO = "FarmInputs/NRELOffshrBsline5MW_Onshore_ServoDyn_WT1.dat"
 INFLOW = "FarmInputs/InflowWind.dat"
@@ -124,32 +133,6 @@ def order_distances(rpm=9.0):
     return result
 
 
-def save(path, obj, *, compact=False):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(
-        "w", dir=path.parent, delete=False, encoding="utf-8"
-    ) as out:
-        try:
-            json.dump(
-                obj,
-                out,
-                ensure_ascii=False,
-                allow_nan=False,
-                indent=None if compact else 2,
-                separators=(",", ":") if compact else None,
-            )
-            out.write("\n")
-        except BaseException:
-            Path(out.name).unlink(missing_ok=True)
-            raise
-    os.replace(out.name, path)
-
-
-def file_hash(path):
-    with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
-
-
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -173,7 +156,14 @@ def edit(data, fields, outlists=()):
     api = material_api()
     rows = data.decode("latin1").splitlines(keepends=True)
     for name, value in fields.items():
-        api.replace(rows, api.scalar(rows, name), str(value))
+        if name == "OutNd":
+            # The node list contains several comma-separated tokens before the field name.
+            (i,) = (
+                i for i, row in enumerate(rows) if re.match(r"^[\d, \t]+\bOutNd\b", row)
+            )
+            rows[i] = str(value) + " " + rows[i][rows[i].index("OutNd") :]
+        else:
+            api.replace(rows, api.scalar(rows, name), str(value))
     starts = [i for i, row in enumerate(rows) if row.split()[:1] == ["OutList"]]
     if outlists and len(starts) != len(outlists):
         raise ValueError("unexpected OutList layout")
@@ -187,14 +177,21 @@ def edit(data, fields, outlists=()):
     return "".join(rows).encode("latin1")
 
 
-def source_files(archive, controller):
+def source_files(archive, controller=None):
     with ZipFile(archive) as z:
         files = {
             n.removeprefix("fixed/case/"): z.read(n)
             for n in z.namelist()
             if n.startswith("fixed/case/") and not n.endswith("/")
         }
-    files["5MW_Baseline/DISCON.dll"] = controller.read_bytes()
+    if controller is not None:
+        files["5MW_Baseline/DISCON.dll"] = controller.read_bytes()
+    else:
+        files = {
+            k: v
+            for k, v in files.items()
+            if Path(k).suffix.lower() not in (".dll", ".so", ".dylib")
+        }
     return files
 
 
@@ -210,7 +207,7 @@ def wind_input(base, seed, seconds):
     )
 
 
-def case_files(base, seed, case, order, seconds):
+def case_files(base, seed, case, order, seconds, outputs="full"):
     blade, zone, h = CASES[case]
     skip = {
         FST,
@@ -224,6 +221,21 @@ def case_files(base, seed, case, order, seconds):
     files = {k: v for k, v in base.items() if k not in skip}
     fst_fields = {"TMax": seconds, "DT_Out": 1 / FS, "OutFileFmt": 2}
     selected = []
+    compact = outputs == "oma"
+    geometry = {
+        "refine": REFINE[order],
+        "order_elem": order,
+        "SumPrint": "False",
+        "NNodeOuts": 0,
+    }
+    outlists = [[], FAMILIES]
+    if compact:
+        rows = base[MATERIAL].decode("latin1").splitlines()
+        count = int(material_api().scalar(rows, "station_total")[1].group())
+        tip = (count - 1) * REFINE[order] + 1
+        geometry.update(NNodeOuts=2, OutNd=f"{(tip + 1) // 2},{tip}")
+        outlists = [["N1TDxr", "N1TDyr", "N2TDxr", "N2TDyr"], []]
+        files[AD] = edit(base[AD], {}, [[]])
     for b in (1, 2, 3):
         prop = f"material_B{b}.dat"
         label = f"beam_B{b}.dat"
@@ -233,14 +245,8 @@ def case_files(base, seed, case, order, seconds):
         files[f"5MW_Baseline/{prop}"] = "".join(rows).encode("latin1")
         files[f"5MW_Baseline/{label}"] = edit(
             base[GEOMETRY],
-            {
-                "BldFile": f'"{prop}"',
-                "refine": REFINE[order],
-                "order_elem": order,
-                "SumPrint": "False",
-                "NNodeOuts": 0,
-            },
-            [[], FAMILIES],
+            dict(geometry, BldFile=f'"{prop}"'),
+            outlists,
         )
         fst_fields[f"BDBldFile({b})"] = f'"../5MW_Baseline/{label}"'
     files[FST] = edit(base[FST], fst_fields)
@@ -248,12 +254,12 @@ def case_files(base, seed, case, order, seconds):
     files[SERVO] = edit(
         base[SERVO],
         {"PCMode": 5, "VSContrl": 5, "DLL_FileName": '"../5MW_Baseline/DISCON.dll"'},
-        [ACTUATORS],
+        [[] if compact else ACTUATORS],
     )
     files[INFLOW] = edit(
         base[INFLOW],
         {"FileName_BTS": f'"../../../wind/s{seed}.bts"', "WindVziList": 90.0},
-        [WIND_CHANNELS],
+        [[] if compact else WIND_CHANNELS],
     )
     return files, selected
 
@@ -262,8 +268,44 @@ def record_id(seed, case, order):
     return f"s{seed}_{case}_p{order}"
 
 
-def plan(base, args):
-    seconds = args.transient + EFFECTIVE
+def displacement_names(nodes):
+    return [
+        f"B{b}N{n}_{axis}"
+        for b in (1, 2, 3)
+        for n in nodes
+        for axis in ("TDxr", "TDyr")
+    ]
+
+
+def output_profile(scope, tip, seconds):
+    if scope == "oma":
+        channels = ED_CHANNELS + [
+            n.replace("_", "") for n in displacement_names(("1", "2"))
+        ]
+        profile = {"channels": channels, "selected_nodes": [(tip + 1) // 2, tip]}
+        count = len(channels)
+    else:
+        profile = {}
+        count = (
+            3 * tip * len(FAMILIES) + len(ED_CHANNELS + ACTUATORS + WIND_CHANNELS) + 2
+        )
+    # Packed int16 samples, scaling and labels per column, plus a description allowance.
+    return dict(
+        profile,
+        channels_excluding_time=count,
+        estimated_outb_bytes=2 * (seconds * FS + 1) * count + 30 * count + 4096,
+    )
+
+
+def write_deck_file(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+def plan(base, args, bundle=None):
+    short = getattr(args, "short_seconds", None)
+    scope = getattr(args, "outputs", "full")
+    seconds = short or args.transient + EFFECTIVE
     stations_all = material_api().material(
         base[MATERIAL].decode("latin1").splitlines(keepends=True), 0, 1, 0
     )
@@ -273,10 +315,15 @@ def plan(base, args):
         np.arange(len(stations_all)),
         stations_all,
     ).tolist()
+    profiles = {s: output_profile(s, len(span), seconds) for s in server.SCOPES}
+    sizes = {
+        s: {k: p[k] for k in ("channels_excluding_time", "estimated_outb_bytes")}
+        for s, p in profiles.items()
+    }
     decks, records = {}, []
     for seed in SEEDS:
         for case, (blade, zone, h) in CASES.items():
-            files, stations = case_files(base, seed, case, args.order, seconds)
+            files, stations = case_files(base, seed, case, args.order, seconds, scope)
             checks = {k: digest(v) for k, v in sorted(files.items())}
             # Refer to a common inventory and retain only differences per record.
             if not decks:
@@ -292,19 +339,49 @@ def plan(base, args):
                     "span": list(zone) if blade else None,
                     "h": h,
                     "stations": stations,
+                    **sizes[scope],
                     "sha256_overrides": {
                         k: v for k, v in checks.items() if decks[k] != v
                     },
                 }
             )
-    return {
+            if bundle is not None:
+                rec = records[-1]
+                for name, data in files.items():
+                    write_deck_file(bundle / "cases" / rec["id"] / name, data)
+                other, _ = case_files(
+                    base,
+                    seed,
+                    case,
+                    args.order,
+                    seconds,
+                    "full" if scope == "oma" else "oma",
+                )
+                alternate = {n: digest(v) for n, v in other.items() if v != files[n]}
+                for name, sha in alternate.items():
+                    path = bundle / "alternate" / sha
+                    if not path.exists():
+                        write_deck_file(path, other[name])
+                rec.update(
+                    input_sha256=checks,
+                    alternate_sha256=alternate,
+                    wind_input=f"wind/s{seed}.inp",
+                    output_profiles=sizes,
+                    input_bytes_upper=max(
+                        sum(map(len, d.values())) for d in (files, other)
+                    ),
+                )
+    manifest = {
         "configuration": {
             "turbine": "NREL 5 MW onshore, standalone OpenFAST/BeamDyn/AeroDyn/ServoDyn DISCON",
             "order": args.order,
+            "outputs": scope,
+            "purpose": "short_validation" if short else "operating",
             "quadrature_refine": REFINE[args.order],
             "transient_s": args.transient,
-            "effective_s": EFFECTIVE,
-            "time_interval": "[transient, transient+600)",
+            "effective_s": 0 if short else EFFECTIVE,
+            "required_effective_s": EFFECTIVE,
+            "time_interval": None if short else "[transient, transient+600)",
             "duration_s": seconds,
             "dt_s": 0.00125,
             "sample_hz": FS,
@@ -317,27 +394,25 @@ def plan(base, args):
             "wind_usable_s": seconds + 10,
             "wind_analysis_s": math.ceil((seconds + 100) / 60) * 60,
             "stationarity": STABILITY,
-            "node_fields": FAMILIES,
+            "node_fields": FAMILIES if scope == "full" else ("TDxr", "TDyr"),
             "elastodyn": ED_CHANNELS,
             "span_fraction_by_one_based_node": span,
             "parked_order_distances_at_9rpm": order_distances(),
             "orders_at_9rpm_hz": {str(n): n * 9 / 60 for n in range(1, 29)},
-            "servodyn": ACTUATORS,
-            "inflow": WIND_CHANNELS,
+            "servodyn": ACTUATORS if scope == "full" else [],
+            "inflow": WIND_CHANNELS if scope == "full" else [],
             "coordinate_frames": {"r": "blade root", "L": "local section"},
             "visibility": {
                 "encoding": "constant true for every native blade/node/time",
-                "scope": "ideal full span",
+                "scope": (
+                    "ideal full span"
+                    if scope == "full"
+                    else "selected middle and tip nodes"
+                ),
             },
             "split": "all seven cases, views and windows of a seed share one group; exploratory only",
         },
-        "source_sha256": {
-            str(args.archive): file_hash(args.archive),
-            str(args.controller): file_hash(args.controller),
-            str(args.openfast): file_hash(args.openfast),
-            str(args.turbsim): file_hash(args.turbsim),
-            str(WM / "material_case.py"): file_hash(WM / "material_case.py"),
-        },
+        "output_profiles": profiles,
         "common_input_sha256": decks,
         "records": records,
         "wind_inputs": {
@@ -345,6 +420,37 @@ def plan(base, args):
         },
         "wind_bts_sha256": {f"wind/s{s}.bts": None for s in SEEDS},
     }
+    if bundle is None:
+        manifest["source_sha256"] = {
+            str(p): file_hash(p)
+            for p in (
+                args.archive,
+                args.controller,
+                args.openfast,
+                args.turbsim,
+                WM / "material_case.py",
+            )
+        }
+    else:
+        for seed in SEEDS:
+            write_deck_file(
+                bundle / f"wind/s{seed}.inp", wind_input(base, seed, seconds)
+            )
+        shutil.copyfile(Path(server.__file__), bundle / server.RUNNER)
+        manifest.update(
+            format="openfast-operating-bundle-v1",
+            runner_sha256=file_hash(bundle / server.RUNNER),
+            source_sha256={
+                "reference-data.zip": file_hash(args.archive),
+                "material_case.py": file_hash(WM / "material_case.py"),
+            },
+            estimated_wind_bytes=6
+            * 69
+            * 35
+            * (10 * manifest["configuration"]["wind_analysis_s"] + 1)
+            + 131072,
+        )
+    return manifest
 
 
 def load_snapshot():
@@ -473,39 +579,19 @@ class NativeOutput:
 
     def __init__(self, path):
         with path.open("rb") as f:
-            kind, width, nc, nt, t0, dt = struct.unpack("<hhii2d", f.read(28))
-            if kind != 4 or not (0 < nc and 0 < nt and 0 < width <= 256 and dt > 0):
-                raise ValueError(
-                    "expected OpenFAST packed, extended-channel-name binary"
-                )
-            self.scale = np.fromfile(f, "<f4", nc)
-            self.offset = np.fromfile(f, "<f4", nc)
-            (desc_size,) = struct.unpack("<i", f.read(4))
-            f.seek(desc_size, 1)
-
-            def strings():
-                return [
-                    x.decode("ascii").strip()
-                    for x in np.fromfile(f, f"S{width}", nc + 1)
-                ]
-
-            self.names, self.units = strings(), strings()
-            self.header_bytes = f.tell()
+            (self.names, self.units, scale, offset, nt, t0, dt, self.header_bytes) = (
+                server.read_outb_header(f)
+            )
+        nc = len(scale)
         if path.stat().st_size != self.header_bytes + 2 * nt * nc:
             raise ValueError("incomplete native output")
-        if (
-            not np.isfinite(self.scale).all()
-            or not np.isfinite(self.offset).all()
-            or np.any(self.scale == 0)
-        ):
-            raise ValueError("invalid packed channel scaling")
+        self.scale = np.asarray(scale, dtype=np.float32)
+        self.offset = np.asarray(offset, dtype=np.float32)
         self.packed = np.memmap(
             path, "<i2", mode="r", offset=self.header_bytes, shape=(nt, nc)
         )
         self.time = t0 + dt * np.arange(nt)
         self.index = {name.replace("_", ""): i for i, name in enumerate(self.names[1:])}
-        if len(self.index) != nc or self.names[0] != "Time":
-            raise ValueError("ambiguous native channel headers")
 
     def read(self, names):
         indices = [self.index[n.replace("_", "")] for n in names]
@@ -514,17 +600,62 @@ class NativeOutput:
         ) / self.scale[indices]
 
 
-def check_record(out, seconds, transient):
-    import re
+def observation_nodes(out):
+    if "B1N1TDxr" in out.index:
+        return ("1", "2")
+    tip = max(int(m[1]) for n in out.names if (m := re.fullmatch(r"B1N(\d+)_?TDxr", n)))
+    return (f"{(tip + 1) // 2:03d}", f"{tip:03d}")
 
-    tip = max(
-        int(m.group(1)) for n in out.names if (m := re.fullmatch(r"B1N(\d+)_?TDxr", n))
-    )
-    tips = [f"B{b}N{tip:03d}_TDxr" for b in (1, 2, 3)]
+
+def stationarity(out, transient, tips):
+    width, count = STABILITY["window_s"], STABILITY["windows"]
+    tolerances = {
+        "RotSpeed": STABILITY["RotSpeed"],
+        **{n: STABILITY["BlPitch"] for n in ED_CHANNELS[2:]},
+        **{n: STABILITY["tip_TDxr"] for n in tips},
+    }
+    if out.time[-1] + 1e-5 < transient:
+        return {
+            "usable": False,
+            "reason": "startup_only",
+            "effective_samples": 0,
+            "required_transient_s": transient,
+            "available_s": float(out.time[-1]),
+        }
+    tail = out.read(list(tolerances))[(transient - width * count) * FS : transient * FS]
+    means = tail.reshape(count, width * FS, len(tolerances)).mean(axis=1)
+    ranges = dict(zip(tolerances, np.ptp(means, axis=0).tolist()))
+    checks = {n: value <= tolerances[n] for n, value in ranges.items()}
+    complete = bool(out.time[-1] + 2e-4 >= transient + EFFECTIVE)
+    usable = all(checks.values()) and complete
+    return {
+        "usable": usable,
+        "checks": checks,
+        "ranges": ranges,
+        "limits": tolerances,
+        "startup_window_means": dict(zip(tolerances, means.T.tolist())),
+        "reason": (
+            "stationarity_gate_failed"
+            if not all(checks.values())
+            else None if complete else "insufficient_effective_window"
+        ),
+        "start_sample": transient * FS,
+        "stop_sample_exclusive": (transient + EFFECTIVE) * FS,
+        "effective_samples": EFFECTIVE * FS if usable else 0,
+    }
+
+
+def check_record(out, seconds, transient):
+    nodes = observation_nodes(out)
+    compact = nodes == ("1", "2")
+    tip = int(nodes[-1])
+    tips = [f"B{b}N{nodes[-1]}_TDxr" for b in (1, 2, 3)]
+    node_fields = ("TDxr", "TDyr") if compact else FAMILIES
+    node_ids = nodes if compact else [f"{i:03d}" for i in range(1, tip + 1)]
     for b in (1, 2, 3):
-        for node in range(1, tip + 1):
-            for field in FAMILIES:
-                key = f"B{b}N{node:03d}{field}"
+        for node in node_ids:
+            for field in node_fields:
+                key = f"B{b}N{node}{field}"
                 if (
                     key not in out.index
                     or out.units[out.index[key] + 1] != NODE_UNITS[field]
@@ -535,7 +666,7 @@ def check_record(out, seconds, transient):
     np.testing.assert_allclose(
         out.time, np.arange(seconds * FS + 1) / FS, rtol=0, atol=2e-4
     )
-    signals = ED_CHANNELS + ACTUATORS + WIND_CHANNELS + tips
+    signals = ED_CHANNELS + ([] if compact else ACTUATORS + WIND_CHANNELS) + tips
     data = out.read(signals)
     if not np.isfinite(data).all():
         raise ValueError("nonfinite controls or tip channels")
@@ -550,15 +681,17 @@ def check_record(out, seconds, transient):
             "value": True,
             "axes": ["time", "blade", "node"],
             "shape": [len(out.time), 3, tip],
-            "scope": "ideal native output",
+            "scope": (
+                "selected middle and tip nodes" if compact else "ideal native output"
+            ),
         },
         "max_packing_step_by_node_field": {
             field: max(
-                float(1 / out.scale[out.index[f"B{b}N{n:03d}{field}"]])
+                float(1 / out.scale[out.index[f"B{b}N{n}{field}"]])
                 for b in (1, 2, 3)
-                for n in range(1, tip + 1)
+                for n in node_ids
             )
-            for field in FAMILIES
+            for field in node_fields
         },
         "channels_excluding_time": len(out.names) - 1,
         "samples": len(out.time),
@@ -566,41 +699,23 @@ def check_record(out, seconds, transient):
         "range_min_mean_max": ranges,
         "native_units": {
             n: out.units[out.index[n.replace("_", "")] + 1]
-            for n in signals + [f"B1N001_{f}" for f in FAMILIES]
+            for n in signals + [f"B1N{node_ids[0]}_{f}" for f in node_fields]
         },
     }
+    summary["window"] = stationarity(out, transient, tips)
     if seconds < transient + EFFECTIVE:
-        summary["window"] = {
-            "usable": False,
-            "reason": "startup_only",
-            "effective_samples": 0,
-        }
         return summary
-    means, checks = {}, {}
-    width, count = STABILITY["window_s"], STABILITY["windows"]
-    for name, tol in [
-        ("RotSpeed", STABILITY["RotSpeed"]),
-        *[(n, STABILITY["BlPitch"]) for n in ED_CHANNELS[2:]],
-        *[(n, STABILITY["tip_TDxr"]) for n in tips],
-    ]:
-        x = data[:, signals.index(name)]
-        tail = x[(transient - width * count) * FS : transient * FS]
-        means[name] = tail.reshape(count, width * FS).mean(axis=1).tolist()
-        checks[name] = bool(np.ptp(means[name]) <= tol)
-    summary["window"] = {
-        "usable": all(checks.values()),
-        "checks": checks,
-        "startup_window_means": means,
-        "start_sample": transient * FS,
-        "stop_sample_exclusive": (transient + EFFECTIVE) * FS,
-        "effective_samples": EFFECTIVE * FS if all(checks.values()) else 0,
-    }
     summary["effective_minute_means"] = {
         n: data[transient * FS : (transient + EFFECTIVE) * FS, signals.index(n)]
         .reshape(10, 60 * FS)
         .mean(axis=1)
         .tolist()
-        for n in ["RotSpeed", *ED_CHANNELS[2:], "Wind1VelX", *tips]
+        for n in [
+            "RotSpeed",
+            *ED_CHANNELS[2:],
+            *([] if compact else ["Wind1VelX"]),
+            *tips,
+        ]
     }
     return summary
 
@@ -608,7 +723,9 @@ def check_record(out, seconds, transient):
 def run_record(root, base, args, seed, case, order, seconds):
     rid = record_id(seed, case, order)
     target = root / "cases" / rid
-    files, _ = case_files(base, seed, case, order, seconds)
+    files, _ = case_files(
+        base, seed, case, order, seconds, getattr(args, "outputs", "full")
+    )
     for name, data in files.items():
         path = target / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -721,9 +838,9 @@ def cost_table(records, wind, full_wind, seconds):
         "native_seconds_per_record": seconds,
         "records": 21,
         "unique_winds": 3,
-        "wind_basis": "measured"
-        if full_wind
-        else "same grid; extrapolated by analysis length",
+        "wind_basis": (
+            "measured" if full_wind else "same grid; extrapolated by analysis length"
+        ),
         "one_full_wind_s": {"cpu": wind_cpu, "wall": wind_wall},
         "one_full_wind_bytes_with_aux": wind_bytes,
         "rows": rows,
@@ -735,6 +852,16 @@ def main(argv=None):
     group = parser.add_mutually_exclusive_group(required=True)
     for flag in ("plan", "pilot", "run"):
         group.add_argument("--" + flag, action="store_true")
+    group.add_argument("--export-bundle", type=Path, metavar="NEW_DIR")
+    group.add_argument("--analyse", type=Path, metavar="RESULTS")
+    parser.add_argument("--outputs", choices=server.SCOPES, default="full")
+    parser.add_argument(
+        "--short-seconds",
+        type=int,
+        choices=range(30, 61),
+        metavar="30..60",
+        help="export a startup-only validation bundle with short wind inputs",
+    )
     parser.add_argument("--confirm-full-run", action="store_true")
     parser.add_argument(
         "--output-root",
@@ -767,13 +894,32 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.run and not args.confirm_full_run:
         parser.error("--run requires --confirm-full-run")
-    if args.transient < 120 or not 1 <= args.jobs <= (4 if args.pilot else 16):
+    if args.short_seconds is not None and not args.export_bundle:
+        parser.error("--short-seconds requires --export-bundle")
+    if args.analyse:
+        if __package__:
+            from .operating_analysis import analyse_results
+        else:
+            from operating_analysis import analyse_results
+        analyse_results(args.analyse.resolve(strict=True))
+        return
+    if args.transient < 120 or not 1 <= args.jobs <= (
+        4 if args.pilot else (os.cpu_count() or 1)
+    ):
         parser.error("transient must be >= 120 s and the worker count within bounds")
     if len(set(args.pilot_orders)) != len(args.pilot_orders):
         parser.error("pilot grid orders must be distinct")
-    for name in ("archive", "controller", "openfast", "turbsim"):
+    if args.export_bundle and args.output_root:
+        parser.error("--export-bundle takes its own destination")
+    for name in (
+        ("archive",)
+        if args.export_bundle
+        else ("archive", "controller", "openfast", "turbsim")
+    ):
         setattr(args, name, getattr(args, name).resolve(strict=True))
-    root = args.output_root
+    if args.pilot or args.run:
+        server.check_controller(args.controller)
+    root = args.export_bundle or args.output_root
     if root is None:
         root = Path(tempfile.mkdtemp(prefix="wind-oma-")).resolve()
     else:
@@ -782,9 +928,15 @@ def main(argv=None):
             parser.error("choose a new directory outside both repositories")
         root.mkdir(parents=True, exist_ok=False)
     print(root, flush=True)
-    base = source_files(args.archive, args.controller)
-    manifest = plan(base, args)
-    save(root / "case_manifest.json", manifest)
+    base = source_files(args.archive, None if args.export_bundle else args.controller)
+    manifest = plan(base, args, root if args.export_bundle else None)
+    save(root / server.MANIFEST, manifest)
+    if args.export_bundle:
+        (root / server.CHECKSUM).write_text(
+            f"{file_hash(root / server.MANIFEST)}  {server.MANIFEST}\n",
+            encoding="ascii",
+        )
+        return
     if args.plan:
         return
     total = args.transient + EFFECTIVE
