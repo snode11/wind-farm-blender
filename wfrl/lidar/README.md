@@ -18,6 +18,8 @@ NREL / WFRL 公开扩展与开发机日常安装的版本、载荷及检查范�
 
 首交计算要求塔面和三片叶片均有非空的三角面索引，每个索引都落在对应表面的顶点范围内。缺少必需的面时，该束返回 `observed=false`，S1 状态为未知。独立的叶尖表面参考在末端轮廓边与变形塔面重叠的高度内取最短水平距离，轮廓部分高于塔顶时仍保留同高度的叶尖点和塔壁点。
 
+结构化设备报文由 [Molas CL 解码器](molas_cl.py) 单独处理。接收时钟必须严格递增。`Data_Index` 按模 256 判定新数据，相邻后继（含回绕）可直接接受；向前跳 2–127 号还需经过相应数量的 20 ms 周期。重复、倒序或时间不足的报文将 S1 标为未知。距可信进度达到完整计数周期时，先记下候选序号，再由相邻后继恢复。总线心跳 `BUS_Index` 单独记录。每束 DP 观测保留区间标识，缺少逐次命中时刻与叶片编号，`pairing_allowed` 为 `false`。
+
 S1/S2/S3 当前安装角为 10°/12°/14°。双束无效不能抑制 S1 报警；没有读数或报警不代表安全。保留缺失和过期语义，不用真值补齐。安装包中的 `assets/dual_beam/` 与 `assets/dual_beam_tls/` 共享 `assets/mappo/` 的原 40 Hz 源几何，不复制两份原始源。软件包可用不代表物理验收：两种方法状态仍为 REVIEW_ONLY / PENDING_ACCEPTANCE，高精度柔性叶尖反演、真实漏测率及保护延迟尚未完成。
 
 0.3.12 ZIP 内置记录的覆盖检查为：T1/T2/T3 有 33/33/28 次完整过叶，共 94/94 次均含同刻同叶片 S2/S3 配对，400 个有效配对采样；每次至少连续 3 个保存采样点。完整过叶按朝下 ±15° 的完整窗口统计，片段边界截断窗口不计入分母。该结果不表示每帧持续命中，也不要求 S1 在正常片段保持静默；S1 有效叶片首交报警逻辑原样保留。旧 B2/三束覆盖率结论属于另一合同和统计口径。
@@ -84,7 +86,7 @@ flowchart TD
 
 FAST 全局坐标为 x 下风、y 横风、z 向上。雷达原点 `O=(-2,0,87.6) m`；B1/B2/B3 从竖直向下朝负 x 偏转 `6.45°/8.5°/10.54°`，单位方向为 `d=(-sinθ,0,-cosθ)`。固定理想有效斜距范围为 5–100 m。
 
-`read_surface()` 要求有限、非空的顶点和有效多边形连接关系；偏移须递增、完整消耗连接数组，索引须在顶点范围内，文件声明的顶点数与多边形数须匹配。截断或不一致的表面拒绝读取。`first_hit()` 拒绝非有限坐标和非单位方向；合法射线无交点时返回 `None`。空表面不能产生叶尖参考点或碰撞排除证书。
+`read_surface()` 要求有限、非空的顶点和有效多边形连接关系。偏移须递增、完整消耗连接数组，索引须在顶点范围内，文件声明的顶点数与多边形数须匹配。`first_hit()` 要求有限坐标、单位方向和非空的整数三角面数组，每面恰有三个有效顶点索引。拓扑无效时抛出 `ValueError`，合法射线无交点时返回 `None`。
 
 ### 3.2 测距与简化估计分支
 
@@ -150,7 +152,7 @@ from pathlib import Path
 from wfrl.lidar.replay import ReplayPackage, ReplayReader
 
 root = Path.cwd()  # 从仓库根目录运行
-delivery = json.loads((root / "dist/lidar-delivery.json").read_text())
+delivery = json.loads((root / "dist/lidar-delivery.json").read_text(encoding="utf-8"))
 package = ReplayPackage.load(root / delivery["packages"]["normal"])
 reader = ReplayReader(package)
 sample = reader.at(reader.start_s + 8.0)
@@ -160,7 +162,7 @@ print(sample["statistics"])
 
 `at(t)` 返回 `time_s`、`motion`、`measurement`、`measurement_age_s`、`status` 和 `statistics`。不存在仍在有效保留期内的 B2 读数时，`measurement` 为 `None`，不是三个零值；过期后年龄仍可能保留供诊断。调用方应先检查 `measurement`，不能仅看年龄判断有效性。
 
-读取器对连续展开的转子方位、桨距和 RPM 线性插值，对 yaw 取最短圆周路径；机舱位置等附加字段沿用前一运动记录。测量和统计取目标时刻之前最近的累计状态，不在有效点之间插值补测。
+读取器对连续展开的转子方位、桨距和 RPM 线性插值，对 yaw 取最短圆周路径。机舱位置等附加字段沿用前一运动记录。测量和统计取请求时刻或此前最近的累计状态。请求早于片段起点时，返回起点运动、空测量与空前缀统计，即使首帧已有有效命中。
 
 ### 4.2 展示端接入约定
 
@@ -226,7 +228,7 @@ WFRL_TEST_OUTPUT="$review_output/edit-mode" "$blender_bin" --background --factor
 | `clearance_acceptance_regression.py` | 无效包清空、固定帧变速、保存重载、相机世界姿态 |
 | `clearance_edit_mode_regression.py` | 编辑模式旧文件加载、原网格与选择保留、非当前场景升级 |
 
-编辑模式回归支持 `WFRL_TEST_PACKAGE_ROOT`，值为包含 `wfrl_blender/` 的父目录，可用来检查解包后的实际 ZIP 或安装目录。源码通过不能替代安装版通过；界面可读性、实际镜头效果及鼠标操作还需要单独检查真实窗口。此处列出验证入口，不把文档整理视为重新执行了这些测试。
+编辑模式回归支持 `WFRL_TEST_PACKAGE_ROOT`，值为包含 `wfrl_blender/` 的父目录，可用来检查解包后的实际 ZIP 或安装目录。各项检查只适用于运行时加载的来源。界面可读性、实际镜头效果及鼠标操作需在真实窗口核对。
 
 ### 7.2 按故障所在层定位
 

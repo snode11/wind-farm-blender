@@ -66,7 +66,7 @@ Formal Training 运行独立的 `scripts/train/train_fastfarm.py`。其协作式
 
 `cleanup_confirmed=True` 要求状态为 `READY`、`STOPPED` 或 `FAILED`，无存活任务，停止线程已结束，进度读取器及所属资源均已释放。隔离 worker 跟踪暂存目录、其报告的直属 FAST.Farm 算例目录及 IPC 套接字。任一项清理失败时保留重试所需的资源，阻止复位与重设场景。FLORIS worker 退出时若 driver 关闭失败，也保留该 driver。
 
-重发 `run.stop` 会重试释放仍持有的资源。已有停止线程正在清理时，重复请求只回报当前状态。每个有效的 Stop 请求都会得到带递增 `state_revision` 的生命周期。失败作业清理成功后仍为 `FAILED`，此时允许复位或重新加载场景。排空期间只接受 `run.stop` 与 `session.sync`。
+重发 `run.stop` 会重试释放仍持有的资源。已有停止线程正在清理时，重复请求只回报当前状态。每个有效的 Stop 请求都会得到带递增 `state_revision` 的生命周期。失败作业清理成功后仍为 `FAILED`，Bridge 可接受 `run.reset` 或 `scene.load`。Blender 的 **Load & Validate Scene** 只在已连接、配置可编辑且前景任务允许时启用，失败后须先 **Reset** 回到 `READY` 再从面板加载。排空期间 Bridge 只接受 `run.stop` 与 `session.sync`。
 
 ### Windows 控制台与验证范围
 

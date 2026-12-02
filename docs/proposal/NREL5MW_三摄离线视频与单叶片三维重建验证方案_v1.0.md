@@ -26,7 +26,7 @@
 | 默认 C1/C2/C3 | 相对机舱固定的三摄布局，各路默认 1920×1080 | 相机世界外参随安装结构运动；叶根/中段/叶尖的连续取景不是三个位置都同时看见整片叶片 |
 | 同刻/序列原图采集 | `custom_camera_capture.py` 的显式时间表、同态三路 GPU 原图、相机与来源记录 | 依赖 window/screen、VIEW_3D 和 GPU；不是现成的纯后台采集入口 |
 | 既有单相机离线渲染 | `scripts/camera_video.py` 和 `scripts/blender/render_camera_video.py` 的生成链路 | 底层要求 `wfrl_nacelle_camera`；C1/C2/C3 使用 `wfrl_custom_camera`、`wfrl_custom_slot`，不能原样传入即称已接通 |
-| 视频编码和媒体检查 | `wfrl/camera_video/` 的编码、probe 和解码检查 | 三摄原图目录/元数据需适配；旧整包生成入口附带评分几何，不能直接成为算法数据包 |
+| 视频编码和媒体检查 | `wfrl/nrel_reconstruction/pack.py` 为三路原图分别调用 `wfrl.camera_video.media.encode_video()` | 单相机柔性回放包包含净空标签与参考几何。三摄适配器单独生成供重建读取的视频与标定等白名单文件 |
 | 柔性回放 | 现有保存数据及绝对时刻更新 | 原始 117–177 s、40 Hz 与 60 Hz 显示时间轴分别记录；不重跑 FAST.Farm/OpenFAST 或训练 |
 
 首选路线是 **共享时间表 → 现有三摄原图采集 → 各路图像序列适配 → 独立 MP4 编码 → 校验**。若采集运行环境或图像质量确实不满足需求，再适配后台离线渲染器的三摄入口；不同时建设两套完整视频系统。
@@ -76,7 +76,7 @@ MP4 解码按呈现顺序和实际 PTS 对应时间表，不按编码包顺序�
 | 恢复匹配 NREL 场景 | 现有 MAPPO/`farm_flex.py` 和三摄布局 | 记录实际模块路径、源码/数据/布局签名；确认无新增实验缺陷、无隐藏实体遮挡物 |
 | 时刻与相机标定 | `Capture`、`camera_projection.py` | 使用共享中心时间表；每个时刻导出实际画幅、K、CV 外参及有效状态 |
 | 原图采集 | `custom_camera_capture.py` | 在其支持的可见窗口环境离线依次采集三路；同一时刻不在切换相机间推进场景 |
-| 每路编码适配 | 现有 `encode_video` | 适配 `Cn/frame_*.png`、`frames.jsonl` 为每路帧布局和最小时间 CSV；遵守当前 15/20/25 fps 限制，其他帧率连同采样与所用封包/校验入口适配；不复制几何字段 |
+| 每路编码适配 | `pack.py` → `encode_video` | 每台相机的 `master_frames/` 链接到自己的 PNG 目录，`frames.csv` 只写 `frame_id`、`video_pts`。编码器逐张核对画幅并检查 MP4 轨道时长、容器时长与逐帧 PTS。适配器再核对每帧标定宽高与视频一致 |
 | 数据交接 | `wfrl/nrel_reconstruction/` 白名单导出 | 生成第 4 节规定的算法输入；内部来源和评分数据单独保存 |
 | 视频校验 | 既有媒体工具及 FFmpeg | 核验全部三路的实际帧数、PTS、尺寸与完整解码，并人工检查代表帧及目标过境片段 |
 | 评分真值出口 | 实际视频场景的 evaluated mesh 读取 | 在 t_ref 独立导出 T1/B1 的同态实际表面、对象变换和域说明；仅评分端可读，不交给算法 |

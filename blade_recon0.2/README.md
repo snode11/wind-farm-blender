@@ -48,7 +48,7 @@ texture/blade{1,2,3}_tex.png：每片叶片一张纹理图 → blender_view.py -
 | `preview.py` | 不依赖 Blender 的三维预览视频 |
 | `blender_view.py` | Blender 中逐帧播放重建结果，可叠加真值线框 |
 | `blender_export_cameras.py` | 从 Blender 场景导出 `cameras.json`，并换算到机组坐标系 |
-| `synth.py` | 自测用合成三路视频 + 真值（真值只写入 `truth.json`，重建程序不读取）；`--texture` 时带表面纹理和已知缺陷 |
+| `synth.py` | 生成三路合成视频，状态真值写入 `truth.json`。`--texture` 将缺陷描述写入同一 JSON，将反照率和高度图写入 `truth_texture.npz`。这些文件供独立评分使用 |
 | `atlas.py` | 叶片表面图集：行 = 展向 r，列 = 截面周线弧长；表面坐标 (r, c)；Blender UV |
 | `raster.py` | 三角形光栅化、z-buffer、带纹理渲染 |
 | `texture.py` | **v0.2**：视频像素 → 叶片表面纹理 |
@@ -58,15 +58,17 @@ texture/blade{1,2,3}_tex.png：每片叶片一张纹理图 → blender_view.py -
 
 ## 3. 用法
 
+以下命令从 `blade_recon0.2/` 执行。合成示例使用新的输入和输出目录。
+
 ```bash
 # 0) 安装位置可观性（不渲染，秒级）
 python coverage.py --back 6 --down 3 --pitch-down 45
 
 # 1) 自测：合成 20 s 三路视频 → 重建 → 评分 → 预览
-python synth.py   --out data/synth20 --seconds 20 --fps 10 --scale 0.25
-python recon.py   --data data/synth20 --out out/synth20 --overlay
-python evaluate.py --recon out/synth20/recon.json --truth data/synth20/truth.json --skip 50
-python preview.py --recon out/synth20/recon.json --truth data/synth20/truth.json --out out/synth20/preview.mp4
+python synth.py   --out data/new_synth20 --seconds 20 --fps 10 --scale 0.25
+python recon.py   --data data/new_synth20 --out out/new_synth20 --overlay
+python evaluate.py --recon out/new_synth20/recon.json --truth data/new_synth20/truth.json --skip 50
+python preview.py --recon out/new_synth20/recon.json --truth data/new_synth20/truth.json --out out/new_synth20/preview.mp4
 
 # 2) 你们的 Blender 视频
 blender 场景.blend --background --python blender_export_cameras.py -- \
@@ -75,7 +77,8 @@ blender 场景.blend --background --python blender_export_cameras.py -- \
 python recon.py --data <数据目录> --out <输出目录> [--masks <YOLO掩码根目录>] [--polarity bright]
 
 # 3) 表面纹理（v0.2；位姿不变，只做纹理）
-python texture.py --data <数据目录> --recon <输出目录>/recon.json [--exposure-ms <曝光>] [--skip 50]
+python texture.py --data <数据目录> --recon <输出目录>/recon.json \
+        [--masks <YOLO掩码根目录>] [--polarity bright] [--exposure-ms <曝光毫秒>] [--skip 50]
 python preview.py --recon <输出目录>/recon.json --texture <输出目录>/texture --out <输出目录>/preview_tex.mp4
 python preview.py --recon <输出目录>/recon.json --texture <输出目录>/texture --out <输出目录>/preview_tex_follow.mp4 \
         --follow-blade 1 --az 180 --el -10 --dist 25        # 跟拍叶片 1 外段
@@ -85,8 +88,8 @@ blender --python blender_view.py -- --recon <输出目录>/recon.json \
         [--truth truth.json] [--cameras <数据目录>/cameras.json] [--texture <输出目录>/texture]
 ```
 
-轮廓基线的 YOLO 掩码目录结构为 `<masks>/C1/000000.png …`，每帧一张二值图，可合并所有叶片。材料点对应另需核验固定 blade/face/bary 的可见性及同实例描述子支持；合并 occupancy 不能作为跨相机同材料身份的证明。
-没有掩码时，程序按天空背景自动阈值分割；近红外补光下叶片比天空亮，这时加 `--polarity bright`。
+静态轮廓输入的 YOLO 掩码按 `<masks>/C1/000000.png …` 存放，每帧一张与原图同尺寸的灰度 PNG。读入阈值为 127，二值图用 0 表示背景、255 表示叶片，可合并全部叶片。材料点对应另需核验固定 blade/face/bary 的可见性及同实例描述子支持。
+静态输入使用外部掩码时，重建与纹理命令都须用 `--masks` 指向同一组文件。使用自动分割时，两条命令采用相同极性，默认 `dark`，叶片比天空亮时均选 `--polarity bright`。动态包从清单读取逐帧掩码。
 
 ### 评分模型与样本身份
 
@@ -114,12 +117,11 @@ blender --python blender_view.py -- --recon <输出目录>/recon.json \
 | 截面网格误差（推断区） | 均值 16 cm，P95 56 cm，最大 1.2 m |
 | 气动不平衡（叶 1 注入 +0.6 m 挥舞） | 准确指向叶 1，幅值误差约 1% |
 
-**这些数字的适用范围**：合成数据使用的是同一个参数化模型，合成时只额外加了挥舞 2 阶分量；成像是理想针孔，没有运动模糊和镜头畸变。它们验证该合成配置下的管线与参数恢复，**不代表**在 Blender 柔性回放或实机上的精度。
-完整的算法说明、公式、插图和演示讲稿见 `docs/算法说明_三摄视频叶片三维重建_v0.2.md`。
+表中数据来自冻结的 **10 维轮廓拟合**。合成真值另外含二阶挥舞，采用无运动模糊和镜头畸变的理想针孔成像。当前 CLI 拟合 13 维状态，包含三片叶片各自的二阶挥舞。上述误差只适用于表中合成对象。[合成基线设置与测量](docs/算法说明_三摄视频叶片三维重建_v0.2.md#121-设置)
 
 ## 5. 关键发现：安装朝向决定能重建什么
 
-`coverage.py` 的结果（轮毂后 6 m、下 3 m）：
+`coverage.py` 的几何结果采用轮毂后 6 m、下 3 m 的安装位。下表的“可见”指叶片 1 截面中心投影落入至少一路画幅，未检验结构遮挡或像素支持。
 
 | 三路下俯角 | 一圈中能看到的最外截面 | 叶尖可见的方位角比例 |
 |---|---|---|
@@ -166,7 +168,7 @@ blender --python blender_view.py -- --recon <输出目录>/recon.json \
 
 缺陷位置统一用表面坐标表示：**(叶片, r, c)**，其中 r = 距转轴的展向半径，c = 从前缘量起的表面弧长，正值 = 背风面。
 
-`eval_texture.py` 从 `fusion_frames` 中有有效重建和匹配真值的帧确定叶片编号。配对需要唯一的帧号和一致的已提供时间戳。证据不足或循环位移冲突时，`blade_shift`、对应的重建叶片及其分数均为 `null`。覆盖率按整张图集落入真值物理范围的纹素中心计数，`observed_core_texels` 和 `total_core_texels` 分别保存已观测数和应评数。对比图与质心使用局部窗口。
+`eval_texture.py` 从 `fusion_frames` 中有有效重建和匹配真值的帧确定叶片编号。融合记录和重建均须提供有限时刻，真值提供时刻时一并核对，容差为 1 ns。只使用三份记录中帧号都唯一且循环位移可辨认的配对。证据不足或循环位移冲突时，`blade_shift`、对应的重建叶片及其分数均为 `null`。覆盖率按整张图集落入真值物理范围的纹素中心计数，`observed_core_texels` 和 `total_core_texels` 分别保存已观测数和应评数。对比图与质心使用局部窗口。
 
 **保存的合成样例**采用原分辨率 3264×2548，12 s / 10 fps，下俯 45°，含 6 个已知缺陷。下表对应保存结果及图像。该图集缺少 `fusion_frames`，无法用当前评分规则确认真值叶片编号。
 
@@ -189,4 +191,4 @@ blender --python blender_view.py -- --recon <输出目录>/recon.json \
 - **速度**：每帧约 4 s（CPU，原分辨率），属于离线处理；
 - `blender_view.py --texture` 的显示、保存与重开范围见[运行与输入验证](docs/接入与正确性验证.md)。健康模板候选使用独立原生文件；安装 reader 对该模板的兼容性须单独核验，不能混用两种显示证据。
 
-复现命令见算法说明附录 C。`data/synth_tex`（约 800 MB）没有放进交付包，需要用附录 C 的 `synth.py` 命令重新生成。
+仓库的 `data/synth_tex/` 保留标定、状态与缺陷真值、真值纹理，缺少三路原始视频。`out/synth_tex/` 包含可直接查看的保存结果。完整运行需在新目录生成配套输入。[参考命令与数据限制](docs/算法说明_三摄视频叶片三维重建_v0.2.md#附录-c参考运行命令与数据限制)
