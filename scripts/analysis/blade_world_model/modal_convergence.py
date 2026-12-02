@@ -79,7 +79,7 @@ def checked_materials(source, material_py):
     for name in CASES:
         zone, _, sign = name.partition("-")
         interval = ZONES.get(zone, ZONES["target"])
-        lines = original.read_text().splitlines(keepends=True)
+        lines = original.read_text(encoding="utf-8").splitlines(keepends=True)
         stations = material(lines, *interval, {"minus": -.01, "plus": .01, "": 0}[sign])
         payload = (data / f"material-{name}.dat").read_bytes()
         if "".join(lines).encode() != payload:
@@ -181,7 +181,7 @@ def native_run(executable, argument, cwd, timeout=None):
     env = dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1",
                VECLIB_MAXIMUM_THREADS="1")
     result = subprocess.run([str(executable), argument], cwd=cwd, capture_output=True,
-                            text=True, errors="replace", env=env, timeout=timeout)
+                            text=True, encoding="utf-8", errors="replace", env=env, timeout=timeout)
     elapsed = perf_counter() - start
     log = result.stdout + result.stderr
     if result.returncode or "FATAL ERROR" in log:
@@ -343,8 +343,8 @@ def collect(pairs):
 
 def archive_gate(source, archive, curvature_script, spans):
     reference = None
-    mesh_rows = json.loads((source/"mesh_sensitivity.json").read_text())
-    base = json.loads((source/"parked_modal_check.json").read_text())
+    mesh_rows = json.loads((source/"mesh_sensitivity.json").read_text(encoding="utf-8"))
+    base = json.loads((source/"parked_modal_check.json").read_text(encoding="utf-8"))
     curvature = load_module("archived_curvature", curvature_script)
     errors = {}
     def compare(name, value, target):
@@ -355,7 +355,8 @@ def archive_gate(source, archive, curvature_script, spans):
         for old in mesh_rows:
             p = old["order"]
             mesh = Mesh(1, p, old["refine"])
-            arrays = collect({c: parse_summary((source/f"single/{p}/{c}.sum.yaml").read_text()) for c in CASES})
+            arrays = collect({c: parse_summary((source/f"single/{p}/{c}.sum.yaml").read_text(encoding="utf-8"))
+                              for c in CASES})
             row, samples = analyze_mesh(arrays, mesh, spans[[0, -1]], reference)
             if reference is None:
                 reference = samples
@@ -377,23 +378,23 @@ def run_mesh(mesh, source, solver, jobs, raw, ref, spans, stations):
     single = source/"inputs/single"
     old = single/str(mesh.order)/"beam.dat"
     if mesh.members == 1 and mesh.quadrature == "trap" and mesh.refine == (mesh.order-3)//2 and old.exists():
-        beam = old.read_text()
+        beam = old.read_text(encoding="utf-8")
     else:
-        beam = mesh.geometry((single/"11/beam.dat").read_text())
+        beam = mesh.geometry((single/"11/beam.dat").read_text(encoding="utf-8"))
     grid = integration(mesh, spans, stations)
     if raw:
         deck = raw/"inputs/single"/mesh.name/"beam.dat"
         deck.parent.mkdir(parents=True, exist_ok=True)
-        deck.write_text(beam)
+        deck.write_text(beam, encoding="utf-8")
     def run(case):
         with TemporaryDirectory(prefix="parked-bd-") as tmp:
             path = Path(tmp)
-            (path/PRIMARY).write_text(beam)
+            (path/PRIMARY).write_text(beam, encoding="utf-8")
             (path/PROPERTIES).write_bytes((single/f"material-{case}.dat").read_bytes())
             (path/"case.dvr").write_bytes((single/"case.dvr").read_bytes())
             secs, log = native_run(solver, "case.dvr", path)
             summary, = path.glob("*.sum.yaml")
-            data = summary.read_text()
+            data = summary.read_text(encoding="utf-8")
             sizes = [int(n) for n in re.findall(r"^Init_QP_E\d+:\s*#\s*(\d+)", data, re.M)]
             if len(sizes) != mesh.members or sum(sizes) != grid["quadrature_points"]:
                 raise ValueError(f"unexpected native quadrature dimensions {sizes}")
@@ -438,8 +439,8 @@ def main():
         with ZipFile(args.archive) as z:
             z.extractall(src)
         materials = checked_materials(src, args.material_script)
-        spans = geometry_spans((src/"inputs/single/5/beam.dat").read_text())
-        lines = (src/"inputs/single/material-healthy.dat").read_text().split("DISTRIBUTED PROPERTIES")[1]
+        spans = geometry_spans((src/"inputs/single/5/beam.dat").read_text(encoding="utf-8"))
+        lines = (src/"inputs/single/material-healthy.dat").read_text(encoding="utf-8").split("DISTRIBUTED PROPERTIES")[1]
         stations = np.array([float(line) for line in lines.splitlines() if re.fullmatch(r"\s*[\d.]+\s*", line)])
         if len(stations) != 49:
             raise ValueError("expected 49 material stations")
@@ -462,7 +463,7 @@ def main():
                   "beta", data["beta_change_pct"][:2, 1], flush=True)
             write_json(args.output, result)
             return data
-        old_meshes = json.loads((src/"mesh_sensitivity.json").read_text())
+        old_meshes = json.loads((src/"mesh_sensitivity.json").read_text(encoding="utf-8"))
         p_rows = []
         for old in old_meshes:
             mesh = Mesh(1, old["order"], old["refine"])
@@ -470,7 +471,8 @@ def main():
             if data is None:
                 raise RuntimeError(f"archived mesh rejected: {mesh}")
             # Verify all seven fresh native K/M results against their archived counterparts.
-            arrays = collect({c: parse_summary((src/f"single/{mesh.order}/{c}.sum.yaml").read_text()) for c in CASES})
+            arrays = collect({c: parse_summary((src/f"single/{mesh.order}/{c}.sum.yaml").read_text(encoding="utf-8"))
+                              for c in CASES})
             archived, _ = analyze_mesh(arrays, mesh, [0, 1], ref)
             for key in ("healthy_Hz", "cos2", "cos4", "beta_change_pct"):
                 np.testing.assert_allclose(data[key], archived[key], rtol=1e-6, atol=1e-12)

@@ -586,7 +586,7 @@ def main(argv=None):
         ):
             parser.error("choose a results directory separate from the exported inputs")
         root.mkdir(parents=True, exist_ok=True)
-        with (root / ".lock").open("a") as lock:
+        with (root / ".lock").open("a", encoding="utf-8") as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:

@@ -48,11 +48,11 @@ class Blade:
 
     @classmethod
     def read(cls, primary, material):
-        geo = primary.read_text().splitlines()
+        geo = primary.read_text(encoding="utf-8").splitlines()
         count = int(next(s.split()[0] for s in geo if " kp_total " in s))
         start = next(i for i, s in enumerate(geo) if s.lstrip().startswith("kp_xr")) + 2
         points = np.loadtxt(geo[start:start + count])
-        rows = material.read_text().splitlines()
+        rows = material.read_text(encoding="utf-8").splitlines()
         n = int(next(s.split()[0] for s in rows if " station_total " in s))
         start = next(i for i, s in enumerate(rows) if "DISTRIBUTED PROPERTIES" in s) + 1
         data = [np.fromstring(s.split("!")[0].replace("D", "E"), sep=" ")
@@ -379,7 +379,7 @@ def archive_reference(root, order, mesh):
     def load(case):
         path = folder / (case + ".sum.yaml")
         hashes[str(path.relative_to(root))] = digest(path)
-        lines = path.read_text().splitlines()
+        lines = path.read_text(encoding="utf-8").splitlines()
         matrices = []
         for key in ("K_BD", "M_BD"):
             pos = next(i for i, row in enumerate(lines) if row.startswith(key + ":"))
@@ -461,7 +461,7 @@ def run_reference(args):
         geometry = src / "11/beam.dat"
         material = src / "material-healthy.dat"
         ed = root / "inputs/rotor/FarmInputs/NRELOffshrBsline5MW_Onshore_ElastoDyn_8mps.dat"
-        ed_text = ed.read_text()
+        ed_text = ed.read_text(encoding="utf-8")
         radius = float(re.search(r'^\s*(\S+)\s+HubRad\s', ed_text, re.M)[1])
         cone = float(re.search(r'^\s*(\S+)\s+PreCone\(1\)\s', ed_text, re.M)[1])
         blade = Blade.read(geometry, material)
@@ -510,7 +510,7 @@ def run_reference(args):
         if (root / "single" / str(args.native_order)).is_dir():
             references[f"archive-p{args.native_order}"] = archive_reference(root, args.native_order, mesh)
         if args.convergence_json.exists():
-            fn = json.loads(args.convergence_json.read_text())
+            fn = json.loads(args.convergence_json.read_text(encoding="utf-8"))
             recommended = fn.get("convergence", {}).get("recommended")
             grids = fn.get("grids", {})
             selected = [key for key, grid in grids.items() if grid["mesh"]["order"] == args.native_order
@@ -593,7 +593,7 @@ def main():
         p.error("subdivisions must increase")
     output = run_reference(args)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(output, indent=1, ensure_ascii=False, allow_nan=False) + "\n")
+    args.output.write_text(json.dumps(output, indent=1, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
     if args.plot:
         with tempfile.TemporaryDirectory(prefix="beam-figure-") as cfg:
             os.environ.setdefault("MPLCONFIGDIR", cfg)

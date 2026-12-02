@@ -116,7 +116,7 @@ class WorldModel:
                "VECLIB_MAXIMUM_THREADS": "1"}
         args = [self.binary, "--world-model", mode, self.path, str(h),
                 sample.driver_file, result, *extra]
-        proc = subprocess.run(args, cwd=self.work, env=env, capture_output=True, text=True)
+        proc = subprocess.run(args, cwd=self.work, env=env, capture_output=True, text=True, encoding="utf-8")
         if proc.returncode or not result.is_file():
             if mode in ("infer", "infer-delta") and "stiffness inversion did not converge" in proc.stderr:
                 raise InversionDidNotConverge(f"{mode} did not converge for {sample.driver_file.name}")
@@ -466,8 +466,8 @@ def compute(data, binary, model_path, archive):
         headers = set()
         for root, tags in variants.items():
             for tag in tags:
-                with bundle.open(f"{root}/{tag}/native.out") as stream:
-                    headers.add(tuple(stream.readline().decode().split()))
+                with ZipFile.open(bundle, f"{root}/{tag}/native.out") as stream:
+                    headers.add(tuple(stream.readline().decode("utf-8").split()))
         angles["native_headers"] = sorted(headers)
         angles["driver_header"] = ["Time", *model.inputs]
         blade = {"record_fields": ["estimated_h_pct", "signed_error_pp", "bound"],

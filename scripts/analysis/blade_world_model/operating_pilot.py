@@ -512,7 +512,7 @@ def measured(binary, inp, success):
             raise
     elapsed = time.monotonic() - start
     after = load_snapshot()
-    msg = log.read_text(errors="replace")
+    msg = log.read_text(encoding="utf-8", errors="replace")
     if proc.returncode or success not in msg:
         raise RuntimeError(f"{inp.name}: {msg[-3500:]}")
     return {

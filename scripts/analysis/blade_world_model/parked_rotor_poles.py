@@ -49,7 +49,7 @@ class Spectrum:
 
 
 def read_lin(path):
-    with path.open() as stream:
+    with path.open(encoding="utf-8") as stream:
         for line in stream:
             if "Rotor Speed:" in line and float(line.split(":")[1].split()[0]) != 0:
                 raise ValueError("expected parked rotor")
@@ -257,7 +257,7 @@ def run_case(case, mesh, src, base, raw, solver, timeout=None):
         root = Path(tmp)
         shutil.copytree(base, root, dirs_exist_ok=True)
         fst, ed = root/FST, root/ED
-        fst_text = parked_fields(fst.read_text(), dict(
+        fst_text = parked_fields(fst.read_text(encoding="utf-8"), dict(
             TMax=.0025, DT=.00125, CompElast=2, CompInflow=0, CompAero=0, CompServo=0,
             CompHydro=0, CompSub=0, CompMooring=0, CompIce=0, Gravity=0, DT_Out=.00125,
             Linearize="True", CalcSteady="False", NLinTimes=1, LinTimes=.00125, LinInputs=0,
@@ -265,21 +265,21 @@ def run_case(case, mesh, src, base, raw, solver, timeout=None):
         for b in (1, 2, 3):
             material = f"B{b}_material.dat"
             geometry = f"B{b}_geometry.dat"
-            template = (base/BASE/"B1_geometry.dat").read_text()
+            template = (base/BASE/"B1_geometry.dat").read_text(encoding="utf-8")
             if mesh != single.Mesh(1, 5, 1):
                 template = mesh.geometry(template)
             geo = single.field(template, "BldFile", f'"{material}"')
-            (root/BASE/geometry).write_text(geo)
+            (root/BASE/geometry).write_text(geo, encoding="utf-8")
             variant = "target-"+case.sign if b == case.blade and case.sign in SIGN else "healthy"
             (root/BASE/material).write_bytes((src/f"inputs/single/material-{variant}.dat").read_bytes())
             fst_text = single.field(fst_text, f"BDBldFile({b})", f'"../{BASE}/{geometry}"')
-        fst.write_text(fst_text)
-        ed_text = parked_fields(ed.read_text(), {
+        fst.write_text(fst_text, encoding="utf-8")
+        ed_text = parked_fields(ed.read_text(encoding="utf-8"), {
             "Azimuth": case.angle, "RotSpeed": 0, "GenDOF": False, "YawDOF": False,
             "DrTrDOF": case.lock != "drivetrain", "TwFADOF1": case.lock != "tower",
             "TwSSDOF1": case.lock != "tower", "TwFADOF2": False, "TwSSDOF2": False,
             **{f"BlPitch({b})": 0 for b in (1, 2, 3)}})
-        ed.write_text(ed_text)
+        ed.write_text(ed_text, encoding="utf-8")
         if raw:
             # Overlay on the common archived deck, preserving exact per-case input bytes.
             for file in root.rglob("*"):
@@ -303,7 +303,7 @@ def run_case(case, mesh, src, base, raw, solver, timeout=None):
 
 
 def check_archive(src, results):
-    old = json.loads((src/"parked_rotor_check.json").read_text())["data"]
+    old = json.loads((src/"parked_rotor_check.json").read_text(encoding="utf-8"))["data"]
     reference = read_lin(src/"rotor/healthy.lin").band()
     translated = np.array([b > 0 and k[0] == "t" for b, _, k in reference.keys])
     if translated.sum() != 45:
@@ -448,17 +448,17 @@ def main():
                     z.extract(name, src)
         base = baseline_inputs(src, args.recovery)
         if fine:
-            data = json.loads(args.reference.read_text())
+            data = json.loads(args.reference.read_text(encoding="utf-8"))
             rec = data["convergence"]["recommended"]
             if not rec:
                 raise ValueError("single-blade comparison did not establish a converged reference")
             mesh = single.Mesh(**data["grids"][rec]["mesh"])
-        edges = single.geometry_spans((src/"inputs/single/5/beam.dat").read_text())[mesh.keypoints()]
+        edges = single.geometry_spans((src/"inputs/single/5/beam.dat").read_text(encoding="utf-8"))[mesh.keypoints()]
         if args.raw:
             shutil.copytree(base, args.raw/"inputs/rotor", dirs_exist_ok=True)
         cases = rotor_cases(fine)
         spectra = {}
-        version = subprocess.check_output([str(args.solver), "-v"], cwd=src, text=True)
+        version = subprocess.check_output([str(args.solver), "-v"], cwd=src, text=True, encoding="utf-8")
         header = dict(mesh=single.asdict(mesh), solver=str(args.solver.resolve()),
                       solver_banner=re.search(r"OpenFAST-v\S+", version)[0], runtime=single.runtime(), seconds={},
                       material_sha256={name: single.sha256((src/f"inputs/single/material-{name}.dat").read_bytes()).hexdigest()

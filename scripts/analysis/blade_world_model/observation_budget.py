@@ -177,7 +177,7 @@ def native_signals(bundle, recovery, work):
     records = []
 
     def from_zip(name, channels=tuple(UNITS)):
-        with bundle.open(name) as raw, io.TextIOWrapper(raw, encoding="utf-8") as stream:
+        with ZipFile.open(bundle, name) as raw, io.TextIOWrapper(raw, encoding="utf-8") as stream:
             return native_trace(stream, channels)
 
     def add(group, tag, low, high, left, right, base, baseline="healthy", scope="whole"):
@@ -336,7 +336,7 @@ def native_camera_check(bundle, group, trajectory):
     traces = {}
     for p, tag in tags.items():
         name = f"fixed/reference/{tag}.out" if fixed else f"{group}/{tag}/native.out"
-        with bundle.open(name) as raw, io.TextIOWrapper(raw, encoding="utf-8") as stream:
+        with ZipFile.open(bundle, name) as raw, io.TextIOWrapper(raw, encoding="utf-8") as stream:
             trace = native_trace(stream, channels)
         traces[p] = CubicSpline(trajectory[0], np.column_stack([trace[c] for c in channels]))(times)
     _, v, j = camera_sample(trajectory, fps)
@@ -382,8 +382,8 @@ def camera_budget(bundle, binary, model, work):
             healthy = np.loadtxt(stream)
         pair = []
         for sign in ("plus", "minus"):
-            with bundle.open(f"{group}/{sign}{p}/drivers.tsv") as stream:
-                if stream.readline().decode().split() != names:
+            with ZipFile.open(bundle, f"{group}/{sign}{p}/drivers.tsv") as stream:
+                if stream.readline().decode("utf-8").split() != names:
                     raise ValueError("driver header mismatch")
                 values = np.loadtxt(stream)
             np.testing.assert_array_equal(healthy[:, 0], values[:, 0])

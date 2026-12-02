@@ -77,8 +77,8 @@ def extract_inputs(root, archive, backup):
         for case in ["healthy", *(z + s for z in ZONES for s in ("-minus", "-plus"))]:
             name = "material-" + case + ".dat"
             (root / name).write_bytes(source.read("inputs/single/" + name))
-    common = (root / "material-healthy.dat").read_text().split()
-    if any((root / "rotor" / name).read_text().split() != common for name in MAT):
+    common = (root / "material-healthy.dat").read_text(encoding="utf-8").split()
+    if any((root / "rotor" / name).read_text(encoding="utf-8").split() != common for name in MAT):
         raise ValueError("all three blades must have the archived healthy material input")
     return origins
 
@@ -159,7 +159,7 @@ def run_case(job, root, executable, check_angle, initial_angle, check_damage, an
         work = Path(name)
         shutil.copytree(root / "rotor", work, dirs_exist_ok=True)
         shutil.copyfile(root / ("material-" + case + ".dat"), work / MAT[0])
-        ed = (work / ED).read_text()
+        ed = (work / ED).read_text(encoding="utf-8")
         cone = np.deg2rad(float(field(ed, "PreCone(1)")))
         if float(field(ed, "HubRad")) != 1.5 or any(float(field(ed, f"PreCone({i})")) != -2.5
                                                      for i in (1, 2, 3)):
@@ -170,7 +170,7 @@ def run_case(job, root, executable, check_angle, initial_angle, check_damage, an
         for primary in BD:
             configure(work / primary, dict(order_elem=order, refine=refine, RotStates="True",
                                            QuasiStaticInit="True", SumPrint="False", NNodeOuts=0))
-        dt = float(field((work / FST).read_text(), "DT"))
+        dt = float(field((work / FST).read_text(encoding="utf-8"), "DT"))
         later = int(round(check_angle / (6 * rpm * dt))) * dt
         check = (case == "healthy" or check_damage) and check_angle > 0
         stop = max(dt, later if check else dt)
@@ -182,7 +182,7 @@ def run_case(job, root, executable, check_angle, initial_angle, check_damage, an
         hashes = {file: digest(work / file) for file in (FST, ED, *BD, *MAT, *PASSIVE)}
         start = time.perf_counter()
         proc = subprocess.run([str(executable), Path(FST).name], cwd=(work / FST).parent,
-                              capture_output=True, text=True, env={**os.environ, **SINGLE_THREAD})
+                              capture_output=True, text=True, encoding="utf-8", env={**os.environ, **SINGLE_THREAD})
         elapsed = time.perf_counter() - start
         log = proc.stdout + proc.stderr
         if proc.returncode or "OpenFAST terminated normally" not in log:
@@ -236,8 +236,8 @@ def group_results(data, cases):
 
 
 def compare_results(model_path, native_path):
-    model = json.loads(model_path.read_text())
-    native = json.loads(native_path.read_text())
+    model = json.loads(model_path.read_text(encoding="utf-8"))
+    native = json.loads(native_path.read_text(encoding="utf-8"))
     if model["archive_sha256"] != native["archive_sha256"]:
         raise ValueError("Python and OpenFAST results use different input archives")
     by_rpm = {row["rpm"]: row for row in model["results"]}
@@ -301,7 +301,7 @@ def main():
         output = compare_results(args.model_json, args.native_json)
         path = args.output or EVIDENCE / "comparison.json"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(output, indent=1, ensure_ascii=False, allow_nan=False) + "\n")
+        path.write_text(json.dumps(output, indent=1, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
         return
     args.output = args.output or EVIDENCE / "rotating.json"
     if any(x <= 0 for x in args.rpms) or any(x < 2 for x in args.orders):
@@ -310,7 +310,8 @@ def main():
     if len(refines) != len(args.orders) or min(refines) < 1 or not 0 <= args.azimuth_check_deg <= 360:
         p.error("invalid refinement list or azimuth")
     executable = args.openfast.resolve()
-    version = subprocess.check_output([str(executable), "-v"], text=True, env={**os.environ, **SINGLE_THREAD})
+    version = subprocess.check_output([str(executable), "-v"], text=True, encoding="utf-8",
+                                      env={**os.environ, **SINGLE_THREAD})
     tag = re.search(r'^\s*(OpenFAST-v\S+)', version, flags=re.M)[1]
     if not tag.startswith("OpenFAST-v3.5.3"):
         p.error("the RotStates transport convention is specific to OpenFAST 3.5.3")
@@ -333,7 +334,7 @@ def main():
                   frequency_definition="abs(pole)/(2*pi); native material damping", blade_order=[1, 2, 3],
                   modes=["flap1", "edge1", "flap2", "edge2"], runs=[r[1] for r in results.values()], groups=groups)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(output, ensure_ascii=False, allow_nan=False, indent=1) + "\n")
+    args.output.write_text(json.dumps(output, ensure_ascii=False, allow_nan=False, indent=1) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

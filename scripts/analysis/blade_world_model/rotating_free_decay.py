@@ -137,7 +137,7 @@ def write_deck(root, files):
 def native(root, executable, filename, timeout=None):
     start = perf_counter()
     result = subprocess.run([str(executable), filename], cwd=root, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, text=True, errors="replace",
+                            stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                             env={**os.environ, **THREADS}, timeout=timeout)
     elapsed = perf_counter() - start
     if result.returncode or "OpenFAST terminated normally" not in result.stdout:
@@ -485,7 +485,7 @@ def compare(runs, local_refs, sources):
 
 def solver_identity(solver):
     with tempfile.TemporaryDirectory(prefix="decay-version-") as cwd:
-        version = subprocess.check_output([str(solver), "-v"], cwd=cwd, text=True,
+        version = subprocess.check_output([str(solver), "-v"], cwd=cwd, text=True, encoding="utf-8",
                                           env={**os.environ, **THREADS})
     tag = re.search(r"^\s*(OpenFAST-v\S+)", version, re.M)
     if not tag or not tag[1].startswith("OpenFAST-v3.5.3"):
