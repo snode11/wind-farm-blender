@@ -434,9 +434,11 @@ def _saved_value(value):
 class _ViewSwitchState:
     """Restore the panel's camera, output, visibility and viewport writes on failure."""
     def __init__(self, scene):
-        from ..cameras import demo_view_areas
+        from ..cameras import _layout_values, demo_view_areas
         self.scene = scene
         self.attributes, self.camera_properties, self.created = [], [], []
+        self.created_data = []
+        self.deferred = False
         self.remember(scene, ('camera',))
         self.remember(scene.render, ('resolution_x', 'resolution_y', 'pixel_aspect_x', 'pixel_aspect_y'))
         names = ['wfrl_camera', 'wfrl_clearance_turbine', 'wfrl_farm_view',
@@ -447,12 +449,14 @@ class _ViewSwitchState:
             else:
                 self.remember(scene, (name,))
         self.properties = {name: (name in scene, _saved_value(scene.get(name))) for name in names}
+        self.viewports = {}
         for area in demo_view_areas(scene):
             space = area.spaces.active
-            self.remember(space, ('use_local_camera', 'camera', 'show_region_ui'))
-            if space.region_3d is not None:
-                self.remember(space.region_3d, ('view_perspective', 'view_camera_zoom'))
-                self.remember(space.region_3d, ('view_camera_offset',), copy=True)
+            self.viewports[area.as_pointer()] = dict(
+                area=area,
+                space=_layout_values(space, ('use_local_camera', 'camera', 'show_region_ui')),
+                region=_layout_values(space.region_3d,
+                                      ('view_perspective', 'view_camera_zoom', 'view_camera_offset')))
         self.preview = farm_flex.active_for(scene)
         self.visibility = []
         if self.preview is not None:
@@ -478,6 +482,16 @@ class _ViewSwitchState:
                                    'show_passepartout', 'passepartout_alpha'))
         self.camera_properties.append((camera, {key: _saved_value(camera[key]) for key in camera.keys()}))
 
+    def bind_layout_rollback(self, before):
+        """Restore recreated areas by their layout rectangles and other views by their original handles."""
+        for saved in before:
+            view = self.viewports.pop(saved['pointer'], None)
+            if view is not None:
+                saved['space'].update(view['space'])
+                saved['region'].update(view['region'])
+        self.deferred = True
+        return self.restore
+
     def restore(self):
         errors = []
 
@@ -494,6 +508,16 @@ class _ViewSwitchState:
                 attempt(lambda name=name: self.scene.__delitem__(name))
         for owner, name, value in self.attributes:
             attempt(lambda owner=owner, name=name, value=value: setattr(owner, name, value))
+        for view in self.viewports.values():
+            try:
+                if view['area'].type != 'VIEW_3D':
+                    continue
+                space = view['area'].spaces.active
+            except ReferenceError:
+                continue
+            for owner, values in ((space, view['space']), (space.region_3d, view['region'])):
+                for name, value in values.items():
+                    attempt(lambda owner=owner, name=name, value=value: setattr(owner, name, value))
         for camera, properties in self.camera_properties:
             for key in set(camera.keys()) - properties.keys():
                 attempt(lambda key=key: camera.__delitem__(key))
@@ -513,17 +537,26 @@ class _ViewSwitchState:
                     clearance_replay._READERS.pop(key, None)
                 else:
                     clearance_replay._READERS[key] = self.reader
-        for camera in self.created:
-            data = camera.data
-            attempt(lambda camera=camera: bpy.data.objects.remove(camera, do_unlink=True))
-            if data.users == 0:
-                attempt(lambda data=data: bpy.data.cameras.remove(data))
+        attempt(self._release_created_cameras)
         if errors:
             raise RuntimeError('视图恢复失败：' + '; '.join(errors))
 
+    def _release_created_cameras(self):
+        while self.created:
+            camera = self.created[-1]
+            data = camera.data
+            bpy.data.objects.remove(camera, do_unlink=True)
+            self.created.pop()
+            self.created_data.append(data)
+        while self.created_data:
+            data = self.created_data[-1]
+            if data.users == 0:
+                bpy.data.cameras.remove(data)
+            self.created_data.pop()
+
 
 def _view_failed(operator, state, error):
-    if state is not None:
+    if state is not None and not state.deferred:
         try:
             state.restore()
         except Exception as exc:
@@ -670,7 +703,8 @@ class WFRL_OT_FarmSplitView(bpy.types.Operator):
                 if result != {'FINISHED'}:
                     raise RuntimeError('风场视角切换已取消')
                 cameras.set_view_layout(context, 'DUAL', camera_names=(
-                    scene.camera.name, 'WFRL.Camera.T1.FrontQuarter'))
+                    scene.camera.name, 'WFRL.Camera.T1.FrontQuarter'),
+                    bind_rollback=state.bind_layout_rollback)
         except Exception as exc:
             return _view_failed(self, state, exc)
         return {'FINISHED'}

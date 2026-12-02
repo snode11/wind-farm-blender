@@ -391,7 +391,9 @@ T1/T2/T3 Down 和 C1/C2/C3 观察都使用 Blender 相机视图。三相机的�
 
 Formal Training 的工作区后端在 POSIX 上只向训练主进程发送 SIGINT，CLI 在完整更新边界保存后退出，关闭定期保存也不影响中断保存；超时后终止所属进程树并复核退出码。任务可为 `STOPPED` 或 `FAILED`，清理是否确认另行判断。Windows 的 CTRL_BREAK 发送失败会进入终止流程，注明“应用层收尾未确认”；Windows 实机尚未验证，见[正式进程停止合同](docs/development/BlenderBridge协议.md#正式训练的停止与清理)。
 
-连接收到 fatal 后不再接纳新快照／训练统计，可发送的可靠事件在恢复后补发，事件等待年龄包含断线时间；不可编码的超限帧会丢弃，详见[队列与恢复](docs/development/BlenderBridge协议.md#消息队列与连接恢复)。超速 `block` 是监测事件，不会停止训练或改动作／奖励；Formal CLI 采样不调用该监测，见[安全监测范围](docs/training/MAPPO_SETUP.md#安全监测的范围)。
+连接收到 fatal 后不再接纳新快照／训练统计，可发送的可靠事件在恢复后补发，事件等待年龄包含断线时间。队列暂满时延后快照和训练统计。单帧超过协议上限或发送队列总容量时，Bridge 丢弃该帧并尝试报告 `FRAME_TOO_LARGE`。[队列与恢复](docs/development/BlenderBridge协议.md#消息队列与连接恢复)
+
+超速 `block` 是监测事件，不会停止训练或改动作／奖励。Formal CLI 采样不调用该监测。[安全监测范围](docs/training/MAPPO_SETUP.md#安全监测的范围)
 
 代码结构、启动器生命周期、[数据合同及回归入口见实现与维护](blender_frontend/README.md)。源码或打包资源改变后，需重建并安装匹配 ZIP；安装版不会自动读取当前工作区的扩展修改。
 

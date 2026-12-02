@@ -613,13 +613,13 @@ def test_command_rejection_overflow_is_retained_and_delivered_after_resume():
         cleanup(session, server, peer)
 
 
-@pytest.mark.parametrize('queue_bytes', [450, 2 * 1024 * 1024])
-def test_reset_discards_unsent_and_deferred_observations_from_previous_run(queue_bytes):
+@pytest.mark.parametrize('deferred', [False, True], ids=['pending', 'deferred'])
+def test_reset_discards_unsent_and_deferred_observations_from_previous_run(deferred):
     session = BackendSession(scene(), max_events=4)
     session.status = 'STOPPED'
     session.mode = 'interactive_training'
     session.run_id = 'previous-run'
-    server = BridgeServer(port=0, session=session, max_queue_bytes=queue_bytes)
+    server = BridgeServer(port=0, session=session)
     peer = Peer(server)
     try:
         peer.connect()
@@ -631,10 +631,15 @@ def test_reset_discards_unsent_and_deferred_observations_from_previous_run(queue
         session.emit('snapshot', telemetry)
         session.emit('training_stats', interactive_progress(snapshot(1), session.run_id, 2))
         peer.poll()
-        if queue_bytes == 450:
+        assert {item['kind'] for item in server.pending} == {'snapshot', 'training_stats'}
+        if deferred:
+            server.max_queue_bytes = server.pending_bytes
+            server._send('error', dict(code='PRIORITY', message='Priority before reset', fatal=False))
             assert {key[0] for key in server._deferred} == {'snapshot', 'training_stats'}
-        else:
-            assert {item['kind'] for item in server.pending} == {'snapshot', 'training_stats'}
+            assert [item['kind'] for item in server.pending] == ['error']
+            slow.allowance = None
+            server._flush()
+            slow.allowance = 0
         peer.command('run.reset')
         wait_for(lambda: (server.poll() or server.guard.last_sequence == peer.command_sequence))
         assert session.status == 'READY'
@@ -645,7 +650,8 @@ def test_reset_discards_unsent_and_deferred_observations_from_previous_run(queue
         peer.until(lambda items: any(m['type'] == 'lifecycle' and m['payload']['run_status'] == 'READY'
                                     for m in items))
         peer.settle()
-        assert [m['type'] for m in peer.messages] == ['lifecycle']
+        expected_prefix = [('error', 'PRIORITY')] if deferred else []
+        assert [(m['type'], m['payload'].get('code')) for m in peer.messages] == expected_prefix + [('lifecycle', None)]
     finally:
         cleanup(session, server, peer)
 

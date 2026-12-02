@@ -4,6 +4,8 @@ from unittest.mock import Mock
 
 import pytest
 
+from wfrl_blender.cameras import _layout_values
+
 
 class Scene(dict):
     def as_pointer(self):
@@ -52,6 +54,7 @@ def views(frontend_module, stub_module, monkeypatch):
     region = NS(view_perspective='PERSP', view_camera_zoom=12., view_camera_offset=(.1, .2))
     space = NS(use_local_camera=True, camera=objects[names[1]], region_3d=region)
     area = NS(type='VIEW_3D', spaces=NS(active=space))
+    area.as_pointer = lambda: id(area)
     context = NS(scene=scene, screen=NS(areas=[area]), window=object())
     preview = NS(readers={'T1': object(), 'T2': object(), 'T3': object()},
                  visible_turbines={0}, cache={'saved': object()}, comparison=object(), update=Mock(),
@@ -74,7 +77,8 @@ def views(frontend_module, stub_module, monkeypatch):
         ensure_gimbal=Mock(side_effect=lambda _scene, tid: objects[f'WFRL.Camera.{tid}.Gimbal']),
         ensure_nacelle_gimbal=Mock(), down_gimbal=Mock(), nacelle_side_view=Mock(),
         restore_nacelle_view=Mock(), fill_camera_view=Mock(),
-        demo_view_areas=lambda _scene: [area], set_view_layout=Mock(), _LAYOUT_JOB=None)
+        demo_view_areas=lambda _scene: [area], set_view_layout=Mock(), _LAYOUT_JOB=None,
+        _layout_values=_layout_values)
     output = Mock()
     stub_module('wfrl_blender.nacelle_camera', select_output=output)
     monkeypatch.setattr(panel.bpy.app, 'background', False)

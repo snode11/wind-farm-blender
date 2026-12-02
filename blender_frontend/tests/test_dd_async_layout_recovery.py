@@ -63,7 +63,7 @@ def layout_runtime(monkeypatch):
     @contextmanager
     def override(**values):
         assert values['window'] is window and values.get('screen', screen) is screen
-        runtime.current = values['area']
+        runtime.current = values.get('area')
         yield
 
     def split(direction, factor):

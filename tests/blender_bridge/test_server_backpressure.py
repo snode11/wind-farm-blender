@@ -47,15 +47,23 @@ def test_reliable_event_defers_unsent_training_statistics(controlled_server):
 def test_age_growth_defers_observation_without_disconnecting(controlled_server):
     server, clock, wire = controlled_server
     server._send('training_stats', interactive_progress(snapshot(2), 'run', 2))
+    server._send('error', dict(code='RELIABLE', message='still connected', fatal=False))
     server.max_queue_bytes = server.pending_bytes
     clock.now = 10.125
     server._flush()
-    assert not wire and not server.pending
-    assert server.pending_bytes == 0
+    assert not wire and [item['kind'] for item in server.pending] == ['error']
+    assert server.pending_bytes == len(server.pending[0]['frame'])
     assert ('training_stats', 'progress') in server._deferred
-    server._send('error', dict(code='RELIABLE', message='still connected', fatal=False))
     server._flush()
-    assert FrameDecoder().feed(wire)[0]['payload']['code'] == 'RELIABLE'
+    assert server.pending_bytes == 0
+    clock.now = 12.125
+    server._queue_session_events()
+    server._flush()
+    error, progress = FrameDecoder().feed(wire)
+    assert error['type'] == 'error' and error['payload']['code'] == 'RELIABLE'
+    assert progress['type'] == 'training_stats' and progress['payload']['step'] == 2
+    assert progress['payload']['source_age_seconds'] == 2.125
+    assert not server.pending and not server._deferred and server.pending_bytes == 0
     server.client.close.assert_not_called()
 
 

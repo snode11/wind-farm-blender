@@ -3,6 +3,7 @@ from collections import deque
 from copy import deepcopy
 from enum import Enum, auto
 import ipaddress
+import logging
 import math
 import select
 import socket
@@ -112,7 +113,7 @@ class BridgeServer:
     def _encode(self, kind, payload, sequence):
         data = encode_message(dict(protocol_version=1, type=kind, session_id=self.session.session_id,
                                    sequence=sequence, payload=payload))
-        if kind not in _OBSERVATIONS and len(data) > self.max_queue_bytes:
+        if len(data) > self.max_queue_bytes:
             raise FrameTooLarge(f'Frame of {len(data)} bytes exceeds the {self.max_queue_bytes}-byte send budget')
         return data
 
@@ -148,7 +149,6 @@ class BridgeServer:
         except FrameTooLarge as exc:
             if kind not in _OBSERVATIONS:
                 raise
-            # A replaceable observation over the frame limit is skipped, not fatal.
             self._report_oversized(kind, payload, exc)
             return _SendResult.DROPPED
         self.sequence = sequence
@@ -186,7 +186,10 @@ class BridgeServer:
             result = _SendResult.DEFERRED if self._retain_event('error', notice) else _SendResult.DROPPED
         except FrameTooLarge:
             result = _SendResult.DROPPED
-        if result is not _SendResult.DROPPED:
+        if result is _SendResult.DROPPED:
+            logging.getLogger(__name__).warning(
+                'FRAME_TOO_LARGE diagnostic could not be queued: %s', notice['message'])
+        else:
             self._oversize_reported.add(scope)
 
     def _retain_reliable_pending(self):

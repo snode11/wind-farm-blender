@@ -250,6 +250,8 @@ def _layout_restore_step(job):
     import bpy
     if job['window'].screen != job['screen'] or job['window'].scene != job['scene']:
         raise RuntimeError('等待调用窗口返回原屏幕和场景')
+    if job.get('layout_restored'):
+        return True
     areas = _layout_active_views(job['screen'])
     if len(areas) != len(_layout_views(job['screen'])):
         return False
@@ -324,6 +326,7 @@ def _layout_restore_step(job):
             job['scene']['wfrl_view_layout'] = value
         else:
             job['scene'].pop('wfrl_view_layout', None)
+    job['layout_restored'] = True
     return True
 
 
@@ -334,6 +337,10 @@ def _layout_rollback(job):
         return
     try:
         if _layout_restore_step(job):
+            if restore := job.get('restore_caller'):
+                import bpy
+                with bpy.context.temp_override(window=job['window'], screen=job['screen']):
+                    restore()
             _layout_error(job)
             _LAYOUT_JOB = None
     except Exception as exc:
@@ -470,8 +477,13 @@ def _layout_step():
         _LAYOUT_JOB = None
 
 
-def set_view_layout(context, layout, *, camera_names=None, split_factor=None, rebuild=False):
-    """Set the number of WFRL 3D views, yielding between screen operations."""
+def set_view_layout(context, layout, *, camera_names=None, split_factor=None, rebuild=False,
+                    bind_rollback=None):
+    """Set the layout, yielding between screen operations.
+
+    For a deferred request, bind_rollback can amend the saved viewport values
+    and return the caller's scene restoration callback.
+    """
     import bpy
     import time
     global _LAYOUT_JOB
@@ -485,7 +497,8 @@ def set_view_layout(context, layout, *, camera_names=None, split_factor=None, re
         if 'error' in _LAYOUT_JOB:
             _layout_schedule()
             raise ValueError('视图布局正在恢复，请等待恢复完成')
-        if _LAYOUT_JOB['screen'] is context.screen and _LAYOUT_JOB['layout'] == layout:
+        if (bind_rollback is None and _LAYOUT_JOB['screen'] is context.screen
+                and _LAYOUT_JOB['layout'] == layout):
             return
         raise ValueError('A view layout change is still in progress')
     if not _layout_active_views(context.screen):
@@ -523,6 +536,10 @@ def set_view_layout(context, layout, *, camera_names=None, split_factor=None, re
             except Exception as recovery_error:
                 _layout_error(job, recovery_error)
         raise
+    finally:
+        if bind_rollback is not None and _LAYOUT_JOB is job:
+            job['restore_caller'] = bind_rollback(job['before'])
+            job.pop('preserve_caller_changes', None)
 
 
 def cancel_view_layout():

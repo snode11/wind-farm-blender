@@ -118,6 +118,50 @@ def test_unsendable_reliable_event_cannot_block_later_delivery(delivery, limit):
     assert not server.backlog
 
 
+@pytest.mark.parametrize('kind', ['snapshot', 'training_stats'])
+def test_observation_larger_than_send_budget_is_encoded_once(delivery, monkeypatch, kind):
+    server, _, wire, client = delivery
+    server.max_queue_bytes = 500
+    if kind == 'snapshot':
+        payload = SnapshotAdapter(scene(), server.session.session_id).encode(snapshot(1))
+    else:
+        payload = interactive_progress(snapshot(1), 'run', 2)
+        payload['timestamp']['value'] = 1000.
+    encoded_sizes = []
+
+    def record_frame(message):
+        data = messages.encode_message(message)
+        if message['type'] == kind:
+            encoded_sizes.append(len(data))
+        return data
+
+    monkeypatch.setattr(server_module, 'encode_message', record_frame)
+    server.session.emit(kind, payload)
+    for _ in range(4):
+        server.poll()
+
+    assert len(encoded_sizes) == 1, f'{kind}: {len(encoded_sizes)} encodings, {len(wire)} bytes sent'
+    assert encoded_sizes[0] > server.max_queue_bytes
+    assert not server._deferred and not server.backlog and server.pending_bytes == 0
+    notice, = FrameDecoder().feed(wire)
+    assert notice['type'] == 'error' and notice['payload']['code'] == 'FRAME_TOO_LARGE'
+    assert notice['payload']['fatal'] is False and kind in notice['payload']['message']
+    assert server.ready and server.client is client
+
+
+def test_observation_age_growth_beyond_total_capacity_retires_frame(delivery):
+    server, clock, wire, _ = delivery
+    server._send('training_stats', interactive_progress(snapshot(2), 'run', 2))
+    server.max_queue_bytes = server.pending_bytes
+    clock.now += .125
+    server._flush()
+    assert not server._deferred
+    drain(server)
+    notice, = FrameDecoder().feed(wire)
+    assert notice['type'] == 'error' and notice['payload']['code'] == 'FRAME_TOO_LARGE'
+    assert notice['payload']['fatal'] is False
+
+
 def test_fatal_flush_freezes_observations_but_keeps_tick_and_reliable_events(delivery, monkeypatch):
     server, _, wire, socket = delivery
     tick = Mock(wraps=server.session.tick)
@@ -152,13 +196,15 @@ def test_fatal_flush_freezes_observations_but_keeps_tick_and_reliable_events(del
     assert any(item['type'] == 'safety_event' and item['payload']['event_id'] == safety['event_id'] for item in received)
 
 
-def test_oversize_notification_survives_backpressure_and_is_delivered_once(delivery, monkeypatch):
+@pytest.mark.parametrize('limit', ['frame', 'queue'])
+def test_oversize_notification_survives_backpressure_and_is_delivered_once(delivery, monkeypatch, limit):
     server, _, wire, socket = delivery
     server.max_queue_bytes = 500
     server._send('error', dict(code='FIRST', message='x' * 100, fatal=False))
     socket.send.side_effect = lambda data: (wire.extend(data[:7]), min(7, len(data)))[1]
     server._flush()
-    monkeypatch.setattr(messages, 'MAX_FRAME_BYTES', 1500)
+    if limit == 'frame':
+        monkeypatch.setattr(messages, 'MAX_FRAME_BYTES', 1500)
     payload = interactive_progress(snapshot(1), 'run', 2)
     server._send('training_stats', payload)
     server._send('training_stats', payload)
@@ -169,13 +215,19 @@ def test_oversize_notification_survives_backpressure_and_is_delivered_once(deliv
     assert [item['payload']['code'] for item in received] == ['FIRST', 'FRAME_TOO_LARGE']
 
 
-def test_oversize_notification_retries_when_it_cannot_yet_be_retained(delivery, monkeypatch):
+@pytest.mark.parametrize('limit', ['frame', 'queue'])
+def test_oversize_notification_retries_when_it_cannot_yet_be_retained(delivery, monkeypatch, caplog, limit):
     server, _, wire, _ = delivery
-    monkeypatch.setattr(messages, 'MAX_FRAME_BYTES', 1500)
+    if limit == 'frame':
+        monkeypatch.setattr(messages, 'MAX_FRAME_BYTES', 1500)
     payload = interactive_progress(snapshot(1), 'run', 2)
     server.max_queue_bytes = 200
     server._send('training_stats', payload)
-    assert not server.pending and not server.backlog
+    assert not server.pending and not server.backlog and not server._deferred
+    warnings = [record for record in caplog.records if record.name == server_module.__name__]
+    assert len(warnings) == 1 and warnings[0].levelname == 'WARNING'
+    warning = warnings[0].getMessage()
+    assert 'FRAME_TOO_LARGE' in warning and 'training_stats' in warning
     server.max_queue_bytes = 500
     server._send('training_stats', payload)
     monkeypatch.setattr(messages, 'MAX_FRAME_BYTES', 1024 * 1024)
@@ -184,13 +236,21 @@ def test_oversize_notification_retries_when_it_cannot_yet_be_retained(delivery, 
 
 
 @pytest.mark.parametrize('replace', [False, True])
-def test_dropped_deferred_observation_removes_only_its_own_version(delivery, monkeypatch, replace):
+@pytest.mark.parametrize('limit', ['frame', 'queue'])
+def test_dropped_deferred_observation_removes_only_its_own_version(delivery, monkeypatch, replace, limit):
     server, clock, _, _ = delivery
-    server.max_queue_bytes = 1000
+    server.max_queue_bytes = 6000
+    server._send('error', dict(code='OCCUPIED', message='x' * 2000, fatal=False))
     oversized = dict(interactive_progress(snapshot(2), 'run', 2), padding='x' * 4096)
+    envelope = dict(protocol_version=1, type='training_stats', session_id=server.session.session_id,
+                    sequence=server.sequence + 1, payload=oversized)
+    frame_size = len(messages.encode_message(envelope))
+    assert frame_size <= server.max_queue_bytes < server.pending_bytes + frame_size
     server._send('training_stats', oversized)
     key = ('training_stats', 'progress')
     assert key in server._deferred
+    server._flush()
+    assert server.pending_bytes == 0
     newer = interactive_progress(snapshot(4), 'run', 2), clock.now + 1.
     report = server._report_oversized
     def report_and_replace(*args):
@@ -198,8 +258,10 @@ def test_dropped_deferred_observation_removes_only_its_own_version(delivery, mon
         if replace:
             server._deferred[key] = newer
     monkeypatch.setattr(server, '_report_oversized', report_and_replace)
-    monkeypatch.setattr(messages, 'MAX_FRAME_BYTES', 1500)
-    server.max_queue_bytes = 2 * 1024 * 1024
+    if limit == 'frame':
+        monkeypatch.setattr(messages, 'MAX_FRAME_BYTES', 1500)
+    else:
+        server.max_queue_bytes = 1500
     server._queue_session_events()
     if replace:
         assert server._deferred[key] is newer
