@@ -206,6 +206,11 @@ class SceneSampler:
         self.shell_local = np.array(shell.matrix_parent_inverse, dtype=np.float64) @ np.array(shell.matrix_basis, dtype=np.float64)
         self.shell_vertices = self._vertices(shell.data)
         self.shell_topology = self._topology(shell.data)
+        # Clearance radars view the rotor through a 180 mm x 180 mm nacelle-cover opening
+        # (ZKQH-MECP.0001 product manual, section 6.2), so the nacelle shell is outside the
+        # observed scene: it neither occludes the beam nor returns echoes. The bound shell
+        # still defines exterior installation space and mechanical clearance.
+        self.shell_triangles = self._triangles(shell.data)
         self.parts = []
         for obj, *_ in self.blades:
             self.parts.append((obj.name, self._triangles(obj.data)))
@@ -217,7 +222,6 @@ class SceneSampler:
             self.tower = tower
             self.rigid_tower = (np.array([v.co[:] for v in tower.data.vertices]), np.array(tower.matrix_world))
             self.parts.append((tower.name, self._triangles(tower.data)))
-        self.parts.append((shell.name, self._triangles(shell.data)))
         surfaces = [row[0] for row in (*self.blades, *self.towers)] + [shell]
         if not self.towers:
             surfaces.append(self.tower)
@@ -239,13 +243,13 @@ class SceneSampler:
         if not self.towers:
             rest_parts.extend(array.tobytes() for array in self.rigid_tower)
         self.geometry_id = schema.digest(dict(source_id=self.source_id, model=flex.model,
-            topology=[(name, triangles.tolist()) for name, triangles in self.parts],
+            topology=[(name, triangles.tolist()) for name, triangles in
+                      (*self.parts, (shell.name, self.shell_triangles))],
             rest_sha256=hashlib.sha256(b''.join(rest_parts)).hexdigest()))
         counts = [len(row[1]) for row in self.blades]
         counts.extend(len(row[1]) for row in self.towers)
         if not self.towers:
             counts.append(len(self.rigid_tower[0]))
-        counts.append(len(self.shell_vertices))
         offsets = np.cumsum([0, *counts[:-1]])
         self.triangles = np.concatenate([faces + offset
             for (_, faces), offset in zip(self.parts, offsets)]).astype(np.int32)
@@ -383,10 +387,7 @@ class SceneSampler:
         if not self.towers and part == 0:
             rest, matrix = self.rigid_tower
             return selected(rest) @ matrix[:3, :3].T + matrix[:3, 3]
-        # The physical shell follows the same saved nacelle pose even for world-fixed radar mounts.
-        yaw = self.mount_world_at(time_s, mount='NACELLE')
-        shell_matrix = yaw @ self.shell_local
-        return selected(self.shell_vertices) @ shell_matrix[:3, :3].T + shell_matrix[:3, 3]
+        raise IndexError('X100 observes only blade and tower parts')
 
     @contextmanager
     def sampling_transaction(self):
@@ -409,7 +410,7 @@ class SceneSampler:
         vertices = [self._part_vertices(part, time_s) for part in range(len(self.parts))]
         sample = simulation.SceneSample(float(time_s), self.source_id, self.geometry_id,
             np.concatenate(vertices), self.triangles, self.mount_world_at(time_s) @ self.mount_from_sensor,
-            'T1 saved blade presentation surfaces, flexible tower and nacelle shell; other structures/environment excluded')
+            'T1 saved blade presentation surfaces and flexible tower; nacelle shell (radar views through its cover opening), other structures and environment excluded')
         self.latest_sample = sample
         return sample
 
@@ -474,7 +475,7 @@ class SceneSampler:
         """Check exterior installation space against the unchanged bound shell."""
         self.validate()
         vertices = self.shell_vertices @ self.shell_local[:3, :3].T + self.shell_local[:3, 3]
-        distance, _, _ = analysis.closest_reference([matrix[:3, 3]], vertices, self.parts[-1][1])
+        distance, _, _ = analysis.closest_reference([matrix[:3, 3]], vertices, self.shell_triangles)
         result = installation.static_constraints(matrix, [vertices.min(axis=0), vertices.max(axis=0)],
                                                   distance[0], policy=policy)
         result['geometry_id'] = self.geometry_id
@@ -492,9 +493,9 @@ class SceneSampler:
         if cache.get('key') != key:
             nacelle = self.mount_world_at(sample.time_s, mount='NACELLE')
             vertices = (sample.vertices - nacelle[:3, 3]) @ nacelle[:3, :3]
-            moving_faces = sample.triangles[:self.triangle_offsets[-2]]
+            moving_faces = sample.triangles
             parts = []
-            for start, end in zip(self.triangle_offsets[:-2], self.triangle_offsets[1:-1]):
+            for start, end in zip(self.triangle_offsets[:-1], self.triangle_offsets[1:]):
                 faces = sample.triangles[start:end]
                 points = vertices[faces].reshape(-1, 3)
                 parts.append((faces, points.min(axis=0), points.max(axis=0)))

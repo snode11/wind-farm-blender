@@ -192,7 +192,7 @@ p_world(t) = T_world_mount(t) · T_mount_sensor · A_vendor_to_sensor · p_vendo
 
 ### 同一时刻的场景样本
 
-`radar_x100/scene.py` 的 `SceneSampler.sample(t)` 绑定来源、T1、拓扑与安装标定，只读返回同一源时刻的几何／材料点、传感器变换及来源身份。采样不依赖活动窗口、全局当前播放器或无关场景的帧位置，不写 Blender 时钟。当前只支持保存的 FarmFlex 来源，手动场景与实机位姿输入尚未接入；几何遮挡范围为所选展示叶片、塔筒和机舱外壳。
+`radar_x100/scene.py` 的 `SceneSampler.sample(t)` 绑定来源、T1、拓扑与安装标定，只读返回同一源时刻的几何／材料点、传感器变换及来源身份。采样不依赖活动窗口、全局当前播放器或无关场景的帧位置，不写 Blender 时钟。当前只支持保存的 FarmFlex 来源，手动场景与实机位姿输入尚未接入；几何遮挡与回波范围为所选展示叶片和塔筒；机舱外壳只用于安装空间与机械间隙检查。
 
 当前 [farm_flex.py](../../../blender_frontend/wfrl_blender/farm_flex.py) 的 `deform_points(..., time_s, world=True)` 可读取指定时刻的世界坐标，`world_matrix(obj)` 则读取场景中当前已写入的姿态。二者不能直接组合成任意时刻的雷达样本。机舱姿态应从同源保存运动按 `t` 采样；若采样必须求值 Blender 场景，则使用所属场景的排他事务、检测冲突并恢复状态，不在后台线程访问 `bpy`，也不与相机采集争用时钟。
 

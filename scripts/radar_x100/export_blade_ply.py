@@ -149,7 +149,7 @@ def main():
                 points_per_frame=dict(mean=float(counts.mean()), min=int(counts.min()), max=int(counts.max())),
                 false_alarms_per_frame=float(np.mean([row['false_alarms'] for row in rows])),
                 detection_config={k: v for k, v in asdict(config).items()},
-                limitations=['Turbine geometry only: no ground, sea, nacelle-housing or other clutter',
+                limitations=['Blade and tower geometry only: the nacelle housing (viewed through a cover opening), ground, sea and other clutter are not modelled',
                              'Blade surface RCS density is not calibrated (no blade measurement)',
                              'Elevation half angle follows the camera and exceeds the observed hardware +/-22.9 deg'
                              if field_of_view[1] > 22.9 else 'Field of view follows the camera'])
