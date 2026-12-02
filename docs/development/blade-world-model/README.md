@@ -22,18 +22,18 @@ NREL 5 MW 陆上单机的冻结模型可在给定来流和实际控制下推演 
 | --- | ---: | ---: | ---: | ---: |
 | [137，冻结留出](evidence/checks/s137/forecast.json) | 1.972% | 2.256% | 4.007% | 12.881% |
 | [91，开发诊断及正权重筛选](evidence/checks/s91/forecast.json) | 2.296% | 2.483% | 6.247% | 24.499% |
-| [184721037，独立留出](../../../../openfast/glue-codes/fast-farm/world_model/README.md#原生验证与适用范围) | 2.966% | 2.979% | 3.812% | 14.350% |
-| [760391053，独立留出](../../../../openfast/glue-codes/fast-farm/world_model/README.md#原生验证与适用范围) | 2.210% | 2.338% | 4.296% | 13.227% |
+| [184721037，独立留出](https://github.com/snode11/openfast-world-model/blob/blade-world-model/glue-codes/fast-farm/world_model/README.md#原生验证与适用范围) | 2.966% | 2.979% | 3.812% | 14.350% |
+| [760391053，独立留出](https://github.com/snode11/openfast-world-model/blob/blade-world-model/glue-codes/fast-farm/world_model/README.md#原生验证与适用范围) | 2.210% | 2.338% | 4.296% | 13.227% |
 
 种子 137 的两路 RMSE 为 0.120 m 和 67.4 kN·m。另用前 2 秒观测估计初态、给定真实刚度，再推演 2–12 s，两个种子的叶尖／弯矩 NRMSE 分别为 2.59%／2.81%（137）和 2.12%／2.37%（91）。这些误差对应表列通道。其余叶片对 1 号叶片刚度的弱响应可在逐通道记录中查看。[137 初态对照](evidence/checks/s137/history.json) · [91 初态对照](evidence/checks/s91/history.json)
 
-默认标定用六组训练工况的原生 ±2% 中心割线拟合刚度读出。可选的 $\lambda_J$ 项另外约束健康点切线与原生中心差分，闭环切线含实际执行量的反馈方向。由种子 91 筛选的正权重对照为 0.1，其弯矩梯度误差为 24.651%，冻结原型为 24.499%。提高权重虽改善训练拟合，所检正权重均未解决该种子的超限。两种冻结权重在 137、184721037、760391053 上均通过两路预测和梯度门槛。三个留出种子未参与权重选择。[健康点的导数监督](../../../../openfast/glue-codes/fast-farm/world_model/README.md#成对扰动与健康点的导数监督) · [闭环原生验证](../../../../openfast/glue-codes/fast-farm/world_model/README.md#原生验证与适用范围)
+默认标定用六组训练工况的原生 ±2% 中心割线拟合刚度读出。可选的 $\lambda_J$ 项另外约束健康点切线与原生中心差分，闭环切线含实际执行量的反馈方向。由种子 91 筛选的正权重对照为 0.1，其弯矩梯度误差为 24.651%，冻结原型为 24.499%。提高权重虽改善训练拟合，所检正权重均未解决该种子的超限。两种冻结权重在 137、184721037、760391053 上均通过两路预测和梯度门槛。三个留出种子未参与权重选择。[健康点的导数监督](https://github.com/snode11/openfast-world-model/blob/blade-world-model/glue-codes/fast-farm/world_model/README.md#成对扰动与健康点的导数监督) · [闭环原生验证](https://github.com/snode11/openfast-world-model/blob/blade-world-model/glue-codes/fast-farm/world_model/README.md#原生验证与适用范围)
 
 ## 刚度反演与原生复核
 
 种子 137、91 的 +1.50% 闭环算例只用两路绝对观测反演时，估计均触及 +2.00% 上界。改用同风、同控制律下的待测与健康响应之差，137、91 的估计分别为 +1.4478%、+1.4331%。将估计送回原生求解器，137 的叶尖／弯矩残差分别为各自初始残差的 3.45%／3.27%，91 为 4.44%／4.08%。[137 原生复核](evidence/checks/s137/native-recheck.json) · [91 原生复核](evidence/checks/s91/native-recheck.json)
 
-在同一闭环协议下，种子 184721037、760391053 的 +1.50% 健康差分估计分别为 +1.4773%、+1.4615%，这两个估计尚待原生回算。仅取绝对观测时，前者触及 −2% 下界，后者估得 +1.4425%。[闭环原生验证](../../../../openfast/glue-codes/fast-farm/world_model/README.md#原生验证与适用范围)
+在同一闭环协议下，种子 184721037、760391053 的 +1.50% 健康差分估计分别为 +1.4773%、+1.4615%，这两个估计尚待原生回算。仅取绝对观测时，前者触及 −2% 下界，后者估得 +1.4425%。[闭环原生验证](https://github.com/snode11/openfast-world-model/blob/blade-world-model/glue-codes/fast-farm/world_model/README.md#原生验证与适用范围)
 
 固定控制试验使用种子 137、零桨距、恒定发电机转矩 19.5 kN·m。在 **−1.50% 软化**工况，使用两路健康差值估得 **−1.4579%**，原生复核后的双通道加权 RMS 残差降到初始值的 **2.82%**。该工况两路预测的 NRMSE 为 2.12%、2.40%。[软化原始记录](evidence/fixed/softening.json)
 
@@ -48,7 +48,7 @@ NREL 5 MW 陆上单机的冻结模型可在给定来流和实际控制下推演 
 
 ### 单参数反演区间
 
-区间在有界 Gauss–Newton 点估计处作局部 Laplace 近似，按通道残差协方差和帧间 AR(1) 相关估计残差方差。绝对模式将六组训练健康轨迹的模型残差投影到刚度方向。健康差分模式在六组训练工况内分别将 ±2% 轨迹与本组健康轨迹配对，按同号端点的原生与模型差值误差估计增益尺度 $c$，模型标准差取 $c\,\lvert\hat h\rvert$。两项方差相加，在 ±2% 边界内取截断正态最短区间。训练配对仅覆盖一个非零绝对幅值，较小扰动的增益线性关系及独立测量噪声底待核验。[反演区间](../../../../openfast/glue-codes/fast-farm/world_model/README.md#反演区间)
+区间在有界 Gauss–Newton 点估计处作局部 Laplace 近似，按通道残差协方差和帧间 AR(1) 相关估计残差方差。绝对模式将六组训练健康轨迹的模型残差投影到刚度方向。健康差分模式在六组训练工况内分别将 ±2% 轨迹与本组健康轨迹配对，按同号端点的原生与模型差值误差估计增益尺度 $c$，模型标准差取 $c\,\lvert\hat h\rvert$。两项方差相加，在 ±2% 边界内取截断正态最短区间。训练配对仅覆盖一个非零绝对幅值，较小扰动的增益线性关系及独立测量噪声底待核验。[反演区间](https://github.com/snode11/openfast-world-model/blob/blade-world-model/glue-codes/fast-farm/world_model/README.md#反演区间)
 
 | 冻结原型、叶尖位移与中段弯矩、0–10 s | 标称 90% 覆盖／全部尝试 | 标称 95% 覆盖／全部尝试 | 区间与样本条件 |
 |---|---:|---:|---|
@@ -56,7 +56,7 @@ NREL 5 MW 陆上单机的冻结模型可在给定来流和实际控制下推演 
 | 合成健康差分，训练误差库抽块 | 256/256（100%） | 256/256（100%） | 20 点（0.50 s）一块，换组削弱了贯穿整窗的偏移。 |
 | 原生绝对观测，种子 184721037、760391053 | 5/6 | 5/6 | 两个水平的区间均很宽，各覆盖已出区间的 5/5。种子 760391053 的 +1% 工况未收敛。 |
 
-独立留出种子的六个原生健康差分案例在两个水平上均覆盖。原生差分全部 13 例和合成差分的 90% 覆盖率分别低于 85%、高于 95%。实机与独立健康参照测量的覆盖率待验证。[覆盖率分母、逐例区间与误差抽样](../../../../openfast/glue-codes/fast-farm/world_model/README.md#反演区间)
+独立留出种子的六个原生健康差分案例在两个水平上均覆盖。原生差分全部 13 例和合成差分的 90% 覆盖率分别低于 85%、高于 95%。实机与独立健康参照测量的覆盖率待验证。[覆盖率分母、逐例区间与误差抽样](https://github.com/snode11/openfast-world-model/blob/blade-world-model/glue-codes/fast-farm/world_model/README.md#反演区间)
 
 ## 研究判断与优先问题
 
@@ -75,9 +75,9 @@ NREL 5 MW 陆上单机的冻结模型可在给定来流和实际控制下推演 
 
 相机预算重放种子 137 闭环健康轨迹的实际控制，在 10 s 启动窗内按 30 fps 联合观测叶尖和中段在叶根坐标系下的 x 位移。假定健康参照准确、两点共用零偏和时钟、两点随机误差独立等方差且帧间相关时间为 0.20 s，要以 2σ 分辨该区段 1% 的刚度变化，单点单帧标准差上限为 14.84 mm，覆盖六组标定工况中最不利的导数时收紧为 12.94 mm。种子 137 每点 10 mm 时，两点联合、只取两点差和叶尖单点的 2σ 门槛分别为 0.674%、0.714%、1.590%。每点 50 mm 时，两点联合分辨 1% 需 12 个等信息独立窗。经验模态的频移仅有理想自由衰减下的理论分辨界，现场视频通道待验证。[观测精度与最小可检刚度](观测精度与最小可检刚度.md) · [相机预算](evidence/observation-budget/camera_budget.json)
 
-开发种子 91 的弯矩梯度残差平方和有 40.96% 位于 0–2 s，0.500 s 的单点绝对误差最大，4–8 s 的振荡另占 41.49%。这些比例的分母是该种子的全窗残差平方和。健康点导数监督未消除该种子的超限，独立留出种子 184721037、760391053 的两路预测与梯度则均达到门槛。现有对照不能分别量化局部坐标投影、模态截断和原生反馈的因果贡献。[弯矩梯度的时间分解](../../../../openfast/glue-codes/fast-farm/world_model/README.md#截面弯矩梯度的时间分解)
+开发种子 91 的弯矩梯度残差平方和有 40.96% 位于 0–2 s，0.500 s 的单点绝对误差最大，4–8 s 的振荡另占 41.49%。这些比例的分母是该种子的全窗残差平方和。健康点导数监督未消除该种子的超限，独立留出种子 184721037、760391053 的两路预测与梯度则均达到门槛。现有对照不能分别量化局部坐标投影、模态截断和原生反馈的因果贡献。[弯矩梯度的时间分解](https://github.com/snode11/openfast-world-model/blob/blade-world-model/glue-codes/fast-farm/world_model/README.md#截面弯矩梯度的时间分解)
 
-原生轨迹的 90% 健康差分区间漏盖三个正向扰动，训练误差分块合成的区间则全部覆盖。需用不同幅值的独立轨迹检验增益误差是否随刚度成比例，并用独立取得的健康参照核验覆盖率。多区段定位、未知来流与执行偏差联合辨识、多机尾流导数及现场健康评估均待验证。[反演区间](../../../../openfast/glue-codes/fast-farm/world_model/README.md#反演区间)
+原生轨迹的 90% 健康差分区间漏盖三个正向扰动，训练误差分块合成的区间则全部覆盖。需用不同幅值的独立轨迹检验增益误差是否随刚度成比例，并用独立取得的健康参照核验覆盖率。多区段定位、未知来流与执行偏差联合辨识、多机尾流导数及现场健康评估均待验证。[反演区间](https://github.com/snode11/openfast-world-model/blob/blade-world-model/glue-codes/fast-farm/world_model/README.md#反演区间)
 
 ## 如何复核
 
@@ -124,4 +124,4 @@ python3 "$wm/test_world_model.py" "$fast"
 
 第一条 Python 命令调用冻结模型，并与参考包内保存的原生通道比较。第二条检查方向导数、伴随内积、状态续算、初始化和反演等软件行为。对应输入在 `$wm/examples/nrel5mw/`，`blade1.wm` 的 SHA-256 为 `218bbb475df7944ac4a067178c51d46e1ad5c28b8eebc63127800574d60f45c4`，`reference-data.zip` 为 `17ae01dbb9cd04849a32f66f5c39104561ecaa0c444c32eaa5ead40a9d8cd67d`。
 
-如需重新生成风盒并计时，另需可执行的 TurbSim 和 Python 包 `openfast_toolbox`。传入 TurbSim 的实际路径运行 `python3 "$wm/benchmark_native.py" "$fast" "$turbsim"`，默认测试 +1.50%，追加 `--target-stiffness -0.015` 可重跑软化算例。脚本从保留的参考包取用固定控制输入，建立新的临时目录。完整接口、构建配置和示例命令见[配套 OpenFAST 本地研究工作树](../../../../openfast/glue-codes/fast-farm/world_model/README.md)。
+如需重新生成风盒并计时，另需可执行的 TurbSim 和 Python 包 `openfast_toolbox`。传入 TurbSim 的实际路径运行 `python3 "$wm/benchmark_native.py" "$fast" "$turbsim"`，默认测试 +1.50%，追加 `--target-stiffness -0.015` 可重跑软化算例。脚本从保留的参考包取用固定控制输入，建立新的临时目录。完整接口、构建配置和示例命令见[配套 OpenFAST 本地研究工作树](https://github.com/snode11/openfast-world-model/blob/blade-world-model/glue-codes/fast-farm/world_model/README.md)。
