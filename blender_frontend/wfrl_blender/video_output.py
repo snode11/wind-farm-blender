@@ -167,10 +167,17 @@ class Stream:
     def stop(self, *, error=''):
         if not self.active or self.state == 'STOPPING':
             return
+        worker = threading.Thread(target=self._stop_processes, args=(error,),
+                                  name='wfrl-rtsp-stop', daemon=True)
+        self._stop_thread = worker
         self.state, self.message = 'STOPPING', error or '正在停止 RTSP…'
-        self._stop_thread = threading.Thread(target=self._stop_processes, args=(error,),
-                                             name='wfrl-rtsp-stop', daemon=True)
-        self._stop_thread.start()
+        try:
+            worker.start()
+        except BaseException as exc:
+            if worker.ident is None:
+                self._stop_thread = None
+                self.state, self.message = 'ERROR', f'{error} 无法启动 RTSP 停止线程：{exc}'.strip()
+            raise
 
     def _stop_processes(self, error):
         processes = [process for process in (self.publisher, self.server)
@@ -211,7 +218,7 @@ class Stream:
             self.publisher = self.server = None
 
     def close(self):
-        if self.state == 'STOPPING' and self._stop_thread is not None:
+        if self._stop_thread is not None and self._stop_thread.is_alive():
             self._stop_thread.join(timeout=4.1)
         elif self.active:
             self._stop_processes('')

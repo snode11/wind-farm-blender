@@ -289,6 +289,44 @@ def test_invalid_tools_or_video_never_start_server(tmp_path):
     assert not stream.active and stream.directory is None
 
 
+@pytest.mark.parametrize('recovery', ['retry', 'close'])
+def test_stop_thread_start_failure_keeps_children_reapable(tmp_path, monkeypatch, python_tool, recovery):
+    source = tmp_path / 'video.mp4'
+    source.touch()
+    tool = python_tool(tmp_path / 'rtsp-tool', "import time\n"
+                       "print('listener opened on test\\nis publishing to path test\\nframe=1', flush=True)\n"
+                       "time.sleep(120)")
+    stream = video_output.Stream()
+    children = ()
+    try:
+        stream.start(source, str(tool), str(tool))
+        wait_stream(stream, lambda job: job.state == 'RUNNING')
+        children = stream.server, stream.publisher
+        directory, logs = Path(stream.directory.name), tuple(stream.logs)
+        with monkeypatch.context() as fault:
+            fault.setattr(threading.Thread, 'start', Mock(side_effect=RuntimeError('stop thread start failed')))
+            with pytest.raises(RuntimeError, match='stop thread start failed'):
+                stream.stop()
+        assert stream.active and (stream.server, stream.publisher) == children
+        assert all(process.poll() is None for process in children)
+
+        if recovery == 'retry':
+            stream.stop()
+        else:
+            stream.close()
+        for process in children:
+            process.wait(timeout=5)
+        wait_stream(stream)
+        assert stream.state == 'STOPPED' and stream.server is stream.publisher is None
+        assert all(log.closed for log in logs) and not directory.exists()
+    finally:
+        for process in children or (stream.server, stream.publisher):
+            if process is not None and process.poll() is None:
+                process.kill()
+                process.wait(timeout=5)
+        stream._release()
+
+
 @pytest.mark.skipif(not os.environ.get('WFRL_MEDIAMTX'), reason='Set WFRL_MEDIAMTX for actual RTSP')
 def test_stream_decode_failure_cleanup_restart_and_busy_port(tmp_path):
     ffmpeg = shutil.which('ffmpeg')

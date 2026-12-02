@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import threading
 from types import SimpleNamespace as NS
+from unittest.mock import Mock
 
 import pytest
 
@@ -41,6 +42,65 @@ def export_job(down, monkeypatch, tmp_path):
     monkeypatch.setattr(down, '_restore', lambda *_args: None)
     monkeypatch.setattr(down, '_restore_manual_pose', lambda *_args: None)
     return scene, job
+
+
+@pytest.mark.parametrize('views', ['single', 'triple'])
+def test_cleanup_timer_failure_releases_export_and_allows_retry(down, monkeypatch, tmp_path, views):
+    scene = Scene(wfrl_manual_owner='test', wfrl_manual_last_video='previous.mp4', wfrl_manual_error='prior message')
+    scene.objects = {}
+    scene.wfrl_manual_pitch_rate_deg_s = 1.
+    monkeypatch.setattr(down.tempfile, 'tempdir', str(tmp_path))
+    monkeypatch.setattr(down.bpy.app, 'background', False)
+    down.bpy.path.abspath.side_effect = str
+    timers = down.bpy.app.timers
+    timers.is_registered.return_value = False
+    error = RuntimeError('cleanup timer registration failed')
+    timers.register.side_effect = [error, None]
+
+    camera = NS(matrix_basis=())
+    monkeypatch.setattr(down.manual_control, 'validate_scene', lambda scene: (True, ''))
+    monkeypatch.setattr(down.camera_rig, '_entry', Mock())
+    monkeypatch.setattr(down.camera_rig, 'ensure_down_camera', Mock(return_value=camera))
+    monkeypatch.setattr(down.camera_rig, 'ensure_side_cameras', Mock(return_value=dict(Left=camera, Right=camera)))
+    monkeypatch.setattr(down, '_snapshot', Mock(return_value={}))
+    monkeypatch.setattr(down, '_configure_video', Mock())
+    monkeypatch.setattr(down, '_restore', Mock())
+    monkeypatch.setattr(down, '_restore_manual_pose', Mock())
+    monkeypatch.setattr(down, '_sidecar', lambda *args, **kwargs: {})
+    monkeypatch.setattr(down.motion, '_start_motion', lambda scene, job, *args: job.update(shake_seed=0))
+    monkeypatch.setattr(down.rendering, 'ffmpeg_executable', Mock(return_value='ffmpeg'))
+    monkeypatch.setattr(down.rendering, '_view_area', Mock(return_value=(None, None, None)))
+    monkeypatch.setattr(down.rendering, '_prepare_view', Mock(return_value=None))
+
+    def draw(scene, job, *_args):
+        assert down.is_exporting(scene) and scene['wfrl_manual_exporting']
+        for movie in job['movies']:
+            movie.write_bytes(b'test frame')
+        down._append_frame(job, 0, dict(frame=0))
+
+    monkeypatch.setattr(down.rendering, '_draw_offscreen', draw)
+    monkeypatch.setattr(down.rendering, '_draw_offscreen_multi', draw)
+    paths = tuple(tmp_path / f'{name}.mp4' for name in ('center', 'left', 'right'))
+    if views == 'single':
+        export, target, expected = down.export_down_video, paths[0], str(paths[0])
+    else:
+        export, target, expected = down.export_triple_down_video, paths, tuple(map(str, paths))
+
+    with pytest.raises(RuntimeError) as raised:
+        export(scene, 'T1', target, frames=1, labels=False)
+    assert raised.value is error
+    assert not down._JOBS and not down._EXPORT
+    assert down._JOB_KEY not in scene and not scene.get('wfrl_manual_exporting')
+    assert scene['wfrl_manual_last_video'] == 'previous.mp4'
+    assert scene['wfrl_manual_error'] == 'prior message'
+    assert not list(tmp_path.iterdir())
+
+    assert export(scene, 'T1', target, frames=1, labels=False) == expected
+    assert timers.register.call_count == 2
+    outputs = paths[:1] if views == 'single' else paths
+    assert all(path.read_bytes() == b'test frame' for path in outputs)
+    assert set(tmp_path.iterdir()) == {*outputs, paths[0].with_suffix('.json')}
+    assert not down.is_exporting(scene) and not down._JOBS
 
 
 class Process:

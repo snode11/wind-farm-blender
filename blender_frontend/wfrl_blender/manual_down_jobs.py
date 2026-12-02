@@ -261,15 +261,22 @@ def _own_job(scene, job):
     if _JOBS or key in _EXPORT:
         raise RuntimeError('Down 视频仍在导出或收尾，请等待回收完成')
     identity = uuid.uuid4().hex
-    job.update(scene=scene, scene_key=key, identity=identity, state='RUNNING',
-               cleanup={job['temp']: job['temp'].lstat()}, encoders=[])
+    cleanup = {job['temp']: job['temp'].lstat()}
+    try:
+        _ensure_cleanup_timer()
+    except BaseException as error:
+        try:
+            video_output.cleanup_owned_directories(cleanup)
+        except RuntimeError as cleanup_error:
+            error.add_note(str(cleanup_error))
+        raise
+    job.update(scene=scene, scene_key=key, identity=identity, state='RUNNING', cleanup=cleanup, encoders=[])
     _JOBS[identity] = _EXPORT[key] = job
     scene[_JOB_KEY] = identity
     _check_owner(job)
     scene['wfrl_manual_error'] = ''
     _check_owner(job)
     scene['wfrl_manual_exporting'] = True
-    _ensure_cleanup_timer()
 
 
 def _restore_manual_pose(scene, job=None):
