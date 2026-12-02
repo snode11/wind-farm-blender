@@ -199,11 +199,13 @@ python scripts/train/train_fastfarm.py --n-envs 2 \
 
 ### 正式 CLI 的中断与恢复
 
-`train_fastfarm.py` 在训练主线程注册 SIGINT，并在平台提供 SIGBREAK 时注册同一协作式中断处理器（Windows 的 CTRL_BREAK 对应 SIGBREAK）。信号只标记停止请求，采样与优化继续到下一个完整更新边界，随后保存检查点并退出；`save_interval=0` 只关闭定期保存，中断和正常结束仍保存。未完成总目标时，运行记录为 `interrupted`，中断检查点在物理后端关闭之前保存；若完整目标已完成，状态为 `completed`。这不保证求解器阻塞或进程被强制终止时仍能保存。
+`train_fastfarm.py` 在训练主线程处理 SIGINT 和平台支持的 SIGBREAK（Windows 的 CTRL_BREAK 对应 SIGBREAK）。各风场正常应答时，停止请求允许当前采样与优化走到完整更新边界。尚未达到总目标时，learner 在关闭采样器前写入 `interrupted` 检查点。达到总目标后，learner 先取得最后一次更新的快照，确认采样器关闭后才将检查点标记为 `completed`。若关闭报错，快照仍以可续训的 `running` 状态保存，入口重试未释放的资源并报告原始错误。`save_interval=0` 只关闭定期保存。
+
+多环境 worker 忽略 SIGINT。learner 在等待同一批回复时观察到停止请求后，给尚未应答的 worker 5 秒宽限。到期后强制终止仍未应答的 worker 及其归属子进程，关闭其他 worker，并抛出带有请求名称和 worker 编号的 `KeyboardInterrupt`。若采样或快照因此中止，只能从已有的完整检查点恢复。没有停止请求时，慢速回复可以继续等待。
 
 FAST.Farm MAPPO 的 `--resume-from` 使用明确的 `new_episode_segment`：从已完成训练迭代恢复模型、优化器、归一化、随机状态、奖励整形、累计控制步／agent 步及下一回合风况序号，并开始新的物理回合。恢复段记录父运行、父实验、父检查点摘要及起始计数，不冒充未中断的物理轨迹。未结束回合的物理状态不恢复，丢弃的回合内步数保留在恢复元数据中；这不支持任意控制步的 FAST.Farm 物理状态续接。
 
-单环境的规范配置省略 `n_envs`，显式传入 `--n-envs 1` 与使用默认值生成相同配置。N 大于 1 时，`n_envs` 进入配置和实验身份。每次训练都按上文所列的文件和依赖版本计算 `source_identity`。续训要求风场数和摘要均匹配，修改训练代码会使已有检查点无法续训。多环境检查点按环境编号保存下一个风况回合序号、舍弃的回合内步数和奖励整形状态，各 worker 从自己的下一个物理回合开始。多环境 worker 忽略 SIGINT，由 learner 在完整更新边界保存后统一关闭。
+单环境的规范配置省略 `n_envs`，显式传入 `--n-envs 1` 与使用默认值生成相同配置。N 大于 1 时，`n_envs` 进入配置和实验身份。每次训练都按上文所列的文件和依赖版本计算 `source_identity`。续训要求风场数和摘要均匹配，修改训练代码会使已有检查点无法续训。多环境检查点按环境编号保存下一个风况回合序号、舍弃的回合内步数和奖励整形状态，各 worker 从自己的下一个物理回合开始。
 
 恢复前要求完整、兼容的软件检查点和有效配置／来源身份；只有总目标 `iters` 可以增加，其他有效配置须一致。`validate_resume()` 校验完整迭代数、历史及 `recovery`／`run` 中的累计控制步与 agent 步；`resume_counts()` 还将 `training_progress.step`／`agent_step` 与这两份计数交叉核对。缺少 `training_progress` 时，仅从明确的迭代数、历史配置及维度推导计数。类型非法、计数不一致或参数、模型、优化器、统计不兼容时，在创建后端前拒绝，即使本次没有启用进度输出也执行校验。
 

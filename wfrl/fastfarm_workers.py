@@ -63,6 +63,7 @@ class LocalSampler:
 
 
 _TOKEN = "WFRL_FASTFARM_WORKER_TOKEN"
+_CANCEL_GRACE_SECONDS = 5.0
 
 
 def _worker_command(mpi, address, seed):
@@ -85,7 +86,8 @@ class _CleanupError(RuntimeError):
 class SamplerPool:
     """One authenticated local connection per worker, with ordered batch replies."""
 
-    def __init__(self, n_envs, *, mpi, seed):
+    def __init__(self, n_envs, *, mpi, seed, cancel_requested=None):
+        self._cancel_requested = cancel_requested
         self.owners = []
         self.connections = {}
         self.directory = tempfile.TemporaryDirectory(prefix="wfrl-")
@@ -125,6 +127,7 @@ class SamplerPool:
 
     def exchange(self, command, requests):
         requests = list(requests)
+        unresponsive = ()
         try:
             pending = {}
             for index, payload in requests:
@@ -137,12 +140,19 @@ class SamplerPool:
                     self._close_sent.add(index)
                 pending[connection] = index
             results = {}
+            cancel_deadline = None
             while pending:
+                timeout = .25
+                if self._cancel_requested is not None and self._cancel_requested():
+                    now = time.monotonic()
+                    if cancel_deadline is None:
+                        cancel_deadline = now + _CANCEL_GRACE_SECONDS
+                    timeout = min(timeout, max(0., cancel_deadline - now))
                 if command in ("spawn", "new_episode"):
                     # Remember live solver PIDs even if MPI later reparents a rank.
                     for index in pending.values():
                         self.owners[index].alive()
-                for connection in wait(pending, timeout=.25):
+                for connection in wait(pending, timeout=timeout):
                     index = pending.pop(connection)
                     try:
                         ok, value = connection.recv()
@@ -161,9 +171,13 @@ class SamplerPool:
                     if code is not None and not (
                             self.connections[index] in pending and self.connections[index].poll()):
                         raise RuntimeError(f"Sampler worker {index} exited during {command} (exit code {code})")
+                if pending and cancel_deadline is not None and time.monotonic() >= cancel_deadline:
+                    unresponsive = sorted(pending.values())
+                    raise KeyboardInterrupt(f"Training cancelled waiting for {command} "
+                                            f"from sampler workers {unresponsive}")
             return [results[index] for index, _ in requests]
         except BaseException as exc:
-            self._abort(exc)
+            self._abort(exc, unresponsive)
             raise
 
     def _reap(self):
@@ -230,11 +244,10 @@ class SamplerPool:
         if failures:
             raise _CleanupError(failures) from failures[0][1]
 
-    def _abort(self, error):
-        # A busy peer receives close after its outstanding request, or EOF on reply.
+    def _abort(self, error, unresponsive=()):
         self._aborted = True
         for index, connection in self.connections.items():
-            if index in self._close_sent or index in self._closed_connections:
+            if index in unresponsive or index in self._close_sent or index in self._closed_connections:
                 continue
             try:
                 connection.send(("close", None))
@@ -245,8 +258,10 @@ class SamplerPool:
             if index in self._reaped_owners:
                 continue
             try:
-                if owner.process is not None and (index not in self.connections
-                                                  or owner.process.poll() is not None):
+                if index in unresponsive:
+                    owner.signal(getattr(signal, "SIGKILL", signal.SIGTERM))
+                elif owner.process is not None and (index not in self.connections
+                                                    or owner.process.poll() is not None):
                     owner.signal(signal.SIGTERM)
             except BaseException as cleanup:
                 error.add_note(f"Sampler worker {index} termination failed: {cleanup}")

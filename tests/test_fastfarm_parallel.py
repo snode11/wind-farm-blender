@@ -4,6 +4,7 @@ import importlib.util
 import json
 import signal
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import DEFAULT, Mock
@@ -86,7 +87,7 @@ def fake_farms(tmp_path, monkeypatch):
             self.closed = True
 
     class Group:
-        def __init__(self, n_envs, *, mpi, seed):
+        def __init__(self, n_envs, *, mpi, seed, cancel_requested=None):
             self.hosts = [workers.LocalSampler(train.FastFarmSampler, train.training_wind_schedule)
                           for _ in range(n_envs)]
             self.initial = []
@@ -232,6 +233,45 @@ def test_interrupt_saves_parallel_update_and_closes_both_farms(fake_farms, monke
     assert [b["discarded_episode_steps"] for b in saved["recovery"]["environments"]] == [0, 2]
     assert all(driver.closed for _, _, driver in spawns)
     validate_resume(saved, hist["cfg"], "fixture")
+
+
+@pytest.mark.parametrize("retry_fails", [False, True], ids=["retry-succeeds", "retry-fails"])
+def test_final_checkpoint_survives_parallel_close_failure(fake_farms, tmp_path, monkeypatch, retry_fails):
+    _, spawns = fake_farms
+    first_error = OSError("second farm close failed")
+    retry_error = OSError("second farm retry failed")
+    attempts = []
+    close_driver = train.FastFarmDriver.close
+
+    def close(driver, **options):
+        attempts.append(driver)
+        if driver is spawns[1][2]:
+            if attempts.count(driver) == 1:
+                raise first_error
+            if retry_fails:
+                raise retry_error
+        close_driver(driver, **options)
+
+    monkeypatch.setattr(train.FastFarmDriver, "close", close)
+    options = dict(env_id="fake", n_envs=2, iters=1, n_steps=1, n_epochs=1,
+                   warmup_steps=0, wind_sched="cycle:6,7", save_interval=0)
+    with pytest.raises(OSError) as raised:
+        train.train(**options, training_progress=tmp_path / "progress")
+
+    first, second = (driver for _, _, driver in spawns)
+    checkpoints = list((tmp_path / "ckpt").glob("*.pt"))
+    assert (len(checkpoints), attempts.count(first), attempts.count(second)) == (1, 1, 2)
+    assert raised.value is first_error
+    if retry_fails:
+        assert any(str(retry_error) in note for note in raised.value.__notes__)
+    assert first.closed and second.closed == (not retry_fails)
+    saved = torch.load(checkpoints[0], weights_only=False)
+    assert saved["iteration"] == 1 and resume_counts(saved) == (2, 4)
+    assert saved["run"]["status"] == "running"
+    validate_resume(saved, dict(saved["cfg"], iters=2), "fixture")
+    assert not list((tmp_path / "runs").glob("*_hist.json"))
+    assert all(json.loads(line)["phase"] != "done"
+               for line in (tmp_path / "progress").read_text().splitlines())
 
 
 def test_concurrent_fastfarm_case_names_preserve_directory_layout(monkeypatch):
@@ -450,7 +490,7 @@ def test_pool_closes_remaining_worker_after_partial_close(pool_with_fake_workers
         connection.send.assert_called_once_with(("close", None))
 
 
-def _start_authenticated_workers(tmp_path, monkeypatch, failure="none"):
+def _start_authenticated_workers(tmp_path, monkeypatch, failure="none", **pool_options):
     script = tmp_path / "worker.py"
     script.write_text("""
 import os, signal, subprocess, sys, time
@@ -482,6 +522,22 @@ with Listener(address, authkey=os.environ['WFRL_FASTFARM_WORKER_TOKEN'].encode()
             if index == '1' and failure == 'crash' and command == 'step':
                 os._exit(19)
             result = payload if command == 'echo' else [os.environ['OMP_NUM_THREADS'], os.environ.get('PMIX_RANK')]
+            if failure == 'stalled-step':
+                if command == 'spawn':
+                    shaper = payload[1]['reward_shaper']
+                    spec = dict(n=1, obs_dim=3, state_dim=3, act_dim=1, act_low=-5., act_high=5.,
+                                obs_keys=['yaw', 'wind_speed', 'wind_direction'], obs_duty=False, duty_penalty=0.)
+                    result = spec, [[0., 8., 270.]]
+                elif command == 'step':
+                    if index == '1':
+                        (folder / 'waiting').touch()
+                        if not conn.poll(3) or conn.recv() != ('release', None):
+                            raise RuntimeError('test worker did not receive its release')
+                        (folder / 'released').touch()
+                    result = [[0., 8., 270.]], shaper(1.), False, 1., 1., 8.
+                elif command == 'snapshot':
+                    from wfrl.training_integrity import shaper_state
+                    result = int(index), 1, shaper_state(shaper)
             conn.send((True, result))
             if command == 'close':
                 break
@@ -490,7 +546,63 @@ with Listener(address, authkey=os.environ['WFRL_FASTFARM_WORKER_TOKEN'].encode()
 """)
     monkeypatch.setattr(workers, "_worker_command", lambda mpi, address, seed:
                         [sys.executable, str(script), address, str(seed), failure, str(tmp_path)])
-    return workers.SamplerPool(2, mpi=True, seed=0)
+    return workers.SamplerPool(2, mpi=True, seed=0, **pool_options)
+
+
+@pytest.mark.parametrize("interrupt", [True, False], ids=["sigint", "no-signal"])
+def test_parallel_wait_for_unresponsive_worker(tmp_path, monkeypatch, interrupt):
+    pools = []
+
+    def make_pool(n_envs, *, mpi, seed, **options):
+        assert n_envs == 2
+        pool = _start_authenticated_workers(tmp_path, monkeypatch, "stalled-step", **options)
+        pools.append(pool)
+        return pool
+
+    monkeypatch.setattr(train, "SamplerPool", make_pool)
+    monkeypatch.setattr(train, "source_input_identity", lambda *args: "fixture")
+    monkeypatch.setattr(train, "CKPT_DIR", tmp_path / "ckpt")
+    monkeypatch.setattr(train, "RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(train, "_plot_curves", lambda *args: None)
+    monkeypatch.setattr(workers, "_CANCEL_GRACE_SECONDS", .15, raising=False)
+    cancellation = train._TrainingCancellation()
+    monkeypatch.setattr(train, "_TrainingCancellation", lambda: cancellation)
+    real_wait = workers.wait
+    waiting_since = None
+    released = False
+
+    def wait(pending, timeout):
+        nonlocal waiting_since, released
+        ready = real_wait(pending, timeout)
+        if not ready and (tmp_path / "waiting").exists():
+            if waiting_since is None:
+                waiting_since = time.monotonic()
+                if interrupt:
+                    signal.raise_signal(signal.SIGINT)
+                    assert cancellation.requested
+            elif not released and time.monotonic() - waiting_since >= 1.:
+                pools[0].connections[1].send(("release", None))
+                released = True
+        return ready
+
+    monkeypatch.setattr(workers, "wait", wait)
+    previous_handler = signal.getsignal(signal.SIGINT)
+    options = dict(env_id="fake", iters=1, n_steps=1, n_envs=2, warmup_steps=0, n_epochs=1)
+    if interrupt:
+        with pytest.raises(KeyboardInterrupt, match=r"step.*\[1\]"):
+            train.train(**options)
+        assert pools[0].owners[1].process.returncode != 0
+        assert not released and not (tmp_path / "released").exists()
+        assert not list((tmp_path / "ckpt").glob("*.pt"))
+    else:
+        history = train.train(**options)
+        assert history["run"]["status"] == "completed"
+        assert resume_counts(torch.load(history["run"]["checkpoint"], weights_only=False)) == (2, 2)
+        assert released and (tmp_path / "released").is_file()
+    assert waiting_since is not None and signal.getsignal(signal.SIGINT) == previous_handler
+    assert pools[0].closed and not Path(pools[0].directory.name).exists()
+    assert all(not owner.alive() for owner in pools[0].owners)
+    assert (tmp_path / "closed0").is_file()
 
 
 def test_authenticated_workers_exit_and_remove_directory(tmp_path, monkeypatch):

@@ -547,7 +547,6 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
 
     progress = None
     samplers = None
-    sampler_closed = False
     cancellation = _TrainingCancellation()
     try:
         cancellation.install()
@@ -560,7 +559,8 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
             samplers = LocalSampler(FastFarmSampler, training_wind_schedule, progress)
         else:
             mpi = policy_scene.backend == "fastfarm" if policy_scene else "floris" not in env_id.lower()
-            samplers = SamplerPool(n_envs, mpi=mpi, seed=seed)
+            samplers = SamplerPool(n_envs, mpi=mpi, seed=seed,
+                                   cancel_requested=lambda: cancellation.requested)
             if progress is not None:
                 progress.progress("warmup")
         sampler_options = dict(env_id=env_id, episode_steps=episode_steps, physics=physics,
@@ -834,16 +834,20 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
         safe = env_id.replace("/", "_")
         model_path = os.path.abspath(os.path.join(CKPT_DIR, f"mappo_fastfarm_{safe}_{tag}.pt"))
         interrupted = cancellation.requested and completed_iteration < iters
-        run["status"] = "interrupted" if interrupted else "completed"
         run["checkpoint"] = model_path
         payload = checkpoint_payload(completed_iteration, final=True)
-        # Closing drains physics; recovery state belongs to the last training update.
         if interrupted:
+            run["status"] = "interrupted"
             save_checkpoint_exclusive(payload, model_path)
-        sampler_closed = True
-        samplers.close()
-        if not interrupted:
-            save_checkpoint_exclusive(payload, model_path)
+        try:
+            samplers.close()
+            samplers = None
+            if not interrupted:
+                run["status"] = "completed"
+        finally:
+            # The last update is recoverable even when the physical drain fails.
+            if not interrupted:
+                save_checkpoint_exclusive(payload, model_path)
         print(f"[{tag}] saved -> {model_path}", flush=True)
 
         _dump_hist(hist, env_id, tag)
@@ -851,16 +855,19 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
         if progress is not None:
             progress.progress("done", completed_iteration)
         return hist
+    except BaseException as exc:
+        if samplers is not None:
+            try:
+                samplers.close()
+            except BaseException as cleanup:
+                exc.add_note(f"While closing the samplers: {cleanup!r}")
+        raise
     finally:
         try:
-            if samplers is not None and not sampler_closed:
-                samplers.close()
+            if progress is not None:
+                progress.close()
         finally:
-            try:
-                if progress is not None:
-                    progress.close()
-            finally:
-                cancellation.restore()
+            cancellation.restore()
 
 
 def _dump_hist(hist, env_id, tag):
