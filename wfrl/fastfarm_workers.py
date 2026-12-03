@@ -63,6 +63,7 @@ class LocalSampler:
 
 
 _TOKEN = "WFRL_FASTFARM_WORKER_TOKEN"
+_CONNECT_TIMEOUT_SECONDS = 60.0
 _CANCEL_GRACE_SECONDS = 5.0
 
 
@@ -110,9 +111,15 @@ class SamplerPool:
                 worker_seed = (seed + index) % 2**32
                 owner.start(_worker_command(mpi, address, worker_seed), env=env,
                             cwd=Path(__file__).resolve().parents[1], stdin=subprocess.DEVNULL)
+            connect_deadline = time.monotonic() + _CONNECT_TIMEOUT_SECONDS
             for index, address in enumerate(addresses):
                 owner = self.owners[index]
                 while owner.process.poll() is None:
+                    if self._cancel_requested is not None and self._cancel_requested():
+                        raise KeyboardInterrupt(f"Training cancelled waiting for sampler worker {index} to connect")
+                    if time.monotonic() >= connect_deadline:
+                        raise TimeoutError(f"Timed out waiting for sampler worker {index} to connect "
+                                           f"({_CONNECT_TIMEOUT_SECONDS:g} seconds)")
                     try:
                         self.connections[index] = Client(address, authkey=owner.token.encode())
                         break

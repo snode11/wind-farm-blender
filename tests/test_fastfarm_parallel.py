@@ -310,6 +310,50 @@ def test_worker_launch_uses_one_mpi_rank(monkeypatch):
     assert workers._worker_command(False, "address", 17) == argv[3:]
 
 
+@pytest.mark.parametrize("cancel", [True, False], ids=["cancel", "timeout"])
+def test_initial_connection_without_listener_reaps_workers(monkeypatch, cancel):
+    monkeypatch.setattr(workers, "_worker_command", lambda mpi, address, seed:
+                        [sys.executable, "-c", "from threading import Event; Event().wait()"])
+    timeout = .1
+    if not cancel:
+        monkeypatch.setattr(workers, "_CONNECT_TIMEOUT_SECONDS", timeout, raising=False)
+
+    connect = workers.Client
+    first_attempt = None
+
+    def bounded_connect(address, **kwargs):
+        nonlocal first_attempt
+        now = time.monotonic()
+        if first_attempt is None:
+            first_attempt = now
+        assert now - first_attempt < 1., "Sampler pool kept retrying the missing endpoint"
+        return connect(address, **kwargs)
+
+    monkeypatch.setattr(workers, "Client", bounded_connect)
+    cancel_requested = Mock(side_effect=[False, True]) if cancel else None
+    # Keep the pool reachable after the constructor raises to inspect its resources.
+    pool = workers.SamplerPool.__new__(workers.SamplerPool)
+    start = time.monotonic()
+    try:
+        with pytest.raises(KeyboardInterrupt if cancel else TimeoutError, match="sampler worker 0 to connect"):
+            pool.__init__(2, mpi=False, seed=0, cancel_requested=cancel_requested)
+        finished = time.monotonic()
+        assert first_attempt is not None and finished - first_attempt < 1.
+        if cancel:
+            assert cancel_requested.call_count == 2
+        else:
+            assert finished - start >= timeout
+        assert pool.closed and not Path(pool.directory.name).exists()
+        assert len(pool.owners) == 2
+        assert all(owner.process.returncode not in (None, 0) and not owner.alive() for owner in pool.owners)
+    finally:
+        for owner in pool.owners:
+            if owner.process is not None and owner.process.poll() is None:
+                owner.process.kill()
+                owner.process.wait(timeout=1.)
+        pool.directory.cleanup()
+
+
 @pytest.fixture
 def pool_with_fake_workers(monkeypatch, request):
     owners = [Mock(token=f"worker-{i}") for i in range(2)]
