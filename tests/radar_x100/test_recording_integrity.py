@@ -2,6 +2,7 @@
 import io
 import json
 from pathlib import Path
+import tracemalloc
 import numpy as np
 import pytest
 from wfrl.radar_x100 import ply, recording, schema
@@ -11,6 +12,62 @@ def observation(x):
     points = np.zeros(1, dtype=schema.POINT_DTYPE)
     points['x'] = x
     return schema.RadarFrame('X100', 'boot', 0, 'TEST', 'NEAR', points)
+
+
+def read_with_peak(reader, *args):
+    tracing = tracemalloc.is_tracing()
+    tracemalloc.start()
+    try:
+        baseline = tracemalloc.get_traced_memory()[0]
+        tracemalloc.reset_peak()
+        result = reader(*args)
+        return result, tracemalloc.get_traced_memory()[1] - baseline
+    finally:
+        if not tracing:
+            tracemalloc.stop()
+
+
+def test_small_replay_index_allocation_and_integrity(tmp_path, monkeypatch, record_property):
+    sink = recording.Recorder(tmp_path / 'indexed')
+    times = [i * .25 for i in range(64)]
+    for i, stamp in enumerate(times):
+        sink.append(observation(i), stamp)
+    sink.close()
+    path = sink.path / 'frame_index.jsonl'
+    raw = path.read_bytes()
+
+    replay, peak = read_with_peak(recording.Replay, sink.path)
+    record_property('index_bytes', len(raw))
+    record_property('peak_bytes', peak)
+    assert replay.rows == [json.loads(line) for line in raw.splitlines()]
+    assert replay.times == times and replay.duration_s == times[-1]
+    for i in (0, len(times) // 2, len(times) - 1):
+        assert replay.index_at(times[i] + .125) == i
+        assert replay.frame(i).points.tobytes() == observation(i).points.tobytes()
+
+    monkeypatch.setattr(recording, 'MAX_INDEX_BYTES', len(raw))
+    assert recording.Replay(sink.path).rows == replay.rows
+    path.write_bytes(raw + b'\n')
+    with pytest.raises(ValueError, match='^Recording index exceeds budget$'):
+        recording.Replay(sink.path)
+    path.write_bytes(raw.replace(b'\n', b'\r', 1))
+    with pytest.raises(ValueError, match='^Recording index digest mismatch$'):
+        recording.Replay(sink.path)
+    assert peak < 4 * 1024 * 1024
+
+
+def test_small_ply_read_allocation_and_budget(tmp_path, record_property):
+    path = tmp_path / 'frame.ply'
+    raw = ply.encode_ply(observation(10).points)
+    path.write_bytes(raw)
+    payload, peak = read_with_peak(ply.read_ply_bytes, path)
+    record_property('peak_bytes', peak)
+    assert payload == raw
+    with path.open('r+b') as stream:
+        stream.truncate(ply.MAX_HEADER + schema.MAX_POINTS * schema.POINT_DTYPE.itemsize + 1)
+    with pytest.raises(ValueError, match='^PLY file exceeds budget$'):
+        ply.read_ply_bytes(path)
+    assert peak < 64 * 1024
 
 
 def test_replay_reads_each_ply_payload_once(tmp_path, monkeypatch):

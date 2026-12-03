@@ -9,7 +9,7 @@ import os
 import uuid
 import numpy as np
 from .schema import json_bytes, frame_from_metadata
-from .ply import encode_ply, decode_ply, read_ply_bytes
+from .ply import encode_ply, decode_ply, read_bounded_bytes, read_ply_bytes
 
 MAX_INDEX_BYTES = 64 * 1024 * 1024
 
@@ -132,10 +132,7 @@ class Replay:
         if manifest.get('schema') != 'x100-recording.v1' or manifest.get('state') != 'COMPLETE' or (self.path / 'INCOMPLETE').exists():
             raise ValueError('Recording is incomplete or unsupported')
         index_path = self.path / 'frame_index.jsonl'
-        with index_path.open('rb') as stream:
-            index = stream.read(MAX_INDEX_BYTES + 1)
-        if len(index) > MAX_INDEX_BYTES:
-            raise ValueError('Recording index exceeds budget')
+        index = read_bounded_bytes(index_path, MAX_INDEX_BYTES, 'Recording index exceeds budget')
         if hashlib.sha256(index).hexdigest() != manifest.get('index_sha256'):
             raise ValueError('Recording index digest mismatch')
         self.rows = [json.loads(line) for line in index.splitlines()]

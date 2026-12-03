@@ -5,7 +5,7 @@ import hashlib
 import json
 import math
 import numpy as np
-from .core import clearance as estimator, recording, schema
+from .core import clearance as estimator, ply, recording, schema
 
 SCHEMA = 'x100-clearance-display.v1'
 NOTICE = '工程模型估计 · UNCALIBRATED（未标定）'
@@ -133,10 +133,7 @@ def read_recorded(replay, index, frame):
     path = replay.path / 'clearance' / f'{index:08d}.json'
     if not path.exists():
         return None, '记录中无此帧的估计；缺少同帧先验'
-    with path.open('rb') as stream:
-        raw = stream.read(4 * 1024 * 1024 + 1)
-    if len(raw) > 4 * 1024 * 1024:
-        raise ValueError('记录的估计数据超出预算')
+    raw = ply.read_bounded_bytes(path, 4 * 1024 * 1024, '记录的估计数据超出预算')
     payload = json.loads(raw)
     digest = payload.pop('sha256', None)
     if (payload.get('schema') != SCHEMA or schema.digest(payload) != digest

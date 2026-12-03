@@ -51,13 +51,22 @@ def decode_ply(raw):
     return points
 
 
+def read_bounded_bytes(path, limit, error):
+    """Read through EOF, consuming at most one byte beyond the budget."""
+    data = io.BytesIO()
+    remaining = limit
+    with Path(path).open('rb') as stream:
+        while chunk := stream.read(min(16 * 1024, remaining + 1)):
+            remaining -= len(chunk)
+            if remaining < 0:
+                raise ValueError(error)
+            data.write(chunk)
+    return data.getvalue()
+
+
 def read_ply_bytes(path):
     limit = MAX_HEADER + MAX_POINTS * POINT_DTYPE.itemsize
-    with Path(path).open('rb') as stream:
-        raw = stream.read(limit + 1)
-    if len(raw) > limit:
-        raise ValueError('PLY file exceeds budget')
-    return raw
+    return read_bounded_bytes(path, limit, 'PLY file exceeds budget')
 
 
 def read_ply(path):

@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from tests.radar_x100.test_clearance import fixture as analytic_loft
+from tests.radar_x100.test_recording_integrity import read_with_peak
 from wfrl.radar_x100 import analysis, recording, schema, tracking
 from wfrl_blender.radar_x100 import clearance, display, runtime, scene as scene_api
 
@@ -254,6 +255,20 @@ def test_queue_archives_each_current_result_without_altering_raw_metadata(detect
     finish(detector)
     rereplay = recording.Replay(tmp_path / 'rerecord')
     assert clearance.read_recorded(rereplay, 0, rereplay.frame(0))[0] == first
+
+
+def test_small_recorded_clearance_allocation_and_budget(detector, tmp_path, record_property):
+    detector.start_recording(tmp_path / 'record')
+    finish(detector)
+    replay = recording.Replay(tmp_path / 'record')
+    result, peak = read_with_peak(clearance.read_recorded, replay, 0, replay.frame(0))
+    record_property('peak_bytes', peak)
+    assert result == (detector.blade_result, '')
+    with (replay.path / 'clearance/00000000.json').open('r+b') as stream:
+        stream.truncate(4 * 1024 * 1024 + 1)
+    with pytest.raises(ValueError, match='^记录的估计数据超出预算$'):
+        clearance.read_recorded(replay, 0, replay.frame(0))
+    assert peak < 1024 * 1024
 
 
 @pytest.mark.parametrize('failure', ['missing', 'changed-frame', 'corrupt', 'invalid-interval'])
