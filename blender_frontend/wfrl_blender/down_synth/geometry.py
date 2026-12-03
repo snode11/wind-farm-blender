@@ -73,7 +73,7 @@ class BladeExposure:
                 ceil(min(float(height), y.max()) * 100) / 100]
 
 
-def _readout_strip(plan, entry, times, active, width, height, aspect):
+def _readout_strip(plan, entry, times, active, width, height, aspect, index):
     """Intersect each physical scanline with the piecewise-linear outline at its own time."""
     scale = width / aspect
     offset = (height - scale) / 2
@@ -109,10 +109,10 @@ def _readout_strip(plan, entry, times, active, width, height, aspect):
     left[unused] = right[unused] = left[tip]
     rows[unused], depth[unused] = rows[tip], depth[tip]
     faces = np.flatnonzero(line[:-1] == line[1:])
-    return BladeExposure(planning.state_at(plan, times[tip_line]), left, right, rows, depth, faces)
+    return BladeExposure(planning.state_at(plan, times[tip_line], index), left, right, rows, depth, faces)
 
 
-def exposure_outline(plan, state, aspect, width, height, rolling_shutter_ms, segment=None):
+def exposure_outline(plan, state, aspect, width, height, rolling_shutter_ms, segment=None, index=None):
     """Sample the blade for one exposure. The first output row centre is at state['time_s']."""
     if not rolling_shutter_ms:
         if not state['visible']:
@@ -126,7 +126,7 @@ def exposure_outline(plan, state, aspect, width, height, rolling_shutter_ms, seg
     for entry, lo, hi in planning.readout_passes(plan, times[0], times[-1], segment):
         active = (times >= lo) & (times <= hi)
         if active.any():
-            strip = _readout_strip(plan, entry, times, active, width, height, aspect)
+            strip = _readout_strip(plan, entry, times, active, width, height, aspect, index)
             if strip is not None:
                 return strip
     return None

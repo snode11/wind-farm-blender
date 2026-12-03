@@ -1,9 +1,133 @@
 """T1 Down synthetic view: outlines, sequence parsing and pass scheduling."""
+import json
+import math
 import unittest
 
 import numpy as np
+import pytest
 
 from wfrl_blender.down_synth import geometry, plan, shapes, textures
+
+
+def _linear_lookups(schedule, t):
+    passes = schedule['passes']
+    after = next((p['index'] for p in passes if t <= p['t_exit'] and t < plan._segment_window(schedule, p)[1]),
+                 passes[-1]['index'] if passes else 0)
+    for p in passes:
+        if p['t_enter'] <= t <= p['t_exit']:
+            start, end = plan._segment_window(schedule, p)
+            if not start <= t < end:
+                continue
+            u, v, sway, climb = plan.pass_pose(schedule, p, t)
+            return dict(visible=True, time_s=t, pass_index=p['index'], tip_u=u, tip_v=v, level=p['level'],
+                        tip_sway=sway, climb=climb, progress=(p['u_enter'] - u) / (p['u_enter'] - p['u_exit']),
+                        rpm=p['rpm']), after
+    return dict(visible=False, time_s=t, pass_index=None, tip_u=None, tip_v=None, level=None,
+                tip_sway=None, climb=None, progress=None, rpm=None), after
+
+
+def _check_time_lookups(schedule):
+    boundaries = {0., schedule['duration_s']}
+    for p in schedule['passes']:
+        boundaries.update((p['t_enter'], p['t_center'], p['t_exit']))
+    for segment in schedule.get('segments', ()):
+        boundaries.update((segment['t_start'], segment['frame_end'] / schedule['fps']))
+    times = {math.nextafter(t, direction) for t in boundaries for direction in (-math.inf, math.inf)}
+    times.update(boundaries, (plan.frame_time(schedule, frame) for frame in range(1, schedule['frames'] + 1)))
+    saved = json.dumps(schedule)
+    for current in (schedule, json.loads(saved)):
+        index = plan.time_index(current)
+        for t in times:
+            expected = _linear_lookups(current, t)
+            assert (plan.state_at(current, t), plan.pass_at_or_after(current, t)) == expected
+            assert (plan.state_at(current, t, index), plan.pass_at_or_after(current, t, index)) == expected
+        assert json.dumps(current) == saved
+
+
+@pytest.mark.parametrize('seed', [1, 13, 47])
+def test_time_index_random_schedule(seed):
+    schedule = plan.build_plan(plan.PlanConfig(passes=9, shape_mode='RANDOM', rpm_mode='RANDOM', track_mode='RANDOM',
+                                               climb=True, climb_shape='SAWTOOTH', seed=seed))
+    _check_time_lookups(schedule)
+
+
+def test_time_index_at_segment_cuts_and_empty_segments():
+    def segment(seconds, **kwargs):
+        return plan.build_plan(plan.PlanConfig(fps=30, length_mode='DURATION', duration_s=seconds, **kwargs))
+
+    first, empty, last = segment(.55), segment(.1), segment(.25, lead_in_s=0, level=4)
+    joined = plan.concat_plans([first, last, empty, last])
+    cut = joined['segments'][1]['t_start']
+    assert joined['passes'][0]['t_exit'] == cut == joined['passes'][1]['t_enter']
+    assert empty['passes'] == []
+    _check_time_lookups(empty)
+    _check_time_lookups(joined)
+
+
+@pytest.mark.parametrize(('lead', 'rpm', 'span', 'ordered_enters', 'ordered_exits'),
+                         [(-.15, 40, 1, True, False), (-.4, 12, 30, False, True), (-1, 12, 30, False, False)])
+def test_time_index_unordered_join(lead, rpm, span, ordered_enters, ordered_exits, monkeypatch):
+    first = plan.build_plan(plan.PlanConfig(fps=30, length_mode='DURATION', duration_s=.55))
+    second = plan.build_plan(plan.PlanConfig(fps=30, passes=2, level=4, lead_in_s=lead, rpm=rpm, span_deg=span))
+    joined = plan.concat_plans([first, second])
+    left, right = joined['passes'][:2]
+    assert (left['t_enter'] <= right['t_enter'], left['t_exit'] <= right['t_exit']) == (ordered_enters, ordered_exits)
+    monkeypatch.setattr(plan, 'bisect_left', lambda *a, **kw: pytest.fail('unordered plan used binary search'))
+    _check_time_lookups(joined)
+
+
+def test_time_index_bisects_without_scanning_a_long_gap(monkeypatch):
+    schedule = plan.build_plan(plan.PlanConfig(passes=3000))
+    starts = []
+    bisect = plan.bisect_left
+
+    def record_start(*args, **kwargs):
+        start = bisect(*args, **kwargs)
+        starts.append(start)
+        return start
+
+    class QueryTime(float):
+        comparisons = 0
+
+        def __ge__(self, other):
+            self.comparisons += 1
+            return super().__ge__(other)
+
+        def __le__(self, other):
+            self.comparisons += 1
+            return super().__le__(other)
+
+    monkeypatch.setattr(plan, 'bisect_left', record_start)
+    index = plan.time_index(schedule)
+    for i in (2, 2999):
+        t = QueryTime(schedule['passes'][i]['t_enter'] - .01)
+        assert not plan.state_at(schedule, t, index)['visible']
+        assert plan.pass_at_or_after(schedule, t, index) == i
+        assert t.comparisons < 40
+    assert starts == [2, 2, 2999, 2999]
+
+
+def test_frame_records_shares_one_index_with_rolling_readout(frontend_module, monkeypatch):
+    export = frontend_module('wfrl_blender.down_synth.export')
+    schedule = plan.build_plan(plan.PlanConfig(passes=2))
+    built, used = [], []
+    build, lookup = plan.time_index, plan.state_at
+
+    def build_index(current):
+        assert current is schedule
+        built.append(build(current))
+        return built[-1]
+
+    def state_at(current, t, index=None):
+        used.append(index)
+        return lookup(current, t, index)
+
+    monkeypatch.setattr(plan, 'time_index', build_index)
+    monkeypatch.setattr(plan, 'state_at', state_at)
+    records = export.frame_records(schedule, 64, 36, schedule['aspect'], 50)
+    assert len(built) == 1 and built[0] is not None
+    assert len(used) > len(records) == schedule['frames']
+    assert all(index is built[0] for index in used)
 
 
 class OutlineTests(unittest.TestCase):

@@ -15,6 +15,7 @@ steps or saw teeth (:func:`climb_offset`).
 from bisect import bisect_left
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
+from itertools import pairwise, takewhile
 import math
 import random
 import re
@@ -362,13 +363,34 @@ def pass_pose(plan, entry, time_s):
     return u, track_v(entry, u, aspect) + climb, sway, climb
 
 
-def state_at(plan, time_s):
+@dataclass(frozen=True)
+class TimeIndex:
+    exits: tuple
+    ordered: bool
+
+
+def time_index(plan):
+    """Index for repeated queries while the pass order and time bounds stay unchanged."""
+    passes = plan['passes']
+    ordered = all(a['t_enter'] <= b['t_enter'] and a['t_exit'] <= b['t_exit'] for a, b in pairwise(passes))
+    return TimeIndex(tuple(p['t_exit'] for p in passes), ordered)
+
+
+def _candidates(passes, time_s, index, in_view=False):
+    if index is None or not index.ordered:
+        return passes
+    first = bisect_left(index.exits, time_s)
+    candidates = map(passes.__getitem__, range(first, len(passes)))
+    return takewhile(lambda p: p['t_enter'] <= time_s, candidates) if in_view else candidates
+
+
+def state_at(plan, time_s, index=None):
     """Tip position, deflection level and tip sway at a time; ``visible`` is False between passes.
 
     ``tip_sway`` is the lateral offset of the tip point (frame heights, right positive);
     the outline bends by it over ``shapes.TIP_SWAY_LENGTH`` below the tip.
     """
-    for entry in plan['passes']:
+    for entry in _candidates(plan['passes'], time_s, index, in_view=True):
         if entry['t_enter'] <= time_s <= entry['t_exit']:
             start, end = _segment_window(plan, entry)
             if not start <= time_s < end:
@@ -386,10 +408,10 @@ def frame_time(plan, frame):
     return (frame - 1) / plan['fps']
 
 
-def pass_at_or_after(plan, time_s):
+def pass_at_or_after(plan, time_s, index=None):
     """Index of the pass in view at ``time_s`` or the next one to enter; the last pass after the end."""
     passes = plan['passes']
-    for entry in passes:
+    for entry in _candidates(passes, time_s, index):
         if time_s <= entry['t_exit'] and time_s < _segment_window(plan, entry)[1]:
             return entry['index']
     return passes[-1]['index'] if passes else 0

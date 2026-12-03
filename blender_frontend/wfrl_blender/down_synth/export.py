@@ -52,15 +52,16 @@ def frame_records(plan, width, height, aspect, rolling_shutter_ms=0.0):
     records = []
     segments = iter(plan.get('segments', ()))
     segment = next(segments, None)
+    index = planning.time_index(plan)
     for frame in range(1, plan['frames'] + 1):
         if segment and frame > segment['frame_end']:
             segment = next(segments, None)
         readout = (segment['settings'].get('rolling_shutter_ms', 0.0)
                    if segment and 'settings' in segment else rolling_shutter_ms)
         time_s = planning.frame_time(plan, frame)
-        state = planning.state_at(plan, time_s)
+        state = planning.state_at(plan, time_s, index)
         outline = geometry.exposure_outline(plan, state, aspect, width, height, readout,
-                                            segment['index'] if segment else None)
+                                            segment['index'] if segment else None, index)
         record = dict(frame=frame, time_s=round(time_s, 6), visible=outline is not None)
         if outline is not None:
             state = outline.state
