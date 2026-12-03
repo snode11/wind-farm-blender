@@ -1,8 +1,10 @@
 """Portable input identity, native record recovery and analysis of known operating shifts."""
 
+from hashlib import sha256
 import json
-from pathlib import Path
 import os
+from pathlib import Path
+import platform
 import struct
 import subprocess
 import sys
@@ -10,6 +12,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import scipy
 from scipy import signal
 
 from scripts.analysis.blade_world_model import (
@@ -450,3 +453,61 @@ def test_returned_synthetic_records_recover_shift_scatter_and_gates(
     (root / server.MANIFEST).write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match="SHA-256"):
         analysis.analyse_results(root)
+
+
+def test_analysis_json_records_postprocessing_environment(tmp_path):
+    record = {"id": "s17_healthy_p5", "seed": 17, "case": "healthy"}
+    manifest = {
+        "format": "openfast-operating-bundle-v1",
+        "configuration": {
+            "order": 5,
+            "purpose": "operating",
+            "sample_hz": pilot.FS,
+            "required_effective_s": pilot.EFFECTIVE,
+            "stationarity": pilot.STABILITY,
+        },
+        "records": [record],
+    }
+    manifest_path = tmp_path / server.MANIFEST
+    server.save(manifest_path, manifest)
+    digest = server.file_hash(manifest_path)
+    (tmp_path / server.CHECKSUM).write_text(
+        f"{digest}  {server.MANIFEST}\n", encoding="ascii"
+    )
+    run = {"case_manifest_sha256": digest, "outputs": "oma"}
+    server.save(tmp_path / "run.json", run)
+
+    subprocess.run(
+        [sys.executable, "-B", pilot.__file__, "--analyse", str(tmp_path)],
+        cwd=tmp_path,
+        check=True,
+    )
+    result = server.read_json(tmp_path / "analysis.json")
+    source_dir = Path(analysis.__file__).parent
+    sources = (
+        "operating_analysis.py", "oma.py", "operating_pilot.py",
+        "bundle_runner.py", "modal_convergence.py",
+    )
+    assert result.pop("implementation_sha256") == {
+        name: sha256((source_dir / name).read_bytes()).hexdigest() for name in sources
+    }
+    assert result.pop("runtime") == {
+        "platform": platform.platform(),
+        "machine": platform.machine(),
+        "python": platform.python_version(),
+        "numpy": np.__version__,
+        "scipy": scipy.__version__,
+    }
+    assert result == {
+        **run,
+        "order": 5,
+        "purpose": "operating",
+        "required_effective_s": 600,
+        "matching": {"max_relative_frequency_difference": 0.12, "minimum_mac": 0.65},
+        "c_basis": "healthy matched seeds, sample SD (ddof=1), mean fn and mean zeta, T=600 s",
+        "order_proximity_hz": 2 / 600,
+        "wind_verification": {},
+        "records": [dict(record, status="missing_record")],
+        "pairs": [],
+        "healthy_spread": [],
+    }

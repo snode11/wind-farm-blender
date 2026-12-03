@@ -309,6 +309,29 @@ def markdown(result):
     return "\n".join(lines)
 
 
+def postprocessing_provenance():
+    if __package__:
+        from . import modal_convergence
+    else:
+        import modal_convergence
+
+    sources = (
+        Path(__file__),
+        Path(oma.__file__),
+        Path(pilot.__file__),
+        Path(server.__file__),
+        Path(modal_convergence.__file__),
+    )
+    runtime = modal_convergence.runtime()
+    return {
+        "implementation_sha256": {path.name: server.file_hash(path) for path in sources},
+        "runtime": {
+            key: runtime[key]
+            for key in ("platform", "machine", "python", "numpy", "scipy")
+        },
+    }
+
+
 def analyse_results(root):
     root = Path(root)
     manifest, digest = server.load_manifest(root)
@@ -373,6 +396,7 @@ def analyse_results(root):
         "pairs": pairs,
         "healthy_spread": healthy_spread(healthy.values()),
     }
+    result.update(postprocessing_provenance())
     server.save(root / "analysis.json", result, compact=True)
     (root / "analysis.md").write_text(markdown(result), encoding="utf-8")
     print(root / "analysis.md")
