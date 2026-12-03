@@ -70,7 +70,7 @@ def test_frame_records_label_the_swaying_tip_and_bound_the_visible_blade(fronten
 def test_frame_records_omit_box_when_active_blade_misses_output_crop(frontend_module):
     export = frontend_module('wfrl_blender.down_synth.export')
     config = plan.PlanConfig(track_y=.75, passes=1)
-    records = export.frame_records(plan.build_plan(config), 200, 10, config.aspect)
+    records = list(export.frame_records(plan.build_plan(config), 200, 10, config.aspect))
     assert any('tip_px' in record for record in records)
     assert all('blade_bbox_px' not in record for record in records)
 

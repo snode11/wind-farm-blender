@@ -47,9 +47,8 @@ def frame_mapping(aspect, width, height):
 
 
 def frame_records(plan, width, height, aspect, rolling_shutter_ms=0.0):
-    """Per-frame blade state, projected tip and clipped outline bounds in output pixels."""
+    """Yield per-frame blade state, projected tip and clipped outline bounds in output pixels."""
     scale, offset = frame_mapping(aspect, width, height)
-    records = []
     segments = iter(plan.get('segments', ()))
     segment = next(segments, None)
     index = planning.time_index(plan)
@@ -73,8 +72,7 @@ def frame_records(plan, width, height, aspect, rolling_shutter_ms=0.0):
             bbox = outline.bbox_px(scale, offset, width, height)
             if bbox is not None:
                 record['blade_bbox_px'] = bbox
-        records.append(record)
-    return records
+        yield record
 
 
 def _settings_dict(settings):
@@ -156,18 +154,6 @@ def _configure(scene, fmt, temp_dir, size):
     render.use_overwrite = True
 
 
-def _expected_png_names(sidecar):
-    count = sidecar['frames']
-    if 'frames_state' in sidecar:
-        numbers = [record['frame'] for record in sidecar['frames_state']]
-    else:
-        numbers = range(1, count + 1)
-    names = {f'frame_{number:04d}.png' for number in numbers}
-    if not names or len(numbers) != count or len(names) != count:
-        raise RuntimeError('PNG 标注需要至少一帧，且唯一帧号的数量须与标注帧数一致')
-    return names
-
-
 def _media_outputs(job):
     temp, output, fmt = Path(job['temp']), Path(job['output']), job['format']
     if fmt == 'MP4':
@@ -175,7 +161,10 @@ def _media_outputs(job):
         if not found:
             raise RuntimeError('渲染结束但没有找到视频文件')
         return [(found[-1], output)]
-    expected = _expected_png_names(job['sidecar'])
+    count = job['sidecar']['frames']
+    if count < 1:
+        raise RuntimeError('PNG 标注需要至少一帧')
+    expected = {f'frame_{number:04d}.png' for number in range(1, count + 1)}
     actual = {path.name for path in temp.glob('frame_*.png') if path.is_file()}
     if actual != expected:
         details = []
@@ -211,6 +200,23 @@ def _check_output_format(path, fmt):
             raise ValueError(f'{path.name} 指向另一种媒体：{name}，请更换文件名')
 
 
+def _write_sidecar(path, sidecar):
+    if 'frames_state' not in sidecar:
+        atomic_json.write_json(path, sidecar)
+        return
+    metadata = sidecar.copy()
+    records = metadata.pop('frames_state')
+    expected = metadata['frames']
+    with atomic_json.write_json_array(path, metadata, 'frames_state') as append:
+        count = 0
+        for count, record in enumerate(records, 1):
+            if record['frame'] != count or count > expected:
+                raise RuntimeError(f'逐帧标注与计划不一致：第 {count} 条的帧号为 {record["frame"]}，计划共 {expected} 帧')
+            append(record)
+        if count != expected:
+            raise RuntimeError(f'逐帧标注只有 {count} 条，计划需要 {expected} 帧')
+
+
 def _finish_outputs(job):
     path, output = Path(job['sidecar_path']), Path(job['output'])
     media = _media_outputs(job)
@@ -225,7 +231,7 @@ def _finish_outputs(job):
     try:
         _check_output_format(path, job['format'])
         staged_json = backup_dir / 'sidecar.tmp'
-        atomic_json.write_json(staged_json, job['sidecar'])
+        _write_sidecar(staged_json, job['sidecar'])
         if job['format'] == 'MP4':
             previous = [output]
         else:

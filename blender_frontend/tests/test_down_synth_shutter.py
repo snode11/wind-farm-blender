@@ -63,7 +63,7 @@ def test_partial_readout_and_empty_gap(frontend_module):
     row_error(schedule, start, 640, 360, 50)
     gap = entry['t_exit'] + .001
     assert geometry.exposure_outline(schedule, plan.state_at(schedule, gap), config.aspect, 640, 360, 50) is None
-    records = export.frame_records(schedule, 640, 360, config.aspect, 50)
+    records = list(export.frame_records(schedule, 640, 360, config.aspect, 50))
     assert any('blade_bbox_px' in r and not plan.state_at(schedule, plan.frame_time(schedule, r['frame']))['visible']
                for r in records)
     assert all('tip_px' not in r and 'blade_bbox_px' not in r for r in records if not r['visible'])
@@ -82,8 +82,9 @@ def test_segment_cut_clips_rows_and_snapshots_select_the_readout(frontend_module
     # The exposure starts inside the first pass and ends inside a different pass of the next segment.
     assert [plan.state_at(joined, t)['pass_index'] for t in (last, last + .05)] == [0, 1]
     row_error(joined, last - .015, 640, 360, 50, a['index'])
-    records = export.frame_records(joined, 640, 360, config.aspect)
-    global_records = export.frame_records(joined | {'segments': [a | {'settings': {}}, b]}, 640, 360, config.aspect)
+    records = list(export.frame_records(joined, 640, 360, config.aspect))
+    global_plan = joined | {'segments': [a | {'settings': {}}, b]}
+    global_records = list(export.frame_records(global_plan, 640, 360, config.aspect))
     assert records[:a['frame_end']] != global_records[:a['frame_end']]
     assert records[a['frame_end']:] == global_records[a['frame_end']:]
 
@@ -106,8 +107,8 @@ def test_nested_segments_keep_shutter_and_frame_records(frontend_module):
     assert nested['segments'] == flat['segments']
     assert nested['passes'] == flat['passes']
     args = 640, 360, flat['aspect']
-    records = export.frame_records(flat, *args)
-    assert export.frame_records(nested, *args) == records
+    records = list(export.frame_records(flat, *args))
+    assert list(export.frame_records(nested, *args)) == records
     assert not records[11]['visible'] and plan.state_at(flat, plan.frame_time(flat, 12))['visible']
 
 

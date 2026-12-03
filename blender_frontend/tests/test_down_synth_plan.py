@@ -124,7 +124,7 @@ def test_frame_records_shares_one_index_with_rolling_readout(frontend_module, mo
 
     monkeypatch.setattr(plan, 'time_index', build_index)
     monkeypatch.setattr(plan, 'state_at', state_at)
-    records = export.frame_records(schedule, 64, 36, schedule['aspect'], 50)
+    records = list(export.frame_records(schedule, 64, 36, schedule['aspect'], 50))
     assert len(built) == 1 and built[0] is not None
     assert len(used) > len(records) == schedule['frames']
     assert all(index is built[0] for index in used)

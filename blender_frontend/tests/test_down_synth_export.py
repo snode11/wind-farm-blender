@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import tracemalloc
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -44,6 +45,96 @@ def contents(directory):
             for path in directory.rglob('*')}
 
 
+def sidecar_scene(export, monkeypatch, schedule, readout_ms):
+    render = SimpleNamespace(resolution_x=160, resolution_y=90, resolution_percentage=100, engine='BLENDER_EEVEE')
+    settings = SimpleNamespace(rolling_shutter_ms=readout_ms, camera_label='下视')
+    monkeypatch.setattr(export.synth, 'current_plan', lambda scene: schedule)
+    monkeypatch.setattr(export.synth, 'aspect_of', lambda scene: schedule['aspect'])
+    monkeypatch.setattr(export, '_settings_dict', lambda settings: vars(settings).copy())
+    monkeypatch.setattr(export, '_gpu_renderer', lambda: 'test')
+    return SimpleNamespace(render=render, wfrl_synth=settings)
+
+
+@pytest.mark.parametrize(('joined', 'fmt'), [(False, 'MP4'), (True, 'PNG')], ids=['plain', 'joined'])
+def test_streamed_sidecar_matches_materialized_json(export, tmp_path, monkeypatch, joined, fmt):
+    planning = export.planning
+    config = planning.PlanConfig(fps=25, length_mode='DURATION', duration_s=.8, lead_in_s=.12,
+                                 level=.75, tip_sway=.02, climb=True)
+    schedule = planning.build_plan(config)
+    if joined:
+        config.level = 4
+        schedule = planning.concat_plans([schedule, planning.build_plan(config)])
+        for segment, readout in zip(schedule['segments'], (0, 50)):
+            segment['settings'] = dict(rolling_shutter_ms=readout)
+    scene = sidecar_scene(export, monkeypatch, schedule, 30)
+    job = staged_job(export, tmp_path, fmt)
+    if fmt == 'PNG':
+        for number in range(1, schedule['frames'] + 1):
+            (Path(job['temp']) / f'frame_{number:04d}.png').touch()
+
+    reference = export.sidecar(scene, job['output'], fmt)
+    reference['frames_state'] = list(export.frame_records(schedule, 160, 90, schedule['aspect'], 30))
+    assert {row['visible'] for row in reference['frames_state']} == {False, True}
+    reference_path = tmp_path / 'materialized.json'
+    export.atomic_json.write_json(reference_path, reference)
+
+    outline = Mock(wraps=export.geometry.exposure_outline)
+    monkeypatch.setattr(export.geometry, 'exposure_outline', outline)
+    job['sidecar'] = export.sidecar(scene, job['output'], fmt)
+    prepared_calls = outline.call_count
+    export._finish_outputs(job)
+    published = json.loads(Path(job['sidecar_path']).read_bytes())
+    expected = json.loads(reference_path.read_bytes())
+    # Encoding the parsed objects also compares key order and JSON number types.
+    assert json.dumps(published, allow_nan=False) == json.dumps(expected, allow_nan=False)
+    assert prepared_calls == 0
+    assert outline.call_count == schedule['frames']
+
+
+def test_long_sidecar_peak_memory(export, tmp_path, monkeypatch, record_property):
+    config = export.planning.PlanConfig(length_mode='DURATION', duration_s=600, fps=25)
+    schedule = export.planning.build_plan(config)
+    assert schedule['frames'] == 15000
+    scene = sidecar_scene(export, monkeypatch, schedule, 0)
+    job = staged_job(export, tmp_path, 'MP4')
+
+    def peak_bytes(materialize):
+        tracemalloc.start()
+        try:
+            sidecar = export.sidecar(scene, job['output'], job['format'])
+            if materialize:
+                sidecar['frames_state'] = list(sidecar['frames_state'])
+                export.atomic_json.write_json(tmp_path / 'materialized.json', sidecar)
+            else:
+                job['sidecar'] = sidecar
+                export._finish_outputs(job)
+            return tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+
+    materialized = peak_bytes(True)
+    streamed = peak_bytes(False)
+    record_property('materialized_peak_bytes', materialized)
+    record_property('streamed_peak_bytes', streamed)
+    assert streamed * 2 < materialized, (streamed, materialized)
+
+
+@pytest.mark.parametrize(('last_rows', 'error', 'message'), [
+    ([{'frame': 2, 'time_s': float('nan')}], ValueError, 'JSON'),
+    ([], RuntimeError, '标注'),
+    ([{'frame': 2}, {'frame': 3}], RuntimeError, '标注'),
+])
+def test_invalid_frame_stream_preserves_previous_outputs(export, tmp_path, last_rows, error, message):
+    job = staged_job(export, tmp_path, 'MP4')
+    previous_outputs(job)
+    path = Path(job['sidecar_path'])
+    before = contents(path.parent)
+    job['sidecar']['frames_state'] = iter([{'frame': 1}, *last_rows])
+    with pytest.raises(error, match=message):
+        export._finish_outputs(job)
+    assert contents(path.parent) == before
+
+
 @pytest.mark.parametrize(('missing', 'extra'), [
     ('frame_0002.png', None), (None, 'frame_0004.png'), ('frame_0002.png', 'frame_2.png'),
 ], ids=['missing', 'extra', 'wrong-padding'])
@@ -64,7 +155,7 @@ def test_png_frame_mismatch_preserves_previous_export_and_allows_retry(export, t
 
     def publish(staged_names):
         with export._job(scene, str(path), 'PNG') as job:
-            job['sidecar'] = metadata
+            job['sidecar'] = dict(metadata, frames_state=iter(metadata['frames_state']))
             for name in staged_names:
                 (Path(job['temp']) / name).write_bytes(b'new ' + name.encode())
             export._finish_outputs(job)
@@ -91,15 +182,18 @@ def test_png_frame_mismatch_preserves_previous_export_and_allows_retry(export, t
     assert contents(output) == {**{name: b'new ' + name.encode() for name in names}, 'notes.txt': b'original notes.txt'}
 
 
-def test_png_mismatch_report_uses_annotated_numbers_and_limits_list_length(export, tmp_path):
+def test_png_mismatch_report_uses_planned_numbers_and_limits_list_length(export, tmp_path, monkeypatch):
     job = staged_job(export, tmp_path, 'PNG')
-    numbers = range(10000, 10100)
-    job['sidecar'].update(frames=len(numbers), frames_state=[{'frame': n} for n in numbers])
+    job['sidecar'].update(frames=10099, frames_state=iter(()))
+    actual = {f'frame_{n:04d}.png' for n in range(1, 10000)}
+    actual.update(('frame_00001.png', 'frame_00002.png'))
+    entries = (SimpleNamespace(name=name, is_file=lambda: True) for name in actual)
+    monkeypatch.setattr(Path, 'glob', lambda directory, pattern: entries)
     with pytest.raises(RuntimeError) as raised:
         export._finish_outputs(job)
     message = str(raised.value)
     assert '缺失' in message and 'frame_10000.png' in message and 'frame_10099.png' not in message
-    assert '多余' in message and 'frame_0001.png' in message and 'frame_0002.png' in message
+    assert '多余' in message and 'frame_00001.png' in message and 'frame_00002.png' in message
     assert '共 100' in message and len(message) < 500
 
 
@@ -115,6 +209,7 @@ def test_png_rejects_duplicate_frame_annotations(export, tmp_path):
 @pytest.mark.parametrize('failure', ['backup', 'media', 'json'])
 def test_publish_failure_restores_previous_outputs(export, tmp_path, monkeypatch, fmt, failure):
     job = staged_job(export, tmp_path, fmt)
+    job['sidecar']['frames_state'] = [{'frame': 1}, {'frame': 2}]
     previous_outputs(job)
     path = Path(job['sidecar_path'])
     before = contents(path.parent)

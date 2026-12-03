@@ -1,6 +1,6 @@
 """EEVEE measurements of seeded sensor noise, fog texture and rolling blade readout."""
 import json
-from itertools import combinations
+from itertools import combinations, islice
 from pathlib import Path
 import sys
 from unittest.mock import patch
@@ -127,7 +127,7 @@ def shutter_pixels(scene, backdrop):
     sidecar = export.sidecar(scene, 'shutter.png', 'PNG')
     assert sidecar['imaging']['rolling_shutter_ms'] == readout
     assert sidecar['rolling_shutter']['frame_time_reference'] == 'first_output_row_center'
-    record = sidecar['frames_state'][frame - 1]
+    record = next(islice(sidecar['frames_state'], frame - 1, None))
     tip = np.array(record['tip_px'])
     proj_error = float(np.linalg.norm(projected[0] - tip))
     assert proj_error < .05, (tip, projected)
