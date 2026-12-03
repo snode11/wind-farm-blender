@@ -4,6 +4,7 @@ Blender camera axes: right +X, up +Y, forward -Z. Pixel centres start at
 (0, 0) at the top left; borders lie at -.5 and size-.5. No bpy dependency.
 """
 import math
+from decimal import Decimal
 
 DEFAULT_LONG_EDGE = 1920
 MIN_SHORT_EDGE = 16
@@ -154,6 +155,21 @@ def cv_from_world(view_matrix):
 MAX_SAMPLES = 100000
 
 
+def _matches_sample_step(start, end, step, whole_intervals):
+    import numpy as np
+
+    # Compare the implied step at the input precision. Shortest round-trip
+    # timestamps retain small decimal spans at large time offsets.
+    with np.errstate(over='ignore'):
+        properties = np.asarray((start, end, step), dtype=np.float32)
+        precision = float
+        if tuple(map(float, properties)) == (start, end, step):
+            start, end, _ = properties
+            precision = np.float32
+        span = Decimal(str(end)) - Decimal(str(start))
+        return float(precision(span / whole_intervals)) == step
+
+
 def sample_times(start, end, step, limit=MAX_SAMPLES):
     finite(start, end, step)
     if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
@@ -162,10 +178,15 @@ def sample_times(start, end, step, limit=MAX_SAMPLES):
         raise ValueError('采样间隔须大于零，结束时间不能早于开始时间')
     intervals = (end - start) / step
     finite(intervals)
-    count = math.floor(intervals + 1e-9) + 1
+    nearest = round(intervals)
+    ends_on_grid = nearest > 0 and (
+        intervals == nearest or _matches_sample_step(start, end, step, nearest))
+    count = (nearest if ends_on_grid else math.floor(intervals)) + 1
     if count > limit:
         raise ValueError(f'一次最多采集 {limit} 个时刻')
     times = [min(end, start + i * step) for i in range(count)]
+    if ends_on_grid:
+        times[-1] = end
     if any(current <= previous for previous, current in zip(times, times[1:])):
         raise ValueError('采样间隔小于当前时间值的数值精度')
     return times

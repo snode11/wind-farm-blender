@@ -58,6 +58,29 @@ def test_resources_and_time_list():
     with pytest.raises(ValueError):p.sample_times(3,4,0)
 
 
+@pytest.mark.parametrize('start,end,step,count', [
+    (117, 177, 0.1, 601),
+    (117, 177, 0.025, 2401),
+    (117, 177, 0.06, 1001),
+    (117.1, 117.2, 0.1, 2),
+])
+def test_sample_times_float32_endpoints(start, end, step, count):
+    start, end, step = (float(np.float32(v)) for v in (start, end, step))
+    assert p.sample_times(start, start, step) == [start]
+
+    shorter_end = float(np.nextafter(np.float32(end), np.float32(start)))
+    truncated = p.sample_times(start, shorter_end, step)
+    assert len(truncated) == count - 1
+    assert truncated[-1] == start + (count - 2) * step < shorter_end
+
+    times = p.sample_times(start, end, step, limit=count)
+    assert len(times) == count
+    assert times[:-1] == truncated
+    assert times[-1] == end
+    with pytest.raises(ValueError, match='一次最多采集'):
+        p.sample_times(start, end, step, limit=count - 1)
+
+
 @pytest.mark.parametrize('size', [0, -1, True, 12.5, math.nan, math.inf])
 @pytest.mark.parametrize('dimensions', ['width', 'height'])
 def test_invalid_pixel_dimensions_cannot_produce_intrinsics_or_scales(size, dimensions):
