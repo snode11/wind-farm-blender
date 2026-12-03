@@ -23,7 +23,7 @@ from scipy.optimize import linear_sum_assignment
 from scipy.sparse import linalg as sla
 
 REPO = Path(__file__).resolve().parents[3]
-ARCHIVE = REPO.parent / "风电叶片健康项目申报/模态核验数据/停机模态复算.zip"
+ARCHIVE = REPO.parent / "openfast/风电叶片健康项目申报/模态核验数据/停机模态复算.zip"
 EVIDENCE = REPO / "docs/development/blade-world-model/evidence/beam-reference"
 ZONES = {"inner": (.15, .35), "target": (.35, .55), "outer": (.55, .75)}
 TANGENT = np.array([0., 0., 1.])

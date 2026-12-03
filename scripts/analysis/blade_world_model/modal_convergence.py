@@ -25,7 +25,7 @@ from scipy.special import roots_jacobi, roots_legendre
 
 
 PROJECT = Path("/Users/eason/Desktop/wfcrl")
-DATA = PROJECT / "风电叶片健康项目申报/模态核验数据"
+DATA = PROJECT / "openfast/风电叶片健康项目申报/模态核验数据"
 ARCHIVE = DATA / "停机模态复算.zip"
 MATERIAL_PY = PROJECT / "openfast/glue-codes/fast-farm/world_model/material_case.py"
 BIN = Path("/opt/anaconda3/envs/wfrl-mac/bin")

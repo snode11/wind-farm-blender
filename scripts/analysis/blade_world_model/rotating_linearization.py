@@ -23,7 +23,7 @@ from scipy.linalg import eig
 from scipy.optimize import linear_sum_assignment
 
 REPO = Path(__file__).resolve().parents[3]
-ARCHIVE = REPO.parent / "风电叶片健康项目申报/模态核验数据/停机模态复算.zip"
+ARCHIVE = REPO.parent / "openfast/风电叶片健康项目申报/模态核验数据/停机模态复算.zip"
 BACKUP = Path.home() / ".codex/recovery/风电叶片项目_原稿与恢复索引_20261125/基线复算材料/native-pairs.tar.zst"
 OPENFAST = Path("/opt/anaconda3/envs/wfrl-mac/bin/openfast")
 EVIDENCE = REPO / "docs/development/blade-world-model/evidence/beam-reference"
