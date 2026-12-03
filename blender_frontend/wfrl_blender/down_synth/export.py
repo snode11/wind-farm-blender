@@ -155,6 +155,18 @@ def _configure(scene, fmt, temp_dir, size):
     render.use_overwrite = True
 
 
+def _expected_png_names(sidecar):
+    count = sidecar['frames']
+    if 'frames_state' in sidecar:
+        numbers = [record['frame'] for record in sidecar['frames_state']]
+    else:
+        numbers = range(1, count + 1)
+    names = {f'frame_{number:04d}.png' for number in numbers}
+    if not names or len(numbers) != count or len(names) != count:
+        raise RuntimeError('PNG 标注需要至少一帧，且唯一帧号的数量须与标注帧数一致')
+    return names
+
+
 def _media_outputs(job):
     temp, output, fmt = Path(job['temp']), Path(job['output']), job['format']
     if fmt == 'MP4':
@@ -162,10 +174,19 @@ def _media_outputs(job):
         if not found:
             raise RuntimeError('渲染结束但没有找到视频文件')
         return [(found[-1], output)]
-    frames = sorted(temp.glob('frame_*.png'))
-    if not frames:
-        raise RuntimeError('渲染结束但没有找到 PNG 帧')
-    return [(frame, output / frame.name) for frame in frames]
+    expected = _expected_png_names(job['sidecar'])
+    actual = {path.name for path in temp.glob('frame_*.png') if path.is_file()}
+    if actual != expected:
+        details = []
+        limit = 8
+        for label, names in (('缺失', expected - actual), ('多余', actual - expected)):
+            if names:
+                preview = '、'.join(sorted(names)[:limit])
+                if len(names) > limit:
+                    preview += f'…（共 {len(names)} 帧）'
+                details.append(f'{label}：{preview}')
+        raise RuntimeError('渲染 PNG 帧与标注不一致：' + '；'.join(details))
+    return [(temp / name, output / name) for name in sorted(actual)]
 
 
 def _check_output_format(path, fmt):

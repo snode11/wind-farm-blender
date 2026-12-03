@@ -34,7 +34,7 @@ def previous_outputs(job):
         output.write_bytes(b'original MP4')
     else:
         output.mkdir()
-        for name in ('frame_0001.png', 'frame_0003.png', 'notes.txt'):
+        for name in ('frame_0001.png', 'frame_0002.png', 'frame_0003.png', 'notes.txt'):
             (output / name).write_bytes(b'original ' + name.encode())
     Path(job['sidecar_path']).write_text(json.dumps(dict(format=job['format'], frames=3)), encoding='utf-8')
 
@@ -42,6 +42,73 @@ def previous_outputs(job):
 def contents(directory):
     return {path.relative_to(directory).as_posix(): path.read_bytes() if path.is_file() else None
             for path in directory.rglob('*')}
+
+
+@pytest.mark.parametrize(('missing', 'extra'), [
+    ('frame_0002.png', None), (None, 'frame_0004.png'), ('frame_0002.png', 'frame_2.png'),
+], ids=['missing', 'extra', 'wrong-padding'])
+def test_png_frame_mismatch_preserves_previous_export_and_allows_retry(export, tmp_path, monkeypatch,
+                                                                      missing, extra):
+    class Scene(dict):
+        render = Mock()
+
+    scene = Scene()
+    path, output = tmp_path / 'clip.json', tmp_path / 'clip_frames'
+    previous_outputs(dict(format='PNG', output=output, sidecar_path=path))
+    before = contents(tmp_path)
+    names = {'frame_0001.png', 'frame_0002.png', 'frame_0003.png'}
+    metadata = dict(format='PNG', output=output.name, frames=3, frames_state=[{'frame': n} for n in (1, 2, 3)])
+    monkeypatch.setattr(export.tempfile, 'tempdir', str(tmp_path))
+    rename = Mock(wraps=os.rename)
+    monkeypatch.setattr(export.os, 'rename', rename)
+
+    def publish(staged_names):
+        with export._job(scene, str(path), 'PNG') as job:
+            job['sidecar'] = metadata
+            for name in staged_names:
+                (Path(job['temp']) / name).write_bytes(b'new ' + name.encode())
+            export._finish_outputs(job)
+
+    staged = names.copy()
+    if missing:
+        staged.remove(missing)
+    if extra:
+        staged.add(extra)
+    with pytest.raises(RuntimeError) as raised:
+        publish(staged)
+    message = str(raised.value)
+    if missing:
+        assert '缺失' in message and missing in message
+    if extra:
+        assert '多余' in message and extra in message
+    rename.assert_not_called()
+    assert not scene['wfrl_down_synth_export_ok'] and message in scene['wfrl_down_synth_export']
+    assert not export.busy() and contents(tmp_path) == before
+
+    publish(names)
+    assert scene['wfrl_down_synth_export_ok'] and not export.busy()
+    assert json.loads(path.read_bytes()) == metadata
+    assert contents(output) == {**{name: b'new ' + name.encode() for name in names}, 'notes.txt': b'original notes.txt'}
+
+
+def test_png_mismatch_report_uses_annotated_numbers_and_limits_list_length(export, tmp_path):
+    job = staged_job(export, tmp_path, 'PNG')
+    numbers = range(10000, 10100)
+    job['sidecar'].update(frames=len(numbers), frames_state=[{'frame': n} for n in numbers])
+    with pytest.raises(RuntimeError) as raised:
+        export._finish_outputs(job)
+    message = str(raised.value)
+    assert '缺失' in message and 'frame_10000.png' in message and 'frame_10099.png' not in message
+    assert '多余' in message and 'frame_0001.png' in message and 'frame_0002.png' in message
+    assert '共 100' in message and len(message) < 500
+
+
+def test_png_rejects_duplicate_frame_annotations(export, tmp_path):
+    job = staged_job(export, tmp_path, 'PNG')
+    job['sidecar']['frames_state'] = [{'frame': 1}, {'frame': 1}]
+    with pytest.raises(RuntimeError, match='标注'):
+        export._finish_outputs(job)
+    assert not contents(Path(job['output']).parent)
 
 
 @pytest.mark.parametrize('fmt', ['MP4', 'PNG'])
