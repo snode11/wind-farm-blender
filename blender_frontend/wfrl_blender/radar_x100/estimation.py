@@ -75,10 +75,30 @@ def prepare_reference(self, requested):
         self.reference_error = str(exc)
 
 
+def scene_roi(scene):
+    return tuple(scene.wfrl_x100_analysis_roi_min), tuple(scene.wfrl_x100_analysis_roi_max)
+
+
+def _analysis_key(context, roi):
+    return context.identity, tuple(map(tuple, roi))
+
+
+def current_analysis(session):
+    """Read the cached result or error for the current context and scene ROI."""
+    if session is None:
+        return None, '无会话'
+    if session.context is None:
+        return None, session.analysis_error
+    key = _analysis_key(session.context, scene_roi(session.scene))
+    if key == session.analysis_key:
+        return session.analysis_result, ''
+    return None, session.analysis_error if key == session.analysis_retry_key else ''
+
+
 def derive_analysis(self, roi):
     if self.context is None:
         return
-    key = self.context.identity, tuple(map(tuple, roi))
+    key = _analysis_key(self.context, roi)
     if key == self.analysis_key:
         return
     if (key == self.analysis_retry_key

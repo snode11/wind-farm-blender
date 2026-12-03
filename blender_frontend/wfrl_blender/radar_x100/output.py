@@ -1,7 +1,7 @@
 """Scene-bound independent X100 output canvas consuming the existing latest frame."""
 import bpy
 import numpy as np
-from . import display
+from . import display, estimation
 from .core import analysis
 
 _WINDOWS = {}
@@ -80,7 +80,8 @@ class OutputWindow:
             self.view = 'FRONT'
         # Keep a strong frame reference so object-id reuse cannot revive a stale GPU batch.
         velocity_limit = self.scene.wfrl_x100_velocity_limit
-        analysis_identity = session.analysis_key if session and self.view == 'NACELLE' else None
+        result, _ = estimation.current_analysis(session) if self.view == 'NACELLE' else (None, '')
+        analysis_identity = session.analysis_key if result is not None else None
         key = (session.generation if session else None, frame.identity if frame else None,
             frame.time.clock_domain if frame else None, frame.time.source_time_s if frame else None,
             session.frame_index if session else None, id(frame), self.color, self.view,
@@ -101,17 +102,20 @@ class OutputWindow:
                     classification=(getattr(session, 'blade_result', None) or {}).get('labels'))
                 self.original_indices = np.flatnonzero(frame.finite_mask)
                 if self.view == 'NACELLE':
-                    result = session.analysis_result
                     if result is None:
                         self.xy, self.colors = np.empty((0,2)), np.empty((0,4))
                         self.limits = None
                         self.original_indices = np.empty(0,dtype=np.int64)
                     else:
                         self.xy = result['points'][frame.finite_mask][:,(0,2)]
-                        if self.color != 'ECHO_CLASS':
-                            colors, self.saturated = analysis.distance_colors(result['distance'], self.distance_limit)
+                        distance = result['distance']
+                        if self.color == 'ECHO_CLASS':
+                            finite = distance[np.isfinite(distance)]
+                            self.saturated = int(np.count_nonzero(finite > self.distance_limit))
+                        else:
+                            colors, self.saturated = analysis.distance_colors(distance, self.distance_limit)
                             self.colors = colors[frame.finite_mask]
-                            self.limits, self.unknown = (0.,self.distance_limit), int(np.isnan(result['distance']).sum())
+                            self.limits, self.unknown = (0.,self.distance_limit), int(np.isnan(distance).sum())
                 else:
                     self.xy, keep = display.project(frame.xyz[frame.finite_mask], self.view)
                     self.colors = self.colors[keep]
@@ -240,8 +244,11 @@ class OutputWindow:
         sensor_axes = frame is not None and frame.spatial['frame'] == display.SENSOR_AXES
         coords = '+X 前 / +Y 左 / +Z 上' if sensor_axes else '原始坐标轴 · 未确认方向'
         if self.view == 'NACELLE':
-            result = session.analysis_result if session else None
-            detail = (session.analysis_error if session else '无会话') if result is None else f"ROI {result['selected']} / 有效 {result['valid']} / 饱和 {self.saturated}"
+            result, error = estimation.current_analysis(session)
+            if result is None:
+                detail = error or '待分析'
+            else:
+                detail = f"ROI {result['selected']} / 有效 {result['valid']} / 饱和 {self.saturated}"
             coords = '局部Z非重力 · '+detail+' · R 参考'+('开' if self.show_reference else '关')
         text(coords + (' · 传感器角度投影' if self.view == 'SENSOR' else ' · 正交投影 (m)'),
              16*s, info_top-40*s, 11, max_width=width-32*s)
@@ -483,7 +490,7 @@ def tick():
             from .runtime import session_for
             session = session_for(item.scene)
             if session and item.view == 'NACELLE':
-                item.roi = (tuple(item.scene.wfrl_x100_analysis_roi_min),tuple(item.scene.wfrl_x100_analysis_roi_max))
+                item.roi = estimation.scene_roi(item.scene)
                 item.distance_limit = item.scene.wfrl_x100_analysis_limit
                 session.derive_analysis(item.roi)
                 session.prepare_reference(item.show_reference)

@@ -4,12 +4,15 @@ import sys
 import json
 import os
 from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 import numpy as np
 import bpy
 ROOT=Path(__file__).resolve().parents[3]
 sys.path[:0]=[str(ROOT/'blender_frontend'),str(ROOT)]
 import wfrl_blender as addon
 from wfrl_blender import farm_flex, performance
+from wfrl_blender.panels.radar_x100 import WFRL_PT_X100Display
 from wfrl_blender.radar_x100 import runtime,scene as scene_api
 from wfrl.radar_x100 import analysis
 OUT=Path(os.environ['WFRL_TEST_OUTPUT']);OUT.mkdir(parents=True,exist_ok=False)
@@ -142,6 +145,27 @@ session.frame=frame
 # A frozen context supports ROI changes without source sampling.
 saved_sample=session.sampler.sample
 session.sampler.sample=lambda *a: (_ for _ in ()).throw(AssertionError('No resampling'))
+
+def display_labels(scene):
+    layout = MagicMock()
+    ui = SimpleNamespace(scene=scene, region=SimpleNamespace(width=800), preferences=bpy.context.preferences)
+    WFRL_PT_X100Display.draw(SimpleNamespace(layout=layout), ui)
+    return [call.kwargs['text'] for call in layout.label.call_args_list]
+
+cached = session.analysis_result
+assert cached['selected'] > 0
+assert any(f" / ROI {cached['selected']} /" in line for line in display_labels(scene))
+outside = np.nanmax(cached['points'], axis=0) + 10.
+scene.wfrl_x100_analysis_roi_min = outside
+scene.wfrl_x100_analysis_roi_max = outside + 10.
+pending = display_labels(scene)
+assert not any(' / ROI ' in line or 'p50' in line or '分位数' in line for line in pending), pending
+assert any('待分析' in line for line in pending) and session.analysis_result is cached
+session.derive_analysis((scene.wfrl_x100_analysis_roi_min, scene.wfrl_x100_analysis_roi_max))
+current = display_labels(scene)
+assert any(' / ROI 0 / 有效 0' in line for line in current) and '距离分位数：N/A' in current
+assert session.frame is frame and session.context is context
+scene.wfrl_x100_analysis_roi_min, scene.wfrl_x100_analysis_roi_max = roi
 session.derive_analysis(((-10,-10,-100),(10,10,20)))
 assert session.analysis_result is not None
 del session.sampler.sample
@@ -281,7 +305,7 @@ for offset in (0.,.1,.2):
     for a,b in zip(cached,sidecar.reference_curves):np.testing.assert_array_equal(a,b)
 report=dict(status='PASS',core=analysis.__file__,blender=bpy.app.version_string,
     nearest_points_tested=len(ids),side_triangles=expected,checks=['snapshot','numpy_oracle','truth_isolation',
-    'frozen_roi','caps_excluded','optional_analysis_failure','commit_rollback','rewind','historical_context_absent','ordinary_and_sidecar_reference_cache_equivalence'],
+    'frozen_roi','sidebar_roi','caps_excluded','optional_analysis_failure','commit_rollback','rewind','historical_context_absent','ordinary_and_sidecar_reference_cache_equivalence'],
     timings=performance.snapshot(),sampling_comparison_s=samples,rigid_fallback=True,two_scene_unbound_isolation=True,anchored_world_stability=True,mixed_unknown_retained=True,
     shared_queries=dict(equivalent=True,roi_changes=True,failed_query_retry=True,frame_and_points_invalidation=True,
                         points=len(query_points),consumers=len(rois),calls=query_calls,timings_s=query_samples),

@@ -439,7 +439,7 @@ class WFRL_PT_X100Display(_X100Panel, bpy.types.Panel):
         narrow = _narrow(context)
         layout.use_property_split, layout.use_property_decorate = not narrow, False
         message(layout, '显示设置即时生效', 'INFO', context=context)
-        from ..radar_x100 import display
+        from ..radar_x100 import display, estimation
         detection = session and session.frame is not None and display.observation_mode(session.frame) == 'DETECTIONS'
         if detection:
             layout.prop(scene, 'wfrl_x100_echo_classes')
@@ -473,10 +473,12 @@ class WFRL_PT_X100Display(_X100Panel, bpy.types.Panel):
         layout.prop(scene, 'wfrl_x100_analysis_limit')
         layout.label(text='窗口按 5 分析 / R 零载荷参考；目标未关联')
         if session:
-            if session.analysis_error:
-                message(layout, '分析：'+session.analysis_error, context=context)
-            result=session.analysis_result
-            if result is not None:
+            result, error = estimation.current_analysis(session)
+            if error:
+                message(layout, '分析：' + error, context=context)
+            elif result is None:
+                layout.label(text='待分析，请打开点云窗口的机舱 XZ 视图', icon='INFO')
+            else:
                 layout.label(text=f"原始 {len(result['indices'])} / 有限 {result['finite']} / ROI {result['selected']} / 有效 {result['valid']}")
                 q=result['quantiles_m']
                 layout.label(text=('距离分位数：N/A' if q is None else
