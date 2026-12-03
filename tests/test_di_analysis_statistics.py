@@ -290,15 +290,11 @@ def test_response_valid_source_retains_units_and_phase_means(tmp_path):
 def test_stage3_rejects_overflow_across_valid_seed_gains(tmp_path, monkeypatch, capsys):
     from scripts.analysis import compare_stage3 as stage3
     from test_stage3_comparison import run_fixture
-    from wfrl.training_integrity import experiment_identity
 
     runs = []
     for seed in range(2):
         for policy, power in [('zero', 1e-306), ('learn', 1.5)]:
-            run = run_fixture(tmp_path, f'{policy}{seed}', policy, power=power)
-            run['cfg']['seed'] = seed
-            identity = run['hist']['run']
-            identity['experiment_id'] = experiment_identity(run['cfg'], identity['source_identity'])
+            run = run_fixture(tmp_path, f'{policy}{seed}', policy, power=power, seed=seed)
             runs.append(run)
     monkeypatch.setattr(stage3, 'load', lambda tag: runs)
     monkeypatch.setattr(stage3.paths, 'RUNS', str(tmp_path))
@@ -373,13 +369,9 @@ def test_visualize_rejects_overflowing_farm_statistics(fault):
 def test_stage3_pairing_error_identifies_history_paths(tmp_path, explicit):
     from scripts.analysis import compare_stage3 as stage3
     from test_stage3_comparison import run_fixture
-    from wfrl.training_integrity import experiment_identity
 
     zero = run_fixture(tmp_path, 'zero', 'zero')
-    learn = run_fixture(tmp_path, 'learn', 'learn')
-    learn['cfg']['seed'] = 1
-    identity = learn['hist']['run']
-    identity['experiment_id'] = experiment_identity(learn['cfg'], identity['source_identity'])
+    learn = run_fixture(tmp_path, 'learn', 'learn', seed=1)
     with pytest.raises(ValueError) as error:
         stage3.pair_runs([zero, learn], [('zero', 'learn')] if explicit else ())
     assert zero['path'] in str(error.value)

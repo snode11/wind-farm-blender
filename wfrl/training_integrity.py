@@ -33,11 +33,8 @@ def experiment_identity(config, source_identity):
 
 
 def file_digest(path):
-    digest = hashlib.sha256()
     with Path(path).open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def validate_checkpoint_location(path):
@@ -357,6 +354,34 @@ def validate_resume(checkpoint, config, source_identity):
     return deepcopy(recovery)
 
 
+def load_completed_run_checkpoint(hist, checkpoint_sha256):
+    """Load the local training checkpoint matching the digest, history and iteration budget."""
+    config, run = hist["cfg"], hist["run"]
+    path = Path(run["checkpoint"])
+    if not path.is_file() or path.stat().st_size == 0:
+        raise ValueError(f"missing or empty checkpoint: {path}")
+    with path.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != checkpoint_sha256:
+            raise ValueError(f"checkpoint digest mismatch: {path}")
+        stream.seek(0)
+        try:
+            checkpoint = torch.load(stream, map_location="cpu", weights_only=False)
+        except (EOFError, pickle.UnpicklingError, RuntimeError, IndexError,
+                AttributeError, ImportError) as exc:
+            raise ValueError(f"cannot read checkpoint {path}: {exc}") from exc
+    if not isinstance(checkpoint, dict):
+        raise ValueError("checkpoint must contain a training record")
+    if checkpoint.get("cfg") != config:
+        raise ValueError("checkpoint configuration does not match history configuration")
+    if checkpoint.get("run") != run:
+        raise ValueError("checkpoint run does not match history run")
+    if checkpoint.get("iteration") != config["iters"]:
+        raise ValueError("checkpoint iteration does not match the completed iteration budget")
+    if json.dumps(checkpoint.get("history"), sort_keys=True) != json.dumps(hist, sort_keys=True):
+        raise ValueError("checkpoint history does not match external history")
+    return checkpoint
+
+
 def find_completed_run(runs_dir, config, source_identity):
     """Return a belonging completed history/checkpoint pair with the exact budget."""
     identity = experiment_identity(config, source_identity)
@@ -377,17 +402,8 @@ def find_completed_run(runs_dir, config, source_identity):
                     any(not isinstance(hist.get(key), list) or len(hist[key]) != config["iters"]
                         for key in HISTORY_FIELDS)):
                 continue
-            checkpoint = Path(run["checkpoint"])
-            if (not checkpoint.is_file() or checkpoint.stat().st_size == 0 or
-                    data.get("checkpoint_sha256") != file_digest(checkpoint)):
-                continue
-            ckpt = torch.load(checkpoint, map_location="cpu", weights_only=False)
-            if not isinstance(ckpt, dict):
-                continue
-            if (ckpt.get("cfg") != config or ckpt.get("run") != run or
-                    json.dumps(ckpt.get("history"), sort_keys=True) != json.dumps(hist, sort_keys=True) or
-                    ckpt.get("iteration") != config["iters"] or
-                    not {"actor", "critic", "optimizer"} <= ckpt.keys()):
+            ckpt = load_completed_run_checkpoint(hist, data.get("checkpoint_sha256"))
+            if not {"actor", "critic", "optimizer"} <= ckpt.keys():
                 continue
             recovery = ckpt.get("recovery", {})
             if not isinstance(recovery, dict):

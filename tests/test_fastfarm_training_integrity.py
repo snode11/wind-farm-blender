@@ -176,15 +176,21 @@ def test_full_artifacts_are_distinct_and_completed_budget_is_verified(monkeypatc
     assert len(list((tmp_path / "runs").glob("*_hist.json"))) == 2
     config = trainer.experiment_config(**args)
     found = find_completed_run(tmp_path / "runs", config, "source-fixture")
-    assert found is not None
-    history = json.loads(found.read_text())
+    first_path, second_path = sorted((tmp_path / "runs").glob("*_hist.json"))
+    assert found == first_path
+    original_record = found.read_text(encoding="utf-8")
+    history = json.loads(original_record)
+    history["hist"]["power_norm"][0] *= 2
+    found.write_text(json.dumps(history), encoding="utf-8")
+    assert find_completed_run(tmp_path / "runs", config, "source-fixture") == second_path
+    found.write_text(original_record, encoding="utf-8")
     checkpoint = history["hist"]["run"]["checkpoint"]
     original = torch.load(checkpoint, weights_only=False)
     broken = copy.deepcopy(original)
     broken["recovery"]["control_steps"] -= 1
     torch.save(broken, checkpoint)
     # The second independent completed run remains reusable.
-    assert find_completed_run(tmp_path / "runs", config, "source-fixture") != found
+    assert find_completed_run(tmp_path / "runs", config, "source-fixture") == second_path
     for path in (tmp_path / "runs").glob("*_hist.json"):
         data = json.loads(path.read_text())
         data["hist"]["run"]["status"] = "running"

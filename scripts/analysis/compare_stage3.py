@@ -1,7 +1,8 @@
 """Compare seed-paired zero-yaw baselines and learned policies.
 
 Pairs require completed fresh runs, matching source/input identity and every
-common configuration field. Only policy and iteration budget may differ.
+common configuration field. Histories must match their trusted training checkpoints.
+Only policy and iteration budget may differ.
 Repeated candidates require explicit --pair ZERO_RUN_ID:LEARN_RUN_ID selection.
 """
 import argparse
@@ -20,7 +21,9 @@ import numpy as np                                       # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
 from wfrl import paths                                   # noqa: E402
-from wfrl.training_integrity import SCHEMA, experiment_identity, file_digest  # noqa: E402
+from wfrl.training_integrity import (  # noqa: E402
+    SCHEMA, experiment_identity, load_completed_run_checkpoint,
+)
 from wfrl.viz.fonts import use_cjk_font                  # noqa: E402
 
 use_cjk_font(plt.rcParams)
@@ -76,9 +79,8 @@ def _validate_run(run):
             raise ValueError("power mean must be finite")
         if config["policy"] == "zero" and mean <= 0:
             raise ValueError("baseline power must be positive")
-        if file_digest(Path(identity["checkpoint"])) != run.get("checkpoint_sha256"):
-            raise ValueError("checkpoint digest mismatch")
-    except (KeyError, TypeError, OSError, ValueError) as exc:
+        load_completed_run_checkpoint(hist, run.get("checkpoint_sha256"))
+    except (KeyError, TypeError, OSError, ValueError, RuntimeError) as exc:
         raise ValueError(f"Invalid comparison run {run.get('path', '?')}: {exc}") from exc
 
 
@@ -116,8 +118,9 @@ def pair_runs(runs, selected=()):
     seen = set()
     for zero, learn in pairs:
         pair_paths = f"{zero['path']} vs {learn['path']}"
-        for run in (zero, learn):
-            _validate_run(run)
+        if selected:
+            _validate_run(zero)
+            _validate_run(learn)
         if zero["cfg"]["policy"] != "zero" or learn["cfg"]["policy"] != "learn":
             raise ValueError("Pair order must be zero:learn")
         if _common_config(zero) != _common_config(learn):
