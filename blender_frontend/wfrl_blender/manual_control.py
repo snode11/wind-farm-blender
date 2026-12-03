@@ -128,6 +128,11 @@ def _write_azimuth(entry, value):
         _updating = previous
 
 
+def _apply_yaw(entry):
+    entry.yaw_object.rotation_mode = 'XYZ'
+    entry.yaw_object.rotation_euler.z = math.radians(entry.yaw_deg)
+
+
 def _apply_rotor(entry):
     if entry.rotor_object.rotation_mode != 'XYZ':
         entry.rotor_object.rotation_mode = 'XYZ'
@@ -213,8 +218,7 @@ def apply_pitch(entry, pitches):
 
 
 def _apply_entry(entry):
-    entry.yaw_object.rotation_mode = 'XYZ'
-    entry.yaw_object.rotation_euler.z = math.radians(entry.yaw_deg)
+    _apply_yaw(entry)
     _apply_rotor(entry)
     if not entry.pitch_state_ready:
         _settle_pitch(entry)
@@ -388,11 +392,11 @@ def pose_snapshot(scene, *, now=None):
     return poses
 
 
-def _apply_poses(scene, poses, *, pause=True, now=None, ramp=False):
-    """Validate every target before applying poses and synchronizing its clock.
+def _apply_poses(scene, poses, *, pause=True, now=None, ramp=False, orientation_field=None):
+    """Validate every target before applying a full pose or a single orientation field.
 
-    Poses settle pitch immediately unless ``ramp`` asks the blades to follow the
-    scene pitch rate from their current actual pitch."""
+    Full poses settle pitch immediately unless ``ramp`` requests the scene pitch rate.
+    A yaw or paused azimuth nudge applies only the specified angle."""
     global _updating
     valid, reason = validate_scene(scene)
     if not valid:
@@ -407,6 +411,15 @@ def _apply_poses(scene, poses, *, pause=True, now=None, ramp=False):
     try:
         for tid, values in checked.items():
             entry = entries[tid]
+            if orientation_field == 'yaw_deg':
+                entry.yaw_deg = values['yaw_deg']
+                _apply_yaw(entry)
+                continue
+            if orientation_field == 'azimuth_deg':
+                entry.azimuth_deg = values['azimuth_deg']
+                _CLOCKS.pop(_entry_key(scene, entry), None)
+                _apply_rotor(entry)
+                continue
             running = not pause and entry.running and values['rpm'] > 0
             for field, value in values.items():
                 setattr(entry, field, value)
@@ -422,7 +435,7 @@ def _apply_poses(scene, poses, *, pause=True, now=None, ramp=False):
             _apply_entry(entry)
     finally:
         _updating = previous
-    sync_batch(scene)
+    sync_batch(scene, fields=(orientation_field,) if orientation_field else _POSE_FIELDS)
     _redraw(scene)
     if ramp and any(pitch_ramping(entry) for entry in scene.wfrl_manual_turbines):
         _wake_timer()
@@ -766,8 +779,10 @@ class WFRL_OT_ManualPoseNudge(_ManualPoseTarget, bpy.types.Operator):
                     for index in range(1, 4):
                         values[f'pitch_b{index}_deg'] = values['pitch_deg']
                 poses[entry.turbine_id] = values
-            _apply_poses(scene, poses, pause=False, now=now,
-                         ramp=self.field in _PITCH_FIELDS)
+            if self.field in _PITCH_FIELDS:
+                _apply_poses(scene, poses, pause=False, now=now, ramp=True)
+            else:
+                _apply_poses(scene, poses, now=now, orientation_field=self.field)
         except (ValueError, ReferenceError, AttributeError) as exc:
             self.report({'ERROR'}, str(exc))
             return {'CANCELLED'}

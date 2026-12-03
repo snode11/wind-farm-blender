@@ -3,6 +3,9 @@
 import json
 import math
 import unittest
+from types import SimpleNamespace
+
+import pytest
 
 from wfrl_blender.manual_pose import (
     POSE_FIELDS, POSE_SCHEMA, adjusted_angle, decode_poses, encode_poses,
@@ -155,6 +158,96 @@ class ManualPoseTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@pytest.fixture
+def nudge_scene(frontend_module, stub_module, monkeypatch):
+    stub_module('bpy_extras.io_utils', ExportHelper=type('ExportHelper', (), {}),
+                ImportHelper=type('ImportHelper', (), {}))
+    control = frontend_module('wfrl_blender.manual_control')
+    scene = SimpleNamespace(as_pointer=lambda: 1, get={'wfrl_scene_kind': 'manual'}.get,
+                            wfrl_manual_target='T1', wfrl_manual_batch=SimpleNamespace(),
+                            wfrl_manual_pitch_rate_deg_s=5.0)
+    entry = SimpleNamespace(turbine_id='T1', id_data=scene, running=False, **sample_pose())
+    for field in control._POINTER_FIELDS:
+        setattr(entry, field, SimpleNamespace(rotation_mode='XYZ', rotation_euler=SimpleNamespace()))
+    scene.wfrl_manual_turbines = [entry]
+    control.bpy.data.scenes = [scene]
+    control.bpy.context.window_manager.windows = [SimpleNamespace(scene=scene, screen=SimpleNamespace(areas=[]))]
+    monkeypatch.setattr(control, 'validate_scene', lambda scene: (True, ''))
+    now = 0.0
+    monkeypatch.setattr(control, 'time', SimpleNamespace(monotonic=lambda: now))
+    control._command_pitch(entry, 90.0, settle=True)
+    control._command_pitch(entry, 0.0)
+
+    def nudge(field, at, delta=1.0):
+        nonlocal now
+        now = at
+        operator = control.WFRL_OT_ManualPoseNudge()
+        operator.field, operator.delta = field, delta
+        assert operator.execute(SimpleNamespace(scene=scene)) == {'FINISHED'}
+
+    return control, scene, entry, nudge
+
+
+def pitch_starts(entry):
+    return tuple(getattr(entry, f'pitch_start_b{i}_deg') for i in range(1, 4))
+
+
+@pytest.mark.parametrize(('field', 'running'), [('yaw_deg', True), ('azimuth_deg', False)])
+def test_orientation_nudge_preserves_active_pitch(nudge_scene, field, running):
+    control, scene, entry, nudge = nudge_scene
+    entry.running = running
+    entry.individual_pitch = True
+    entry.pitch_b2_deg, entry.pitch_b3_deg = 10.0, 20.0
+    control.tick(now=2.0)
+    angle = getattr(entry, field)
+    assert control.effective_pitches(entry) == (80.0,) * 3
+
+    nudge(field, at=2.5)
+
+    assert getattr(entry, field) == angle + 1.0
+    assert entry.running is running
+    assert control.effective_pitches(entry) == (80.0,) * 3
+    assert pitch_starts(entry) == (90.0,) * 3
+    assert entry.individual_pitch and entry.pitch_deg == 0.0
+    assert control.target_pitches(entry) == (0.0, 10.0, 20.0)
+    assert entry.pitch_state_ready
+    assert control._PITCH_TIMES == {scene.as_pointer(): 2.0}
+    control.tick(now=3.0)
+    assert control.effective_pitches(entry) == (75.0,) * 3
+
+
+@pytest.mark.parametrize('ready', [True, False])
+def test_yaw_nudge_preserves_pitch_start_for_down_recording(nudge_scene, frontend_module, ready):
+    control, scene, entry, nudge = nudge_scene
+    motion = frontend_module('wfrl_blender.manual_down_motion')
+    control.tick(now=18.0)
+    assert control.effective_pitches(entry) == (0.0,) * 3
+    assert not control.pitch_ramping(entry)
+    entry.pitch_state_ready = ready
+
+    nudge('yaw_deg', at=19.0)
+
+    assert entry.pitch_state_ready is ready
+    assert pitch_starts(entry) == (90.0,) * 3
+    assert scene.as_pointer() not in control._PITCH_TIMES
+    plan = motion._plan(scene, fps=1, frames=3, from_start=True)
+    item, = plan['turbines']
+    assert [motion.pose_at(item, t)[1] for t in range(3)] == [[90.0] * 3, [85.0] * 3, [80.0] * 3]
+
+
+def test_collective_pitch_nudge_after_yaw_ramps_from_actual_pitch(nudge_scene):
+    control, _, entry, nudge = nudge_scene
+    control.tick(now=2.0)
+    nudge('yaw_deg', at=2.0)
+    nudge('pitch_deg', at=2.0)
+
+    assert entry.pitch_deg == 1.0
+    assert (entry.pitch_b1_deg, entry.pitch_b2_deg, entry.pitch_b3_deg) == (1.0,) * 3
+    assert control.effective_pitches(entry) == pitch_starts(entry) == (80.0,) * 3
+    control.tick(now=3.0)
+    assert control.effective_pitches(entry) == (75.0,) * 3
 
 
 def test_pose_export_writes_encoded_bytes_atomically(frontend_module, stub_module, monkeypatch, tmp_path):

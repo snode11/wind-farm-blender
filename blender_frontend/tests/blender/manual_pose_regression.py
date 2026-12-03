@@ -113,13 +113,29 @@ def configure_distinct_poses(scene):
         entry.azimuth_deg = float(index * 13)
 
 
-def run():
+def run(clock):
     source = bpy.context.scene
     assert 'Cube' in source.objects, 'Use --factory-startup for the blank-scene check'
     assert not any(obj.name.startswith('WFRL.Turbine.') for obj in bpy.data.objects)
     source_before = matrices(source)
     assert bpy.ops.wfrl.manual_enter() == {'FINISHED'}
     scene = bpy.context.scene
+    scene.wfrl_manual_target = 'ALL'
+    scene.wfrl_manual_pitch_rate_deg_s = 5.0
+    action('START')
+    clock.return_value += 2.0
+    control.tick()
+    clock.return_value += 0.5
+    nudge('yaw_deg', 1.0)
+    for entry in scene.wfrl_manual_turbines:
+        assert control.effective_pitches(entry) == (80.0,) * 3
+        for index in range(1, 4):
+            blade = getattr(entry, f'blade{index}_object')
+            close(math.degrees(blade.rotation_euler.z), -80.0)
+    clock.return_value += 0.5
+    control.tick()
+    assert all(control.effective_pitches(entry) == (75.0,) * 3 for entry in scene.wfrl_manual_turbines)
+    action('RESET')
     # Pose contracts check set points and the rigid pose together: blades reach pitch at once.
     scene.wfrl_manual_pitch_rate_deg_s = 0.0
     assert scene != source and control.validate_scene(scene)[0]
@@ -301,7 +317,7 @@ def run():
                   independent_factory_scene=True, presets_and_geometry=True,
                   selected_turbine_isolation=True, relative_batch_nudges=True,
                   collective_and_individual_pitch=True, nudge_bounds=True,
-                  running_phase_guard=True, running_yaw_pitch_preserved=True,
+                  running_phase_guard=True, running_yaw_pitch_preserved=True, yaw_preserves_pitch_ramp=True,
                   export_all_turbines=True, import_selected_turbine=True,
                   import_atomic_validation=True, import_paused=True,
                   source_scene_preserved=True, save_reopen_paused=True)
@@ -311,7 +327,7 @@ def run():
 
 addon.register()
 try:
-    with patch.object(control.time, 'monotonic', return_value=100.0):
-        run()
+    with patch.object(control.time, 'monotonic', return_value=100.0) as clock:
+        run(clock)
 finally:
     addon.unregister()
