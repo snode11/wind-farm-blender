@@ -577,3 +577,92 @@ def test_shaper_structural_faults_rejected_before_backend(monkeypatch, tmp_path,
     with pytest.raises(ValueError):
         trainer.train("fake", 2, 4, n_epochs=1, reward=reward, resume_from=str(path))
     assert len(created) == 1
+
+
+def nan_driver(monkeypatch, nan_at=(), closed=None):
+    """Patch the trainer with a solver-free driver that emits NaN at given control steps."""
+    from types import SimpleNamespace
+    steps = [0]
+    closed = [] if closed is None else closed
+
+    def driver_factory(*args, **kwargs):
+        def measure(value):
+            return dict(yaw=np.array([0., value]), wind_speed=np.full(2, 8.),
+                        wind_direction=np.full(2, 270.), power=np.array([1., 1.]),
+                        reward=1., done=False)
+
+        def step(actions):
+            steps[0] += 1
+            return measure(np.nan if steps[0] in nan_at else 0.)
+
+        return SimpleNamespace(n=2, act_low=-5., act_high=5., u_inf=8.,
+                               reset=lambda **options: measure(0.), step=step,
+                               close=lambda **options: closed.append(options))
+
+    monkeypatch.setattr(trainer, "FastFarmDriver", driver_factory)
+    return closed
+
+
+def test_non_finite_sample_names_field_and_turbine_without_advancing(monkeypatch):
+    nan_driver(monkeypatch, nan_at={1})
+    sampler = trainer.FastFarmSampler("fake", 4, warmup_steps=0)
+    try:
+        before = sampler.obs()
+        with pytest.raises(trainer.NonFiniteSampleError,
+                           match=r"episode 0 control step 1 .*yaw \(turbines \[1\]\)"):
+            sampler.step(np.zeros(2))
+        assert sampler._t == 0
+        np.testing.assert_array_equal(sampler.obs(), before)
+        sampler.drv.step = lambda actions: dict(sampler._m, reward=float("nan"))
+        with pytest.raises(trainer.NonFiniteSampleError, match=r"reward \(nan\)"):
+            sampler.step(np.zeros(2))
+    finally:
+        sampler.close()
+
+
+def test_non_finite_initial_observation_is_rejected_and_driver_closed(monkeypatch):
+    closed = nan_driver(monkeypatch, nan_at={1})
+    with pytest.raises(trainer.NonFiniteSampleError, match="initial observation.*yaw"):
+        trainer.FastFarmSampler("fake", 4, warmup_steps=1)
+    assert len(closed) == 1
+
+
+@pytest.mark.parametrize("recurrent", [False, True])
+def test_non_finite_sample_saves_last_completed_iteration_for_resume(monkeypatch, tmp_path, recurrent):
+    from wfrl.training_integrity import validate_resume
+    monkeypatch.setattr(trainer, "CKPT_DIR", str(tmp_path / "ckpt"))
+    monkeypatch.setattr(trainer, "RUNS_DIR", str(tmp_path / "runs"))
+    monkeypatch.setattr(trainer, "_plot_curves", lambda *args: None)
+    monkeypatch.setattr(trainer, "source_input_identity", lambda *args, **kwargs: "source-fixture")
+    closed = nan_driver(monkeypatch, nan_at={10})
+    args = dict(env_id="fake", iters=3, n_steps=4, n_epochs=1, warmup_steps=0,
+                episode_steps=3, wind_sched="pin:8", recurrent=recurrent)
+    with pytest.raises(trainer.NonFiniteSampleError, match="yaw") as raised:
+        trainer.train(**args)
+    assert "Saved the last completed iteration 2" in "\n".join(raised.value.__notes__)
+    assert closed, "the driver must be closed after the failure"
+    path, = (tmp_path / "ckpt").glob("*.pt")
+    saved = torch.load(path, weights_only=False)
+    assert saved["iteration"] == 2 and saved["run"]["checkpoint"] == str(path)
+    assert saved["run"]["status"] == "interrupted"
+    assert saved["run"]["interruption"] == "non_finite_sample"
+    assert saved["history"]["run"] == saved["run"]
+    for key in ("obs_mean", "obs_var", "ret_mean", "ret_var"):
+        assert np.isfinite(saved[key]).all()
+    validate_resume(saved, trainer.experiment_config(**args), "source-fixture")
+
+    nan_driver(monkeypatch)
+    resumed = trainer.train(**args, resume_from=str(path))
+    assert resumed["run"]["status"] == "completed"
+    assert resumed["run"]["parent_run_id"] == saved["run"]["run_id"]
+    assert len(resumed["reward"]) == 3
+
+
+def test_non_finite_sample_in_first_iteration_saves_nothing(monkeypatch, tmp_path):
+    monkeypatch.setattr(trainer, "CKPT_DIR", str(tmp_path / "ckpt"))
+    monkeypatch.setattr(trainer, "source_input_identity", lambda *args, **kwargs: "source-fixture")
+    nan_driver(monkeypatch, nan_at={2})
+    with pytest.raises(trainer.NonFiniteSampleError) as raised:
+        trainer.train("fake", 2, 4, n_epochs=1, warmup_steps=0, episode_steps=3)
+    assert "No training iteration had completed" in "\n".join(raised.value.__notes__)
+    assert not (tmp_path / "ckpt").exists()

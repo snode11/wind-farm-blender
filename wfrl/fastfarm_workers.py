@@ -17,6 +17,15 @@ from wfrl.blender_bridge.formal_process import OwnedProcesses
 from wfrl.mpi_runtime import launcher_environment
 
 
+class NonFiniteSampleError(RuntimeError):
+    """A sampler produced a non-finite observation or reward for the learner.
+
+    Training stops instead of feeding the value into normalizers, bootstrap
+    values or policy distributions. Worker processes report it by type so the
+    learner can keep its last completed iteration.
+    """
+
+
 class LocalSampler:
     """Run the sampler protocol directly in the process that owns the driver."""
 
@@ -166,6 +175,10 @@ class SamplerPool:
                     except (EOFError, OSError) as exc:
                         raise RuntimeError(f"Sampler worker {index} disconnected during {command}") from exc
                     if not ok:
+                        if isinstance(value, dict) and value.get("error") == "non_finite_sample":
+                            raise NonFiniteSampleError(
+                                f"Sampler worker {index} failed during {command}: {value['message']}\n"
+                                f"{value['traceback']}")
                         raise RuntimeError(f"Sampler worker {index} failed during {command}:\n{value}")
                     if command in ("spawn", "new_episode"):
                         self.owners[index].alive()
@@ -305,6 +318,10 @@ def main():
                     break
                 try:
                     result = host.dispatch(command, payload)
+                except NonFiniteSampleError as exc:
+                    conn.send((False, {"error": "non_finite_sample", "message": str(exc),
+                                       "traceback": traceback.format_exc()}))
+                    raise
                 except BaseException:
                     conn.send((False, traceback.format_exc()))
                     raise
