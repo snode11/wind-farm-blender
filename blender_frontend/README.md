@@ -707,7 +707,7 @@ S2/S3 按同一保存时刻、同一叶片的有效命中配对，S1 有效叶�
 
 [Bridge 启动入口](../wfrl/blender_bridge/__main__.py) 在平台提供时注册 SIGTERM、SIGHUP 和 SIGBREAK；Windows 的 SIGBREAK 进入同一优雅关闭流程：标记关闭、请求停止一次、继续轮询协议及清理状态，直到 `cleanup_confirmed=True` 且 `worker_alive=False` 才关闭服务器，并等待停止线程结束。关闭等待期间只接受 `run.stop` 与 `session.sync`，其他命令明确拒绝；信号合同见 [test_main_signals.py](../tests/blender_bridge/test_main_signals.py)。
 
-当前后端源码的 `BridgeServer.poll()` 即使没有客户端也调用 `BackendSession.tick()`，继续读取训练进度、检测退出与失败并清理已结束会话的临时资源。快照保留最新状态，训练统计可以按类型合并；`lifecycle`、`safety_event` 和 `error` 使用独立有界可靠队列，不被统计挤出。可靠队列真实溢出时报告 `EVENT_OVERFLOW`、进入 `FAILED` 并停止会话，不静默丢弃。重连恢复当前状态、各类最新统计及仍保留的可靠事件，并计入等待期间的数据年龄；不承诺补回每个观察样本或完整观察历史。
+当前后端源码的 `BridgeServer.poll()` 即使没有客户端也调用 `BackendSession.tick()`，继续读取训练进度、检测退出与失败并清理已结束会话的临时资源。快照保留最新状态，训练统计可以按类型合并；`lifecycle`、`safety_event` 和 `error` 使用独立有界可靠队列，不被统计挤出。可靠队列已满时先丢弃最旧的 `safety_event`，下次投递前发送非致命 `SAFETY_EVENTS_DROPPED`（`dropped_count` 为丢弃条数），之后是仍保留的最新事件，运行不因此失败；队列中没有可丢弃的安全事件而仍溢出时报告 `EVENT_OVERFLOW`、进入 `FAILED` 并停止会话。重连恢复当前状态、各类最新统计及仍保留的可靠事件，并计入等待期间的数据年龄；不承诺补回每个观察样本或完整观察历史。
 
 可靠事件优先于尚未发送的快照和训练统计。单帧能放入空队列、但剩余空间不足时，观察进入延后槽，重试时保留原等待年龄。若单帧超过协议上限或发送队列总容量，服务器丢弃该帧并尝试发送非致命 `FRAME_TOO_LARGE` 诊断。发送前重算年龄时也按此规则处理。已部分发送的帧继续使用原字节。
 

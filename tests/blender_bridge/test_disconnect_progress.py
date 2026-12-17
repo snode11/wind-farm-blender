@@ -688,24 +688,64 @@ def test_replayed_observations_include_offline_age_without_compounding(monkeypat
     assert telemetry['farm']['power']['source_age_seconds'] == 0.
 
 
-def test_true_reliable_overflow_preserves_accepted_safety_history_and_fails():
+def test_safety_backlog_keeps_newest_events_and_reports_drops_without_failing():
     session = BackendSession(scene(), max_events=4)
     adapter = SnapshotAdapter(scene(), session.session_id)
-    accepted = []
-    for step in range(4):
+    session.lifecycle('RUNNING')
+    emitted = []
+    for step in range(10):
         event = next(adapter.safety_events(snapshot(step, safety=True)))
-        accepted.append(event['event_id'])
+        emitted.append(event['event_id'])
         session.emit('safety_event', event)
+    assert session.status == 'RUNNING'
+    assert len(session._events) == 4
+    events = session.poll()
+    notice = events[0]
+    assert notice[0] == 'error' and notice[1]['code'] == 'SAFETY_EVENTS_DROPPED'
+    assert notice[1]['fatal'] is False and notice[1]['dropped_count'] == 7
+    assert [p['run_status'] for kind, p in events if kind == 'lifecycle'] == ['RUNNING']
+    assert [p['event_id'] for kind, p in events if kind == 'safety_event'] == emitted[-3:]
+    assert not [p for kind, p in events[1:] if kind == 'error']
+    session.emit('safety_event', next(adapter.safety_events(snapshot(11, safety=True))))
+    assert [kind for kind, _ in session.poll()] == ['safety_event']
+
+
+def test_true_reliable_overflow_without_safety_history_fails():
+    session = BackendSession(scene(), max_events=4)
+    for index in range(4):
+        session.emit('error', dict(code='RETAINED', message=f'retained {index}', fatal=False))
     with pytest.raises(RuntimeError, match='Reliable event queue overflow'):
-        session.emit('safety_event', next(adapter.safety_events(snapshot(5, safety=True))))
+        session.emit('error', dict(code='RETAINED', message='rejected', fatal=False))
     assert session.status == 'FAILED'
     assert len(session._events) <= 4
     events = session.poll()
-    assert len(events) == 6
-    assert [p['event_id'] for kind, p in events if kind == 'safety_event'] == accepted
+    assert [p['message'] for kind, p in events if p.get('code') == 'RETAINED'] == [
+        f'retained {index}' for index in range(4)]
     assert [(kind, p.get('code', p.get('run_status'))) for kind, p in events[-2:]] == [
         ('error', 'EVENT_OVERFLOW'), ('lifecycle', 'FAILED')]
     assert events[-2][1]['fatal'] is True
+
+
+def test_disconnected_safety_backlog_does_not_fail_training_and_resumes_newest():
+    session, server, peer = started_server()
+    try:
+        disconnect(server, peer)
+        for step in range(1, 51):
+            session._trainer.submit(snapshot(step, safety=True))
+            server.poll()
+        assert session.status == 'RUNNING' and session.alive()
+        peer.connect()
+        peer.until(lambda items: any(m['type'] == 'snapshot' and m['payload']['step'] == 50 for m in items))
+        peer.settle()
+        errors = [m['payload'] for m in peer.messages if m['type'] == 'error']
+        assert [p['code'] for p in errors] == ['SAFETY_EVENTS_DROPPED']
+        assert errors[0]['fatal'] is False
+        retained = [m['payload'] for m in peer.messages if m['type'] == 'safety_event']
+        assert retained and errors[0]['dropped_count'] + len(retained) == 50
+        assert [p['step'] for p in retained] == list(range(51 - len(retained), 51))
+        assert session.status == 'RUNNING'
+    finally:
+        cleanup(session, server, peer)
 
 
 def test_pause_step_resume_and_rejection_remain_confirmed_after_disconnect():

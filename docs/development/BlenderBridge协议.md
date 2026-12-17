@@ -6,7 +6,7 @@
 
 `snapshot` 与 `training_stats` 是可合并的观察数据；`lifecycle`、`safety_event`、`error` 是可靠事件，使用独立的有界会话队列。可靠事件优先于尚未发送的观察，暂时没有发送空间时观察进入延后槽并保留原等待年龄。已经部分发送的帧不能替换。`training_stats` 需要协商 `training_stats_v1` 能力；断连恢复不承诺补齐全部观察历史。
 
-`BridgeServer.poll()` 在断连或握手等待期间仍调用会话 `tick()`，推进任务完成、失败、进度读取及资源清理。会话可靠队列真正溢出时报告 `EVENT_OVERFLOW`，将任务置为 `FAILED` 并请求停止；这与单帧无法编码的处理不同。
+`BridgeServer.poll()` 在断连或握手等待期间仍调用会话 `tick()`，推进任务完成、失败、进度读取及资源清理。会话可靠队列已满时先丢弃最旧的 `safety_event`，并在下次投递时先发送非致命 `SAFETY_EVENTS_DROPPED`（`dropped_count` 为丢弃条数），任务继续运行；队列中没有可丢弃的安全事件而仍溢出时报告 `EVENT_OVERFLOW`，将任务置为 `FAILED` 并请求停止；这与单帧无法编码的处理不同。
 
 新连接在 `accept()` 时中止（`ECONNABORTED`），同一次轮询继续处理当前客户端的命令与事件，下次轮询继续接收连接。监听套接字失效（如 `EBADF`）时，服务循环报告错误并进入关闭流程。
 

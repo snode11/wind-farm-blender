@@ -68,6 +68,7 @@ class _EventBuffer:
         self._items = deque()
         self._lock = threading.Lock()
         self._reliable_count = self._stats_count = 0
+        self._dropped_safety = 0
 
     def put_nowait(self, event):
         kind, payload = event
@@ -88,10 +89,27 @@ class _EventBuffer:
                                 break
                 self._stats_count += 1
             else:
-                if self._reliable_count >= self.capacity:
+                if self._reliable_count >= self.capacity and not self._drop_oldest_safety():
                     raise queue.Full
                 self._reliable_count += 1
             self._items.append((kind, deepcopy(payload), time.monotonic()))
+
+    def _drop_oldest_safety(self):
+        # Safety events are history, not run state: when no consumer drains the
+        # buffer, the oldest one yields its slot and is counted for the client.
+        for index, (old_kind, _, _) in enumerate(self._items):
+            if old_kind == 'safety_event':
+                del self._items[index]
+                self._reliable_count -= 1
+                self._dropped_safety += 1
+                return True
+        return False
+
+    def take_dropped_safety(self):
+        """Return and reset how many safety events were dropped since the last call."""
+        with self._lock:
+            dropped, self._dropped_safety = self._dropped_safety, 0
+            return dropped
 
     def get_nowait(self):
         with self._lock:
@@ -395,6 +413,12 @@ class BackendSession:
         with self._condition:
             self.tick()
             result = []
+            dropped = self._events.take_dropped_safety()
+            if dropped:
+                result.append(('error', dict(
+                    code='SAFETY_EVENTS_DROPPED', fatal=False, dropped_count=dropped,
+                    message=f'{dropped} older safety events were dropped while undelivered; '
+                            'the newest retained events follow')))
             while True:
                 try: result.append(self._events.get_nowait())
                 except queue.Empty: break
