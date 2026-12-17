@@ -12,6 +12,7 @@ import time
 import uuid
 import tempfile
 import queue
+import logging
 
 from .training_progress import TrainingProgressReader
 
@@ -32,6 +33,12 @@ _UNSPECIFIED_REASON = object()
 # only until cleanup is later confirmed, when the reason is rewritten accordingly.
 _STOP_TIMEOUT_REASON = 'Stop timeout: backend cleanup unconfirmed; restart blocked'
 _LATE_CLEANUP_REASON = 'Stop timeout: backend cleanup finished after the stop deadline'
+
+
+def describe_exception(exc):
+    """Name the exception type so bare messages such as KeyError's stay readable."""
+    text = str(exc)
+    return f'{type(exc).__name__}: {text}' if text else type(exc).__name__
 
 
 class CommandRejected(RuntimeError):
@@ -132,6 +139,7 @@ class BackendSession:
         self._condition = threading.Condition(threading.RLock())
         self._events = _EventBuffer(max_events)
         self._overflowed = False
+        self._tick_failure = None
         self._overflow_error = self._overflow_lifecycle = None
         self._latest = None
         self._latest_at = None
@@ -332,13 +340,35 @@ class BackendSession:
             self._progress_dir = None
 
     def tick(self):
-        """Advance backend completion and cleanup independently of event consumers."""
+        """Advance backend completion and cleanup independently of event consumers.
+
+        An unexpected error fails the run once instead of propagating to the
+        Bridge loop, which would otherwise end the whole process.
+        """
         with self._condition:
             try:
                 self._advance()
-            except RuntimeError:
-                if not self._overflowed:
-                    raise
+            except Exception as exc:
+                if isinstance(exc, RuntimeError) and self._overflowed:
+                    return
+                self._tick_failed(exc)
+            else:
+                self._tick_failure = None
+
+    def _tick_failed(self, exc):
+        failure = type(exc), str(exc)
+        if failure == self._tick_failure:
+            # The same error recurs on every poll; report it once.
+            return
+        self._tick_failure = failure
+        logger = logging.getLogger(__name__)
+        logger.error('Backend tick failed', exc_info=exc)
+        try:
+            self._fail('Backend tick failed: ' + describe_exception(exc))
+            if self.alive():
+                self.stop(0)
+        except Exception:
+            logger.exception('Backend tick failure could not be reported')
 
     def _advance(self):
         with self._condition:
