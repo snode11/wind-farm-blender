@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 from PIL import Image
 import pytest
@@ -64,3 +66,34 @@ def test_text_numpy_and_image_artifacts_reopen_at_the_requested_paths(tmp_path):
         assert image.size == mask.size
         assert image.tobytes() == mask.tobytes()
     assert set(tmp_path.iterdir()) == {text, archive, path}
+
+
+def _require_writable_fsync(monkeypatch):
+    """Make POSIX fsync reject read-only descriptors like Windows FlushFileBuffers does."""
+    synced = []
+    real = os.fsync
+    if os.name == "nt":
+        def fsync(fd):
+            real(fd)
+            synced.append(fd)
+    else:
+        fcntl = pytest.importorskip("fcntl")
+
+        def fsync(fd):
+            if fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE == os.O_RDONLY:
+                raise OSError(9, "Bad file descriptor (read-only handle)")
+            real(fd)
+            synced.append(fd)
+    monkeypatch.setattr(os, "fsync", fsync)
+    return synced
+
+
+@pytest.mark.parametrize("exclusive", [False, True])
+def test_staged_path_syncs_through_a_writable_handle(tmp_path, monkeypatch, exclusive):
+    synced = _require_writable_fsync(monkeypatch)
+    target = tmp_path / "contour.bin"
+    with artifact_paths.atomic_path(target, exclusive=exclusive) as staged:
+        staged.write_bytes(b"complete contour")
+    assert target.read_bytes() == b"complete contour"
+    assert len(synced) == 1
+    assert list(tmp_path.iterdir()) == [target]
