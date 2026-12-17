@@ -130,7 +130,8 @@ def atomic_write(path, write, validate, *, exclusive=False):
     os.close(descriptor)
     try:
         write(temporary)
-        with temporary.open("rb") as stream:
+        # Windows fsync (FlushFileBuffers) needs a writable handle; "r+b" neither truncates nor changes bytes.
+        with temporary.open("r+b") as stream:
             os.fsync(stream.fileno())
         validate(temporary)
         if exclusive:

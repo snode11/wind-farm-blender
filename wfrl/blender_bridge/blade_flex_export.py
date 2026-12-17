@@ -90,7 +90,8 @@ def export_reader(reader, package, output, start, duration, wind=None):
                             transforms=np.asarray(transforms, dtype=np.float32), metadata=encoded)
         staged_metadata.write_text(json.dumps(metadata, indent=2, allow_nan=False), encoding='utf-8')
         for path in (staged_archive, staged_metadata):
-            with path.open('rb') as handle:
+            # Windows fsync (FlushFileBuffers) needs a writable handle; 'r+b' neither truncates nor changes bytes.
+            with path.open('r+b') as handle:
                 os.fsync(handle.fileno())
         os.replace(staged_archive, archive)
         os.replace(staged_metadata, output.with_suffix('.json'))

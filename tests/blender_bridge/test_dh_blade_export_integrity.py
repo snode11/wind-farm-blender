@@ -89,3 +89,23 @@ def test_export_round_trip_preserves_transforms_and_metadata(source, tmp_path, n
         np.testing.assert_allclose(saved['transforms'][1, :, 0, :, 3], [[1., 2., 3.]] * 3)
         assert json.loads(str(saved['metadata'])) == json.loads(output.with_suffix('.json').read_text(encoding='utf-8'))
     assert set(output.parent.iterdir()) == {archive, output.with_suffix('.json')}
+
+
+def test_export_syncs_staged_files_through_writable_handles(source, tmp_path, monkeypatch):
+    fcntl = pytest.importorskip('fcntl')
+    sync = flex.os.fsync
+    synced = []
+
+    def writable_fsync(fd):
+        # Windows FlushFileBuffers rejects read-only handles; enforce the same rule here.
+        if fcntl.fcntl(fd, fcntl.F_GETFL) & flex.os.O_ACCMODE == flex.os.O_RDONLY:
+            raise OSError(9, 'Bad file descriptor (read-only handle)')
+        sync(fd)
+        synced.append(fd)
+
+    monkeypatch.setattr(flex.os, 'fsync', writable_fsync)
+    output = tmp_path / 'output' / 'preview'
+    export(source, output)
+    assert len(synced) == 2
+    assert np.load(output.with_suffix('.npz'))['transforms'].shape[0] == 2
+    assert json.loads(output.with_suffix('.json').read_text(encoding='utf-8'))
