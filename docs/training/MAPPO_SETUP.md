@@ -203,6 +203,8 @@ python scripts/train/train_fastfarm.py --n-envs 2 \
 
 多环境 worker 忽略 SIGINT。learner 在等待同一批回复时观察到停止请求后，给尚未应答的 worker 5 秒宽限。到期后强制终止仍未应答的 worker 及其归属子进程，关闭其他 worker，并抛出带有请求名称和 worker 编号的 `KeyboardInterrupt`。若采样或快照因此中止，只能从已有的完整检查点恢复。没有停止请求时，慢速回复可以继续等待。
 
+驱动对无效物理读数保留 NaN。采样器在回合初始观测和每个控制步检查送给 learner 的观测与奖励，出现非有限值时抛出 `NonFiniteSampleError`，写明回合、控制步、字段和机组编号，该值不进入观测／回报归一化、critic 自举或策略分布。多环境 worker 按类型回报该错误。learner 关闭采样器，舍弃当前未完成迭代，把最近一个已完成迭代（内容与该轮的定期检查点相同）写成 `interrupted` 检查点，`run.interruption` 记为 `non_finite_sample`，可直接用 `--resume-from` 续训；第一轮未完成时不写检查点。对应[训练完整性用例](../../tests/test_fastfarm_training_integrity.py)与[多环境用例](../../tests/test_fastfarm_parallel.py)。
+
 FAST.Farm MAPPO 的 `--resume-from` 使用明确的 `new_episode_segment`：从已完成训练迭代恢复模型、优化器、归一化、随机状态、奖励整形、累计控制步／agent 步及下一回合风况序号，并开始新的物理回合。恢复段记录父运行、父实验、父检查点摘要及起始计数，不冒充未中断的物理轨迹。未结束回合的物理状态不恢复，丢弃的回合内步数保留在恢复元数据中；这不支持任意控制步的 FAST.Farm 物理状态续接。
 
 单环境的规范配置省略 `n_envs`，显式传入 `--n-envs 1` 与使用默认值生成相同配置。N 大于 1 时，`n_envs` 进入配置和实验身份。每次训练都按上文所列的文件和依赖版本计算 `source_identity`。续训要求风场数和摘要均匹配，修改训练代码会使已有检查点无法续训。多环境检查点按环境编号保存下一个风况回合序号、舍弃的回合内步数和奖励整形状态，各 worker 从自己的下一个物理回合开始。

@@ -25,7 +25,7 @@ from wfrl.safety import control_duty_limit
 from wfrl.rewards import CHOICES as REWARD_CHOICES, exclude_reward_records, make_shaper
 
 from wfrl import paths, windcond
-from wfrl.fastfarm_workers import LocalSampler, SamplerPool
+from wfrl.fastfarm_workers import LocalSampler, NonFiniteSampleError, SamplerPool
 from wfrl.training_integrity import (
     SCHEMA, canonical, source_input_identity as _source_input_identity,
     new_run, artifact_tag, save_checkpoint_exclusive, capture_rng, restore_rng,
@@ -163,6 +163,27 @@ class FastFarmSampler:
             cols.append(duty_headroom(duty, self.obs_duty_limit))
         return np.stack(cols, axis=1)                # (n, obs_dim)
 
+    def _require_finite(self, packed, reward=None, *, when):
+        """Reject a learner-facing sample that is not finite.
+
+        The driver keeps invalid physical readings as NaN. Such a value must not
+        reach the observation/return normalizers, the critic bootstrap or the
+        actor distribution, so the sample is reported with its episode, field
+        and turbine indices instead of being trained on.
+        """
+        bad = ~np.isfinite(packed)
+        bad_reward = reward is not None and not np.isfinite(reward)
+        if not bad.any() and not bad_reward:
+            return
+        names = self.obs_keys + (["duty_headroom"] if self.obs_duty else [])
+        fields = [f"{name} (turbines {np.flatnonzero(bad[:, j]).tolist()})"
+                  for j, name in enumerate(names) if bad[:, j].any()]
+        if bad_reward:
+            fields.append(f"reward ({reward!r})")
+        raise NonFiniteSampleError(
+            f"FAST.Farm episode {self.episode} {when} produced non-finite "
+            f"{', '.join(fields)}")
+
     def _spawn(self):
         if self.progress is not None: self.progress.progress("warmup")
         self.episode += self.episode_stride
@@ -219,7 +240,9 @@ class FastFarmSampler:
         print(f"[sampler] 回合 {self.episode} 起：u_inf={self.u_inf:.3f} m/s  "
               f"warmup={self.warmup} 步已丢弃  预算={self.budget}", flush=True)
         if self.progress is not None: self.progress.progress("sampling")
-        return self._pack(m)
+        packed = self._pack(m)
+        self._require_finite(packed, when="initial observation")
+        return packed
 
     def obs(self):
         return self._pack(self._m)
@@ -237,11 +260,13 @@ class FastFarmSampler:
             eaten = np.abs(req) - np.abs(yaw_after - yaw_before)
             eaten = np.clip(eaten, 0.0, None)
             r -= self.duty_penalty * float(np.mean(eaten))
+        packed = self._pack(m)
+        self._require_finite(packed, r, when=f"control step {self._t + 1}")
         self._m = m
         self._t += 1
         trunc = bool(m["done"]) or (self.ep_steps > 0
                                     and self._t >= self.ep_steps)
-        return self._pack(m), r, trunc, m
+        return packed, r, trunc, m
 
     def new_episode(self):
         """Drain the completed physical episode before spawning the next one."""
@@ -547,6 +572,8 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
 
     progress = None
     samplers = None
+    # 最近一个已完成迭代的完整 checkpoint 内容；采样出现非有限值时据此保存可续训的中断点。
+    completed_payload = None
     cancellation = _TrainingCancellation()
     try:
         cancellation.install()
@@ -819,12 +846,14 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
                   f"pg {mpg:+.4f}  vloss {mvl:.4f}  "
                   f"ent {ment:.3f}  expl_var {ev:.3f}", flush=True)
 
+            completed_payload = copy.deepcopy(checkpoint_payload(it))
+
             # 定期保存 checkpoint
             if save_interval > 0 and it % save_interval == 0:
                 os.makedirs(CKPT_DIR, exist_ok=True)
                 safe = env_id.replace("/", "_")
                 ckpt_path = os.path.join(CKPT_DIR, f"mappo_fastfarm_{safe}_{tag}_iter{it}.pt")
-                save_checkpoint_exclusive(checkpoint_payload(it), ckpt_path)
+                save_checkpoint_exclusive(completed_payload, ckpt_path)
                 print(f"[{tag}] 定期保存 iter {it} -> {ckpt_path}", flush=True)
 
             if cancellation.requested:
@@ -861,6 +890,8 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
                 samplers.close()
             except BaseException as cleanup:
                 exc.add_note(f"While closing the samplers: {cleanup!r}")
+        if isinstance(exc, NonFiniteSampleError):
+            _save_non_finite_interruption(exc, completed_payload, env_id, tag)
         raise
     finally:
         try:
@@ -868,6 +899,35 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
                 progress.close()
         finally:
             cancellation.restore()
+
+
+def _save_non_finite_interruption(exc, payload, env_id, tag):
+    """Keep the last completed iteration when sampling yields a non-finite value.
+
+    The partial rollout is discarded. The saved state is the one a periodic
+    checkpoint at that iteration holds, marked interrupted, so --resume-from
+    continues in a new physical episode segment.
+    """
+    if payload is None:
+        exc.add_note("No training iteration had completed, so no checkpoint was saved.")
+        return
+    safe = env_id.replace("/", "_")
+    path = os.path.abspath(os.path.join(CKPT_DIR, f"mappo_fastfarm_{safe}_{tag}.pt"))
+    run = payload["run"]
+    run["status"] = "interrupted"
+    run["interruption"] = "non_finite_sample"
+    run["checkpoint"] = path
+    try:
+        os.makedirs(CKPT_DIR, exist_ok=True)
+        save_checkpoint_exclusive(payload, path)
+    except BaseException as save_error:
+        exc.add_note(f"Saving the last completed iteration {payload['iteration']} failed: "
+                     f"{save_error!r}")
+    else:
+        exc.add_note(f"Saved the last completed iteration {payload['iteration']} to {path}; "
+                     "continue with --resume-from.")
+        print(f"[{tag}] 采样出现非有限值，已保存第 {payload['iteration']} 轮 -> {path}",
+              flush=True)
 
 
 def _dump_hist(hist, env_id, tag):

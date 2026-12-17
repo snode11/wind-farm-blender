@@ -685,3 +685,72 @@ def test_worker_failure_closes_siblings_and_reaps_processes(tmp_path, monkeypatc
     if failure == "crash":
         pid = int((tmp_path / "orphan").read_text())
         assert not psutil.pid_exists(pid) or psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
+
+
+def test_non_finite_parallel_sample_keeps_last_completed_iteration(fake_farms, monkeypatch):
+    _, spawns = fake_farms
+    driver_steps = [0]
+    step = train.FastFarmDriver.step
+
+    def step_with_nan(driver, actions):
+        driver_steps[0] += 1
+        measured = step(driver, actions)
+        if driver_steps[0] == 6:
+            measured["wind_speed"] = np.array([measured["wind_speed"][0], np.nan])
+        return measured
+
+    monkeypatch.setattr(train.FastFarmDriver, "step", step_with_nan)
+    options = dict(env_id="fake", iters=3, n_envs=2, n_steps=2, n_epochs=1,
+                   wind_sched="cycle:6,7", warmup_steps=0)
+    with pytest.raises(workers.NonFiniteSampleError, match=r"wind_speed \(turbines \[1\]\)") as raised:
+        train.train(**options)
+    assert "Saved the last completed iteration 1" in "\n".join(raised.value.__notes__)
+    assert all(driver.closed for _, _, driver in spawns)
+    path, = (Path(train.CKPT_DIR)).glob("*.pt")
+    saved = torch.load(path, weights_only=False)
+    assert saved["run"]["status"] == "interrupted" and resume_counts(saved) == (4, 8)
+    validate_resume(saved, train.experiment_config(**options), "fixture")
+
+
+def test_pool_reports_worker_non_finite_sample_by_type(pool_with_fake_workers):
+    pool = pool_with_fake_workers
+    first = next(iter(pool.connections.values()))
+    first.recv.return_value = (False, {"error": "non_finite_sample", "message": "episode 4 yaw",
+                                       "traceback": "worker traceback"})
+    with pytest.raises(workers.NonFiniteSampleError,
+                       match=r"Sampler worker 0 failed during step: episode 4 yaw\nworker traceback"):
+        pool.exchange("step", [(0, None), (1, None)])
+    pool.close()
+
+
+def test_worker_sends_non_finite_sample_as_typed_failure(monkeypatch):
+    sent = []
+
+    class Connection:
+        def __enter__(self): return self
+        def __exit__(self, *exc): return False
+        def recv(self): return "step", None
+        def send(self, message): sent.append(message)
+
+    class Listener:
+        def __init__(self, address, authkey): pass
+        def __enter__(self): return self
+        def __exit__(self, *exc): return False
+        def accept(self): return Connection()
+
+    class Host:
+        closed = False
+        def __init__(self, *args): pass
+        def dispatch(self, command, payload): raise workers.NonFiniteSampleError("episode 4 yaw")
+        def close(self): Host.closed = True
+
+    monkeypatch.setattr(workers, "Listener", Listener)
+    monkeypatch.setattr(workers, "LocalSampler", Host)
+    monkeypatch.setattr(workers.signal, "signal", lambda *args: None)
+    monkeypatch.setenv(workers._TOKEN, "token")
+    monkeypatch.setattr(sys, "argv", ["worker", "address", "0"])
+    with pytest.raises(workers.NonFiniteSampleError):
+        workers.main()
+    (ok, value), = sent
+    assert not ok and value["error"] == "non_finite_sample" and value["message"] == "episode 4 yaw"
+    assert "NonFiniteSampleError" in value["traceback"] and Host.closed
