@@ -161,7 +161,8 @@ def atomic_path(path, *, exclusive=False):
             else:
                 if stat.S_ISREG(mode):
                     temporary.chmod(stat.S_IMODE(mode))
-        with temporary.open("rb") as handle:
+        # Windows fsync (FlushFileBuffers) needs a writable handle; "r+b" neither truncates nor changes bytes.
+        with temporary.open("r+b") as handle:
             os.fsync(handle.fileno())
         if exclusive:
             os.link(temporary, path)
