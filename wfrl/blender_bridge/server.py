@@ -9,7 +9,7 @@ import select
 import socket
 import time
 import uuid
-from .backend_session import BackendSession, CommandRejected, _aged_payload
+from .backend_session import BackendSession, CommandRejected, _aged_payload, describe_exception
 from .messages import (FrameDecoder, FrameTooLarge, SessionSequenceGuard, ProtocolError, encode_message,
                        TRAINING_STATS_CAPABILITY, bounded_diagnostic, receive_batch)
 
@@ -310,6 +310,15 @@ class BridgeServer:
             # Waiting for ownership and completing hello share one deadline.
             self.deadline = self._waiting_deadline
 
+    def _reject_command(self, message, reason):
+        payload = dict(code='COMMAND_REJECTED', message=bounded_diagnostic(reason), fatal=False,
+                       command_sequence=message['sequence'])
+        try:
+            self._send('error', payload)
+        except _SendQueueFull:
+            self._retain_event('error', payload)
+            raise
+
     def poll(self):
         if self.closed: return
         self.session.tick()
@@ -372,13 +381,15 @@ class BridgeServer:
                                 raise ValueError('Bridge shutdown is pending; only cleanup and synchronization commands are available')
                             self.session.command(message['payload'])
                         except (CommandRejected, ValueError, TypeError, OSError) as exc:
-                            payload = dict(code='COMMAND_REJECTED', message=bounded_diagnostic(str(exc)), fatal=False,
-                                           command_sequence=message['sequence'])
-                            try:
-                                self._send('error', payload)
-                            except _SendQueueFull:
-                                self._retain_event('error', payload)
-                                raise
+                            self._reject_command(message, str(exc))
+                        except RuntimeError:
+                            raise
+                        except Exception as exc:
+                            # Unexpected handler errors (KeyError, AttributeError, ...) reject
+                            # the command; the session reports any run failure itself.
+                            logging.getLogger(__name__).exception(
+                                'Command %s failed unexpectedly', message['payload'].get('command'))
+                            self._reject_command(message, describe_exception(exc))
                 if self.close_after_flush:
                     break
                 if not self._incoming and self._decode_error is not None:
@@ -392,6 +403,10 @@ class BridgeServer:
             if self.close_after_flush and not self.pending:
                 self._disconnect()
         except (OSError, ValueError, RuntimeError):
+            self._disconnect()
+        except Exception:
+            # Keep serving: drop this connection, the client can reconnect and resume.
+            logging.getLogger(__name__).exception('Bridge connection failed unexpectedly')
             self._disconnect()
 
     def serve_forever(self):
