@@ -383,6 +383,22 @@ def test_repair_rebuild_refuses_objects_shared_with_another_scene(env):
     assert env.counts() == before
 
 
+def test_repair_rebuild_accepts_a_linked_scene_copy_but_remove_does_not(env):
+    blade = env.blade()
+    patch = repair.ensure(env.scene)
+    linked = Scene(env, 'Linked copy')
+    env.scenes.append(linked)
+    for obj in (blade, patch, env.scene.objects[repair.SOURCE_NAME]):
+        linked.collection.objects.link(obj)
+    # The stand-in links new objects to one collection, unlike a shared collection.
+    rebuilt = repair.ensure(env.scene, force=True)
+    assert rebuilt is not patch and patch.deleted
+    linked.collection.objects.link(rebuilt)
+    with pytest.raises(ValueError, match='shared or retained'):
+        repair.remove(env.scene)
+    assert env.scene.objects[repair.NAME] is rebuilt
+
+
 def test_repair_repeated_rebuild_and_remove_leave_source_mesh(env):
     blade = env.blade()
     baseline = env.counts()

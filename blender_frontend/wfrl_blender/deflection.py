@@ -192,13 +192,17 @@ class ComparisonView:
         self.handle = None
         self.owned_materials = []
         self.rest = np.asarray(vertices, dtype=float)
-        self.collection = owner.blades[0][0].users_collection[0]
+        blade = owner.blades[0][0]
+        self.collection = blade.users_collection[0]
         # Saved .blend files already contain the previous comparison geometry.
         previous_objects = [obj for obj in owner.scene.objects
                             if obj.name.startswith('WFRL.Deflection.T1.') and
                             (obj.get('wfrl_deflection_owned') or
                              obj.get('provenance') == data['reference'] + '; true scale in metres')]
-        if any(obj.library or any(scene != owner.scene for scene in obj.users_scene)
+        # A linked scene copy shares the whole assembly, and attach() already allows
+        # only one scene to drive those blades. Any other shared use is not ours.
+        assembly_scenes = {owner.scene, *blade.users_scene}
+        if any(obj.library or not assembly_scenes.issuperset(obj.users_scene)
                for obj in previous_objects):
             raise ValueError('Deflection comparison objects are shared with another scene')
         previous_materials = {mat.as_pointer(): mat for obj in previous_objects

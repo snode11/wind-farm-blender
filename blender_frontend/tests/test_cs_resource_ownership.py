@@ -263,6 +263,21 @@ def test_comparison_construction_preserves_foreign_or_shared_objects(resources, 
     assert any(item is obj.data for item in resources.pools.meshes)
 
 
+def test_comparison_rebuild_accepts_a_linked_copy_of_the_whole_assembly(resources):
+    owner = NS(scene=resources.scene, blades=[(resources.root,)])
+    first = deflection.ComparisonView(owner, {'reference': 'test'}, [], [])
+    linked = Block('linked copy')
+    for obj in (resources.root, *first.objects):
+        obj.users_scene.append(linked)
+    second = deflection.ComparisonView(owner, {'reference': 'test'}, [], [])
+    assert not any(old is obj for old in first.objects for obj in resources.pools.objects)
+
+    second.objects[0].users_scene.append(Block('unrelated scene'))
+    with pytest.raises(ValueError, match='shared with another scene'):
+        deflection.ComparisonView(owner, {'reference': 'test'}, [], [])
+    assert all(any(old is obj for obj in resources.pools.objects) for old in second.objects)
+
+
 def test_comparison_constructor_failure_cleans_new_resources(resources, monkeypatch):
     before = inventory(resources)
     original = resources.collection.objects.link

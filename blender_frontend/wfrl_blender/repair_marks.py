@@ -210,17 +210,20 @@ def _owned(obj, blade):
                 and obj.get('repair_example') and obj.get('kind') == 'synthetic_repaint')))
 
 
-def _check_removable(objects):
+def _check_removable(objects, blade=None):
+    """Allow sharing only with scenes that also hold blade, as linked scene copies do."""
+    assembly_scenes = tuple(blade.users_scene) if blade is not None else ()
     for obj in objects:
-        if (len(obj.users_scene) > 1 or obj.library is not None
+        if ((len(obj.users_scene) > 1 and any(scene not in assembly_scenes for scene in obj.users_scene))
+                or obj.library is not None
                 or obj.use_fake_user):
             raise ValueError('NREL repair object is shared or retained; cannot replace it')
 
 
-def _remove(objects, resources=()):
+def _remove(objects, resources=(), *, blade=None):
     """Remove only managed patch objects and their unreferenced resources."""
     import bpy
-    _check_removable(objects)
+    _check_removable(objects, blade)
     resources = list(resources)
     for obj in objects:
         if obj.data is not None and obj.data.get(_OWNER):
@@ -272,7 +275,7 @@ def ensure(scene, *, force=False):
         if local is None and bpy.data.objects.get(name) is not None:
             raise ValueError('NREL repair name is occupied in another scene: ' + name)
     previous = [obj for obj in list(scene.objects) if _owned(obj, blade)]
-    _check_removable(previous)
+    _check_removable(previous, blade)
     # Compute first, preserving the existing mark if the reference is invalid.
     vertices, faces, uv_values, anchors = _footprint(blade)
     from mathutils import Matrix
@@ -285,9 +288,9 @@ def ensure(scene, *, force=False):
         patch, source = _build(blade, scene, collection, signature, vertices, faces,
                                uv_values, anchors, objects, resources, Matrix)
     except Exception:
-        _remove(objects, resources)
+        _remove(objects, resources, blade=blade)
         raise
-    _remove(previous)
+    _remove(previous, blade=blade)
     source.name = SOURCE_NAME
     patch.name = NAME
     return patch
