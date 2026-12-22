@@ -771,6 +771,15 @@ def aggregate(statuses):
     return 'PASS' if statuses and all(status == 'PASS' for status in statuses) else 'NOT_RUN'
 
 
+def print_failure_logs(record, lines=40):
+    """Show why a script failed without requiring its saved artifacts."""
+    for item in record['invocations']:
+        if item['status'] == 'FAIL' and item.get('log') and Path(item['log']).is_file():
+            text = Path(item['log']).read_text(errors='replace', encoding='utf-8')
+            tail = [line for line in text.splitlines() if line.strip()][-lines:]
+            print('\n'.join('    ' + line for line in tail), flush=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--blender', type=Path, default=os.environ.get('WFRL_BLENDER_BIN') or
@@ -839,6 +848,8 @@ def main(argv=None):
             record['status'] = aggregate([item['status'] for item in record['invocations']])
         summary['tests'].append(record)
         print(record['status'] + ' ' + spec.script, flush=True)
+        if record['status'] == 'FAIL':
+            print_failure_logs(record)
         write_json(args.output / 'result.json', summary)
     summary.update(status=aggregate([row['status'] for row in summary['tests']]), final=True,
                    counts=dict(Counter(row['status'] for row in summary['tests'])))

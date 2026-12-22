@@ -53,7 +53,8 @@ def test_ipv6_display_and_diagnostics_preserve_brackets(authority):
 def test_stalled_live_reader_reaps_decoder_and_recovers_on_new_frames(frontend_module, monkeypatch):
     view = frontend_module('wfrl_blender.live_stream_view')
     advance = [0.]
-    clock = NS(monotonic=lambda: time.monotonic() + advance[0], sleep=time.sleep)
+    # Windows time.monotonic() ticks every 15.6 ms, which can date both frames alike.
+    clock = NS(monotonic=lambda: time.perf_counter() + advance[0], sleep=time.sleep)
     monkeypatch.setattr(live_stream, 'time', clock)
     monkeypatch.setattr(live_stream, 'RECONNECT_S', .5)
     ending, release = threading.Event(), threading.Event()

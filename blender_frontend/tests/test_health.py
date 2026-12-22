@@ -137,7 +137,7 @@ def test_python_in_mpi_path_is_only_checked():
 def test_mpi_version_output_identifies_the_launcher(tmp_path, python_tool, name, banner, expected):
     tool = python_tool(tmp_path / name, f'print({banner!r})\n')
     result = HealthChecker()._probe('mpi', str(tool))
-    assert result.status == expected and banner in result.detail
+    assert result.status == expected and banner in result.detail.replace('\r\n', '\n')
 
 
 def test_versions_below_manifest_and_backend_requirements_are_unsupported(tmp_path, python_tool):

@@ -259,7 +259,9 @@ def test_launcher_creation_flags_reach_popen_before_shutdown(tmp_path, monkeypat
     root = Mock(pid=bridge.pid)
     root.create_time.return_value = 42.0
     popen = Mock(return_value=bridge)
-    monkeypatch.setattr(formal_process, 'subprocess', SimpleNamespace(Popen=popen))
+    monkeypatch.setattr(formal_process, 'subprocess', SimpleNamespace(
+        Popen=popen, CREATE_NEW_PROCESS_GROUP=0x200))
+    monkeypatch.setattr(formal_process, 'sys', SimpleNamespace(platform='win32' if platform == 'nt' else 'linux'))
     monkeypatch.setattr(formal_process, 'psutil', SimpleNamespace(
         Process=lambda pid: root, NoSuchProcess=psutil.NoSuchProcess))
     monkeypatch.setattr(owned, 'status', lambda: 'LIVE' if bridge.poll() is None else 'EMPTY_CONFIRMED')
@@ -288,7 +290,7 @@ def test_launcher_creation_flags_reach_popen_before_shutdown(tmp_path, monkeypat
     assert options['creationflags'] == (0x200 if platform == 'nt' else 0)
     # No CREATE_NEW_CONSOLE, CREATE_NO_WINDOW or DETACHED_PROCESS may sever console inheritance.
     assert set(options) == {'cwd', 'env', 'start_new_session', 'creationflags'}
-    assert options['start_new_session'] is True  # POSIX-only; ignored by Windows Popen.
+    assert options['start_new_session'] is (platform == 'posix')
     assert options['env'][state_api.RUN_TOKEN] == owned.token
     expected_signal = ('send_signal', 1) if platform == 'nt' else ('terminate',)
     assert bridge.calls == [expected_signal, ('wait', 180.0)]

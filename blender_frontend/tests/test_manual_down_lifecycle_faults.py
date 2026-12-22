@@ -1,6 +1,7 @@
 """Fault injection for owned Down export resources and retryable finalization."""
 import io
 from pathlib import Path
+import re
 import subprocess
 import threading
 from types import SimpleNamespace as NS
@@ -277,7 +278,7 @@ def test_temp_directory_failure_reports_path_and_keeps_retry(down, export_job, m
     def fail(path, **_kwargs):
         raise PermissionError('directory locked')
     monkeypatch.setattr(down.video_output.shutil, 'rmtree', fail)
-    with pytest.raises(RuntimeError, match=str(job['temp'])):
+    with pytest.raises(RuntimeError, match=re.escape(str(job['temp']))):
         down._finish(scene, completed=False)
     assert job['cleanup'] and job['temp'].exists() and down._EXPORT[77] is job
     assert str(job['temp']) in scene['wfrl_manual_error']

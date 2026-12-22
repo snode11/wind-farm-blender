@@ -286,6 +286,16 @@ def test_source_stops_batch_after_unconfirmed_cleanup(tmp_path, monkeypatch):
     source.retry_cleanup(output / 'home_entry_smoke/run/cleanup.json')
 
 
+def test_failed_script_prints_the_end_of_its_log(tmp_path, capsys):
+    log = tmp_path / 'blender.log'
+    log.write_text('early line\n' + 'noise\n\n' * 40 + 'AssertionError: actual cause\n', encoding='utf-8')
+    source.print_failure_logs({'invocations': [
+        dict(status='PASS', log=str(tmp_path / 'absent.log')), dict(status='FAIL', log=str(log)),
+        dict(status='NOT_RUN')]})
+    printed = capsys.readouterr().out
+    assert printed.endswith('AssertionError: actual cause\n') and 'early line' not in printed
+
+
 @pytest.mark.parametrize('kind', ['source', 'installed'])
 def test_registration_error_after_spawn_is_reported_and_reaps_handle(tmp_path, monkeypatch, kind):
     import psutil

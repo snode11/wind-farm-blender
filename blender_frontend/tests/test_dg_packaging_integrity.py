@@ -266,7 +266,9 @@ def test_delivery_rejects_unsafe_archive_before_extraction(
         return SimpleNamespace(archive=archive, inventory=inventory, sha256=digest)
 
     monkeypatch.setattr(delivery, 'build', unsafe_build)
-    with pytest.raises(ValueError, match='Unsafe'):
+    # zipfile stores os.sep as '/', so Windows cannot create a backslash entry.
+    stored = name.replace(os.sep, '/')
+    with pytest.raises(ValueError, match='Unsafe' if stored == name else 'differ from inventory'):
         delivery.bundle(farm, destination)
     assert not destination.exists()
 

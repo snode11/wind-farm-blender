@@ -350,12 +350,12 @@ def test_launch_passes_local_mpi_defaults_without_parent_job_identity(
         tmp_path, monkeypatch, owned_launch, interface):
     from wfrl import mpi_runtime
     monkeypatch.setattr(mpi_runtime, 'sys', SimpleNamespace(platform='darwin'))
-    for key in ('OMPI_MCA_btl', 'OMPI_MCA_btl_tcp_if_include', 'OMPI_MCA_btl_tcp_if_exclude'):
-        monkeypatch.delenv(key, raising=False)
-    monkeypatch.setenv('OMPI_COMM_WORLD_SIZE', '4')
-    monkeypatch.setenv('PMIX_NAMESPACE', 'parent-job')
+    # A plain dict keeps macOS case-sensitive names on Windows hosts too.
+    environ = {key: value for key, value in os.environ.items() if not key.upper().startswith('OMPI_')}
+    environ.update(OMPI_COMM_WORLD_SIZE='4', PMIX_NAMESPACE='parent-job')
     if interface:
-        monkeypatch.setenv('OMPI_MCA_btl_tcp_if_include', interface)
+        environ['OMPI_MCA_btl_tcp_if_include'] = interface
+    monkeypatch.setattr(mpi_runtime, 'os', SimpleNamespace(environ=environ))
     bridge, _ = owned_launch()
     monkeypatch.setattr(launcher, 'request_protocol_stop', lambda *args: True)
 
