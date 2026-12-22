@@ -184,6 +184,8 @@ jobs:
             requirements-ci-training.txt
       - name: Install training dependencies
         run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.13.0
           python -m pip install -r requirements-ci-training.txt
       - name: Restore verified WFCRL sources

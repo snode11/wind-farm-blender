@@ -27,9 +27,30 @@ def case(path, physics):
         dt=3, speed=8, wind_time_series=None, physics=physics), str(path))
 
 
-def test_polar_bundle_reproduces_and_preserves_every_nonparameter_byte():
-    manifest = generate(check=True)
+def assert_same_record(actual, expected):
+    """Exact match, except that floats may differ by the last-digit rounding of the platform's math library."""
+    assert type(actual) is type(expected)
+    if isinstance(expected, dict):
+        assert actual.keys() == expected.keys()
+        for key in expected:
+            assert_same_record(actual[key], expected[key])
+    elif isinstance(expected, list):
+        assert len(actual) == len(expected)
+        for pair in zip(actual, expected):
+            assert_same_record(*pair)
+    elif isinstance(expected, float):
+        assert actual == pytest.approx(expected, rel=1e-12, abs=1e-12)
+    else:
+        assert actual == expected
+
+
+def test_polar_bundle_reproduces_and_preserves_every_nonparameter_byte(tmp_path):
+    generate(output=tmp_path/'bundle')
+    manifest = json.loads((BUNDLE/'manifest.json').read_text(encoding='utf-8'))
+    assert_same_record(json.loads((tmp_path/'bundle/manifest.json').read_text(encoding='utf-8')), manifest)
+    assert {p.name for p in (tmp_path/'bundle').iterdir()} == {p.name for p in BUNDLE.iterdir()}
     for name, record in manifest['files'].items():
+        assert (tmp_path/'bundle'/name).read_bytes() == (BUNDLE/name).read_bytes()
         original, derived = (SOURCE/name).read_bytes(), (BUNDLE/name).read_bytes()
         assert re.findall(rb'\r?\n', original) == re.findall(rb'\r?\n', derived)
         def strip_parameters(raw):
