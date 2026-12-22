@@ -2,7 +2,7 @@
 
 训练历史里只记了全场功率，没记 yaw —— 判断"策略是否学到往 20° 去、只是没走到"
 必须实跑一回合。这里加载 checkpoint、用**确定性动作**(dist.mean，去掉探索噪声)、
-以 checkpoint 存的 obs_mean/var 归一化观测（与训练同口径），跑满一个 episode，
+以 checkpoint 存的 obs_mean/var/clip 归一化观测（与训练同口径），跑满一个 episode，
 打印偏航角轨迹与分机组功率。
 
 策略接口:
@@ -30,7 +30,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from wfrl.mappo_central import Actor                          # noqa: E402
 from wfrl.policy_actions import (                            # noqa: E402
-    LEGACY_OBS_DUTY_LIMIT, duty_headroom, load_action_contract, load_obs_duty_limit,
+    LEGACY_OBS_DUTY_LIMIT, clip_obs, duty_headroom, load_action_contract, load_obs_clip,
+    load_obs_duty_limit,
 )
 from wfrl.scene.schema import load_scene                      # noqa: E402
 from wfrl.scene.runtime import SceneRuntime                   # noqa: E402
@@ -119,6 +120,7 @@ def main():
     obs_keys = ck["obs_keys"]
     obs_duty = ck.get("obs_duty", False)
     obs_duty_limit = load_obs_duty_limit(ck)
+    obs_clip = load_obs_clip(ck)
     mean = np.asarray(ck["obs_mean"], np.float32)
     std = np.sqrt(np.asarray(ck["obs_var"], np.float32) + 1e-8)
     actor = Actor(ck["obs_dim"], ck["act_dim"])
@@ -144,7 +146,7 @@ def main():
         m = rt.last_measure
         for t in range(ep_steps):
             obs = pack_obs(m, n, obs_keys, obs_duty, obs_duty_limit)
-            obs_n = ((obs - mean) / std).astype(np.float32)
+            obs_n = clip_obs((obs - mean) / std, obs_clip).astype(np.float32)
             if not np.isfinite(obs_n).all():
                 raise ValueError("拒绝策略观测: 归一化后存在非有限值，请检查 checkpoint")
             with torch.no_grad():

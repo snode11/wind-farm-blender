@@ -19,7 +19,7 @@ import torch
 
 from wfrl import paths
 from wfrl.mappo_central import Actor
-from wfrl.policy_actions import duty_headroom, load_obs_duty_limit
+from wfrl.policy_actions import clip_obs, duty_headroom, load_obs_clip, load_obs_duty_limit
 from wfrl.viz.fonts import use_cjk_font
 
 use_cjk_font(plt.rcParams)
@@ -48,6 +48,7 @@ var = np.array(ckpt["obs_var"])
 
 OBS_DUTY = bool(ckpt.get("obs_duty", False))
 OBS_DUTY_LIMIT = load_obs_duty_limit(ckpt)
+OBS_CLIP = load_obs_clip(ckpt)
 if ckpt["obs_dim"] != 3 + OBS_DUTY:
     raise ValueError(f"unexpected observation layout: obs_dim={ckpt['obs_dim']}, obs_duty={OBS_DUTY}")
 
@@ -56,7 +57,7 @@ def det_action(yaw0):
     # 回合起点：占空比尚未使用（duty=0），余量为满额。
     extra = [float(duty_headroom(0.0, OBS_DUTY_LIMIT))] if OBS_DUTY else []
     obs = np.array([yaw0, 8.0, 270.0, *extra])
-    obs_n = (obs - mean) / np.sqrt(var + 1e-8)
+    obs_n = clip_obs((obs - mean) / np.sqrt(var + 1e-8), OBS_CLIP)
     with torch.no_grad():
         return float(actor.dist(torch.as_tensor(obs_n, dtype=torch.float32)).mean)
 

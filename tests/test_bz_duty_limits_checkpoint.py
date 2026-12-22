@@ -10,7 +10,7 @@ from scripts.experiments import rollout_ckpt
 from scripts.train import train_fastfarm
 from wfrl.blender_bridge.flex_policy import FlexPolicy
 from wfrl.fastfarm_driver import FastFarmDriver, YAW_RATE
-from wfrl.mappo_central import Actor
+from wfrl.mappo_central import Actor, RunningMeanStd
 from wfrl.policy_actions import duty_headroom, load_action_contract, load_obs_duty_limit
 from wfrl.safety import ACTUATOR_RATE, DUTY_LIMIT, SafetyLimiter
 from wfrl.scene.schema import Scene, Turbine
@@ -281,16 +281,23 @@ def test_checkpoint_contract_rejects_invalid_observation_limit(limit):
         duty_headroom(np.array([.2]), limit)
 
 
-@pytest.mark.parametrize("saved_limit", [None, .3])
+@pytest.mark.parametrize("saved_limit,saved_clip", [(None, None), (.3, None), (.3, 10.)])
 def test_checkpoint_consumers_use_saved_scale_despite_different_live_limit(
-        tmp_path, monkeypatch, saved_limit):
+        tmp_path, monkeypatch, saved_limit, saved_clip):
     import wfrl.scene.runtime as runtime_module
     import wfrl.studio.trainer as studio_module
 
     path = tmp_path / "policy.pt"
-    torch.save(_checkpoint(saved_limit), path)
+    checkpoint = _checkpoint(saved_limit)
+    if saved_clip is not None:
+        checkpoint["obs_clip"] = saved_clip
+    torch.save(checkpoint, path)
     measure = _measure(limit=.8)
     expected = np.stack([measure[key] for key in train_fastfarm.OBS_KEYS], axis=1).astype(np.float32)
+    if saved_clip is None:
+        assert expected.max() > 10., "legacy observations must exceed the training bound"
+    else:
+        expected = np.clip(expected, -saved_clip, saved_clip)
     limit = .1 if saved_limit is None else saved_limit
     duty = measure["duty"]["yaw"].astype(np.float32)
     expected32 = np.column_stack([expected, np.clip((limit - duty) / limit, 0., 1.)])
@@ -298,6 +305,7 @@ def test_checkpoint_consumers_use_saved_scale_despite_different_live_limit(
     _, norm = policy.infer(measure)
     np.testing.assert_array_equal(norm, expected32)
     assert policy.metadata["obs_duty_limit"] == limit
+    assert policy.metadata["obs_clip"] == saved_clip
     with pytest.raises(ValueError, match="duty.yaw"):
         policy.infer({key: value for key, value in measure.items() if key != "duty"})
 
@@ -341,3 +349,19 @@ def test_checkpoint_consumers_use_saved_scale_despite_different_live_limit(
     duty64 = measure["duty"]["yaw"]
     expected64 = np.column_stack([expected, np.clip((limit - duty64) / limit, 0., 1.)]).astype(np.float32)
     np.testing.assert_array_equal(inputs.pop(), expected64)
+
+
+@pytest.mark.parametrize("value", [0., -10., float("nan"), float("inf"), "10", True, [10.]])
+def test_invalid_saved_observation_bound_is_rejected(value):
+    with pytest.raises(ValueError, match="obs_clip"):
+        load_action_contract(dict(_checkpoint(.3), obs_clip=value), controls=["yaw"], n_agents=3,
+                             env_id="Dec_Turb3_Row1_Fastfarm")
+
+
+def test_training_bounds_observations_of_a_nearly_constant_channel():
+    rms = RunningMeanStd((1,))
+    for _ in range(2000):
+        rms.update(np.full((3, 1), 270.))
+    np.testing.assert_array_equal(rms.norm(np.array([[240.], [300.]])), [[-10.], [10.]])
+    rms.clip = None
+    assert abs(rms.norm(np.array([240.]))[0]) > 100.

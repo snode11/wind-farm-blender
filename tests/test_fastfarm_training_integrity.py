@@ -505,7 +505,7 @@ def test_software_recovery_corruption_rejected_before_backend(monkeypatch, tmp_p
         state = checkpoint["recovery"]["reward_shaper"]["state"]
         if damage == "shaper-missing": state.pop("ema")
         elif damage == "shaper-ema-nan": state["ema"] = float("nan")
-        else: state["raw"].append(float("nan"))
+        else: state["records"]["raw_mean"] = float("nan")
     else:
         field, fault = damage.rsplit("-", 1)
         field = field.replace("-", "_")
@@ -559,9 +559,11 @@ def test_recovered_software_dimensions_are_checked_against_live_sampler(monkeypa
 
 @pytest.mark.parametrize("reward,field,value", [
     ("step", "reference", None), ("centered", "ema", None),
-    ("centered", "raw", [[1.], [2.]]), ("centered", "shaped", [[1.], [2.]]),
+    ("centered", "raw_mean", [1.]), ("centered", "shaped_m2", -1.),
     ("step", "reference", "3"), ("centered", "ema", "3"),
-    ("centered", "raw", ["1", "2"]), ("centered", "shaped", ["1", "2"]),
+    ("centered", "raw_mean", "1"), ("centered", "shaped_absmax", None),
+    ("centered", "n", 0), ("centered", "n", 2.), ("centered", "raw_last", None),
+    ("centered", "records", [1., 2.]),
 ])
 def test_shaper_structural_faults_rejected_before_backend(monkeypatch, tmp_path, reward, field, value):
     created = fake_training(monkeypatch, tmp_path)
@@ -569,10 +571,10 @@ def test_shaper_structural_faults_rejected_before_backend(monkeypatch, tmp_path,
     path = next((tmp_path / "ckpt").glob("*iter1.pt"))
     checkpoint = torch.load(path, weights_only=False)
     state = checkpoint["recovery"]["reward_shaper"]["state"]
-    state[field] = value
-    if field in {"raw", "shaped"}:
-        other = "raw" if field == "shaped" else "shaped"
-        state[other] = [1., 2.]
+    if field in state.get("records", {}):
+        state["records"][field] = value
+    else:
+        state[field] = value
     torch.save(checkpoint, path)
     with pytest.raises(ValueError):
         trainer.train("fake", 2, 4, n_epochs=1, reward=reward, resume_from=str(path))

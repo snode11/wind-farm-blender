@@ -393,3 +393,83 @@ def test_seeded_central_sampler_repeats_episode_seed_sequence(monkeypatch):
         sequences.append(par.seeds)
     assert sequences[0] == sequences[1]
     assert len(set(sequences[0])) == 3 and all(isinstance(s, int) for s in sequences[0])
+
+
+def test_vec_env_accessors_match_the_selected_agents():
+    class Named(_ParallelEnv):
+        calls = 0
+
+        def describe(self, prefix, *, suffix):
+            self.calls += 1
+            return prefix + suffix
+
+    par = Named()
+    env = sb3.MAParallelVecEnv(par)
+    for indices, count in ((None, 2), (1, 1), ([0], 1), ([0, 1], 2)):
+        par.calls = 0
+        assert env.env_method("describe", "a", suffix="b", indices=indices) == ["ab"] * count
+        assert par.calls == 1, "one farm must run the method once"
+        assert env.get_attr("horizon", indices=indices) == [1] * count
+        assert env.env_is_wrapped(object, indices=indices) == [False] * count
+
+
+@pytest.mark.parametrize("failure", [None, "reset", "evaluate"])
+def test_central_training_closes_its_environment_once(monkeypatch, tmp_path, failure):
+    closed = []
+
+    class Closing(_ParallelEnv):
+        def reset(self, seed=None, options=None):
+            if failure == "reset":
+                raise RuntimeError("reset failed")
+            return super().reset(seed, options)
+
+        def close(self):
+            closed.append(True)
+
+    def evaluate(*args):
+        assert not closed
+        if failure == "evaluate":
+            raise RuntimeError("evaluate failed")
+
+    monkeypatch.setattr(central, "_parallel_environment", Closing)
+    monkeypatch.setattr(central, "evaluate", evaluate)
+    monkeypatch.setattr(central, "CKPT_DIR", str(tmp_path))
+    monkeypatch.setattr(central, "MODEL_PATH", str(tmp_path / "central.pt"))
+    if failure:
+        with pytest.raises(RuntimeError, match=failure + " failed"):
+            central.train(4, n_steps=2, n_epochs=1, mb_steps=2)
+    else:
+        assert len(central.train(4, n_steps=2, n_epochs=1, mb_steps=2)) == 3
+    assert closed == [True]
+
+
+@pytest.mark.parametrize("passed", [False, True])
+def test_central_evaluation_closes_only_its_own_environment(monkeypatch, passed):
+    closed = []
+    par = _ParallelEnv()
+    par.close = lambda: closed.append(True)
+    sampler = _sampler(monkeypatch, par)
+    actor = central.Actor(sampler.obs_dim, sampler.act_dim)
+    central.evaluate(actor, central.RunningMeanStd((1,)), sampler if passed else None, n_episodes=1)
+    assert closed == ([] if passed else [True])
+
+
+@pytest.mark.parametrize("saved", [True, False])
+def test_central_eval_only_closes_its_environment(monkeypatch, tmp_path, saved):
+    closed = []
+    par = _ParallelEnv()
+    par.close = lambda: closed.append(True)
+    monkeypatch.setattr(central, "_parallel_environment", lambda: par)
+    monkeypatch.setattr(central, "MODEL_PATH", str(tmp_path / "central.pt"))
+    monkeypatch.setattr("sys.argv", ["mappo_central", "--eval-only"])
+    if saved:
+        torch.save({"actor": central.Actor(1, 1).state_dict(), "obs_mean": np.zeros(1),
+                    "obs_var": np.ones(1), "obs_clip": 4.}, central.MODEL_PATH)
+        bounds = []
+        monkeypatch.setattr(central, "evaluate", lambda actor, rms, smp: bounds.append(rms.clip))
+        central.main()
+        assert bounds == [4.]
+    else:
+        with pytest.raises(FileNotFoundError):
+            central.main()
+    assert closed == [True]

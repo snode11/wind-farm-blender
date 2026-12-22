@@ -170,6 +170,20 @@ def shaper_state(shaper):
             "state": deepcopy(vars(shaper))}
 
 
+def _validate_reward_records(records):
+    from wfrl.rewards import empty_records
+    if not isinstance(records, dict) or records.keys() != empty_records().keys():
+        raise ValueError("resume reward shaper records structure is invalid")
+    count, last = records["n"], records["raw_last"]
+    if type(count) is not int or count < 0 or (last is None) != (count == 0):
+        raise ValueError("resume reward shaper record count is invalid")
+    values = [value for key, value in records.items()
+              if key != "n" and (key, value) != ("raw_last", None)]
+    if (any(type(value) is not float or not np.isfinite(value) for value in values) or
+            min(records["raw_m2"], records["shaped_m2"], records["shaped_absmax"]) < 0):
+        raise ValueError("resume reward shaper records must be finite accumulators")
+
+
 def restore_shaper(shaper, state, *, validate=True):
     if not isinstance(state, dict) or state.get("class") != type(shaper).__module__ + "." + type(shaper).__qualname__:
         raise ValueError("resume reward shaper class is incompatible")
@@ -178,14 +192,13 @@ def restore_shaper(shaper, state, *, validate=True):
     if not isinstance(values, dict) or values.keys() != expected.keys():
         raise ValueError("resume reward shaper state structure is invalid")
     if validate:
+        if "records" in expected:
+            _validate_reward_records(values["records"])
         for key, value in values.items():
-            if key in {"raw", "shaped"}:
-                array = np.asarray(value)
-                if (not isinstance(value, list) or array.dtype.kind not in "fiu" or
-                        array.ndim != 1 or not np.isfinite(array).all()):
-                    raise ValueError("resume reward shaper records must be finite scalar lists")
-            elif value is None:
-                if key != "ema" or values.get("raw"):
+            if key == "records":
+                continue
+            if value is None:
+                if key != "ema" or values["records"]["n"]:
                     raise ValueError("resume reward shaper scalar state cannot be missing")
             else:
                 try:
@@ -194,12 +207,10 @@ def restore_shaper(shaper, state, *, validate=True):
                     raise ValueError("resume reward shaper scalar state is invalid") from exc
                 if scalar.dtype.kind not in "fiu" or scalar.shape != () or not np.isfinite(scalar):
                     raise ValueError("resume reward shaper scalar state must be finite")
-            if key not in {"raw", "shaped", "ema"}:
-                dynamic_reference = key == "reference" and "raw" not in expected
+            if key not in {"records", "ema"}:
+                dynamic_reference = key == "reference" and "records" not in expected
                 if not dynamic_reference and value != expected[key]:
                     raise ValueError("resume reward shaper parameters disagree with configuration")
-        if "raw" in values and len(values["raw"]) != len(values["shaped"]):
-            raise ValueError("resume reward shaper record lengths disagree")
     vars(shaper).clear()
     vars(shaper).update(deepcopy(values))
 

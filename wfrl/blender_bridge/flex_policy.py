@@ -6,7 +6,9 @@ import numpy as np
 import torch
 
 from wfrl.mappo_central import Actor
-from wfrl.policy_actions import duty_headroom, load_action_contract, load_obs_duty_limit
+from wfrl.policy_actions import (
+    clip_obs, duty_headroom, load_action_contract, load_obs_clip, load_obs_duty_limit,
+)
 
 
 class FlexPolicy:
@@ -22,6 +24,7 @@ class FlexPolicy:
             raise ValueError('FlexPolicy probe requires the legacy Row1 clip action contract')
         self.obs_duty = ck.get('obs_duty', False)
         self.obs_duty_limit = load_obs_duty_limit(ck)
+        self.obs_clip = load_obs_clip(ck)
         obs_dim = 3 + int(self.obs_duty)
         if (ck.get('env_id') != 'Dec_Turb3_Row1_Fastfarm'
                 or ck.get('obs_dim') != obs_dim or ck.get('act_dim') != 1
@@ -45,7 +48,7 @@ class FlexPolicy:
             environment=ck['env_id'], turbine_order=['T1', 'T2', 'T3'],
             obs_keys=ck['obs_keys'], obs_mean=self.mean.tolist(),
             obs_duty=self.obs_duty, obs_duty_limit=self.obs_duty_limit,
-            obs_var=var.tolist(), controls=['yaw'],
+            obs_var=var.tolist(), obs_clip=self.obs_clip, controls=['yaw'],
             inference='deterministic Normal.mean; stored normalization, no refit',
             action_unit='yaw increment degrees per control step')
 
@@ -61,7 +64,7 @@ class FlexPolicy:
                 raise ValueError('Policy requires finite duty.yaw for all three turbines')
             cols.append(duty_headroom(duty, self.obs_duty_limit))
         obs = np.stack(cols, axis=1)
-        norm = (obs - self.mean) / self.std
+        norm = clip_obs((obs - self.mean) / self.std, self.obs_clip)
         with torch.no_grad():
             action = self.actor.dist(torch.from_numpy(norm)).mean.numpy().ravel()
         if not np.isfinite(action).all():

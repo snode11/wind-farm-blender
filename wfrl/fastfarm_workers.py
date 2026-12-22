@@ -51,8 +51,8 @@ class LocalSampler:
             return self.sampler.new_episode()
         if command == "step":
             obs, reward, truncated, measurement = self.sampler.step(payload)
-            raw = getattr(self.sampler.shaper, "raw", None)
-            return (obs, reward, truncated, raw[-1] if raw else np.nan,
+            raw = getattr(self.sampler.shaper, "records", {}).get("raw_last")
+            return (obs, reward, truncated, np.nan if raw is None else raw,
                     np.sum(measurement["power"]), self.sampler.u_inf)
         if command == "snapshot":
             from wfrl.training_integrity import shaper_state

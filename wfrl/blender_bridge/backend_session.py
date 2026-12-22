@@ -440,18 +440,13 @@ class BackendSession:
             scene = self.scene_loader(path)
         return apply_scene_physics(deepcopy(scene), self.physics) if self.physics else scene
 
-    def _formal_command(self, scene_path, options):
+    @staticmethod
+    def _formal_arguments(options):
+        """Convert run options to trainer arguments, rejecting unsupported names and types."""
         unsupported = set(options) - FORMAL_VALUE_OPTIONS - FORMAL_FLAG_OPTIONS
         if unsupported:
             raise ValueError('Unsupported formal options: ' + ', '.join(sorted(unsupported)))
-        root = Path(__file__).resolve().parents[2]
-        configured_launcher = self.mpi_launcher or os.environ.get('WFCRL_MPIEXEC') or 'mpiexec'
-        launcher = shutil.which(str(configured_launcher))
-        if not launcher:
-            raise ValueError(f'Formal FAST.Farm training requires an executable mpiexec launcher: {configured_launcher}')
-        argv = [str(Path(launcher).resolve()), '-n', '1', sys.executable,
-                str(root / 'scripts/train/train_fastfarm.py'),
-                '--scene', str(Path(scene_path).resolve())]
+        argv = []
         for key in sorted(options):
             value = options[key]
             flag = '--' + key.replace('_', '-')
@@ -464,6 +459,18 @@ class BackendSession:
                 if type(value) not in (str, int, float):
                     raise ValueError(f'Formal option {key} must be a scalar value')
                 argv.extend([flag, str(value)])
+        return argv
+
+    def _formal_command(self, scene_path, options):
+        arguments = self._formal_arguments(options)
+        root = Path(__file__).resolve().parents[2]
+        configured_launcher = self.mpi_launcher or os.environ.get('WFCRL_MPIEXEC') or 'mpiexec'
+        launcher = shutil.which(str(configured_launcher))
+        if not launcher:
+            raise ValueError(f'Formal FAST.Farm training requires an executable mpiexec launcher: {configured_launcher}')
+        argv = [str(Path(launcher).resolve()), '-n', '1', sys.executable,
+                str(root / 'scripts/train/train_fastfarm.py'),
+                '--scene', str(Path(scene_path).resolve()), *arguments]
         return root, argv
 
     def start(self, mode, options):
@@ -482,6 +489,17 @@ class BackendSession:
             overrides = options.pop('scene_overrides', {})
             if overrides: candidate = configured_scene(candidate, overrides)
             validate_run_options(mode, options)
+            # Everything the request alone decides is rejected here, while the session stays startable.
+            if mode == 'formal_training':
+                if not path: raise ValueError('Formal training requires options.scene path')
+                if candidate.backend != 'fastfarm':
+                    raise ValueError('Formal training requires FAST.Farm')
+                self._formal_arguments(options)
+            else:
+                if set(options) & {'on_snapshot', 'demo', 'replay'}: raise ValueError('Reserved Trainer options')
+                if (mode != 'demo' and candidate.backend == 'floris' and self.trainer_factory is None
+                        and 'tip_package' not in options):
+                    raise ValueError('FLORIS supports backend demo only; existing Trainer requires FAST.Farm')
             self.scene = candidate
             self.mode = mode
             self._paused = self._stopping = False
@@ -494,9 +512,6 @@ class BackendSession:
             self.lifecycle('STARTING')
             try:
                 if mode == 'formal_training':
-                    if not path: raise ValueError('Formal training requires options.scene path')
-                    if self.scene.backend != 'fastfarm':
-                        raise ValueError('Formal training requires FAST.Farm')
                     if overrides or self.physics:
                         from wfrl.scene.schema import dump_scene
                         self._formal_scene_dir = tempfile.TemporaryDirectory(prefix='wfrl-bridge-scene-')
@@ -522,7 +537,6 @@ class BackendSession:
                         factory = RecordedTipTrainer
                     if factory is None:
                         if self.scene.backend == 'floris':
-                            if mode != 'demo': raise ValueError('FLORIS supports backend demo only; existing Trainer requires FAST.Farm')
                             from .floris_session import FlorisDemoSession
                             factory = FlorisDemoSession
                         else:
@@ -533,7 +547,6 @@ class BackendSession:
                             else:
                                 from wfrl.studio.trainer import Trainer
                                 factory = Trainer
-                    if set(options) & {'on_snapshot', 'demo', 'replay'}: raise ValueError('Reserved Trainer options')
                     adapter = SnapshotAdapter(self.scene, self.session_id, mode)
                     last_control_step = -1
                     def snapshot_callback(snapshot):

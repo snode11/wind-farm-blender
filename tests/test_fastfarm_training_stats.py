@@ -94,8 +94,12 @@ def test_warmup_excluded_from_control_stats_across_resume(fake_farms, scene_path
         recovery = torch.load(checkpoint, weights_only=False)["recovery"]
         for boundary in recovery.get("environments", [recovery]):
             state = boundary["reward_shaper"]["state"]
-            assert state["raw"] == [3.] * len(controls)
-            assert state["shaped"] == controls
+            records = state["records"]
+            assert (records["n"], records["raw_mean"], records["raw_m2"], records["raw_last"]) == (
+                len(controls), 3., 0., 3.)
+            assert records["shaped_mean"] == pytest.approx(np.mean(controls))
+            assert records["shaped_m2"] == pytest.approx(np.var(controls) * len(controls))
+            assert records["shaped_absmax"] == np.abs(controls).max()
             assert state["ema"] == reference.ema
 
 

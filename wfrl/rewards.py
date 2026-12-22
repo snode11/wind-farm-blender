@@ -32,7 +32,8 @@ r̃_t = (r_t − r_{t−1}) / r_{t−1}。定常来流下 r_t 几乎不动,信�
 若每回合把基线清零,前 1/α 步的奖励全是"相对 0 的偏差",相当于给每个回合开头
 塞一个与策略无关的巨大信号 —— 正是我们要修掉的那类污染。
 
-`level`、`centered` 和 `reference` 记录 `raw` 与 `shaped`，由 `stats()` 汇总。
+`level`、`centered` 和 `reference` 用固定大小的累计量 `records` 记录原始奖励与整形奖励的
+计数、均值、二阶中心矩、整形奖励的最大绝对值及最近一次原始奖励，由 `stats()` 汇总。
 FAST.Farm 训练仅统计正式控制步，预热奖励仍用于更新整形器的参考值。
 `scripts/experiments/exp_reward_shaper.py` 用模拟风速爬升时的折现回报增量和湍流扰动下的奖励标准差，比较各整形器对来流变化的敏感度。
 """
@@ -68,27 +69,56 @@ class StepPercentage(RewardShaper):
         self.reference = reference
 
 
+def empty_records():
+    """Accumulators for no samples; raw_last is None only while n is zero."""
+    return {"n": 0, "raw_mean": 0.0, "raw_m2": 0.0, "shaped_mean": 0.0, "shaped_m2": 0.0,
+            "shaped_absmax": 0.0, "raw_last": None}
+
+
+def merge_records(first, second):
+    """Combine accumulators of two disjoint sample sets (parallel Welford update)."""
+    if not first["n"] or not second["n"]:
+        return dict(second if second["n"] else first)
+    n = first["n"] + second["n"]
+    merged = {"n": n, "shaped_absmax": max(first["shaped_absmax"], second["shaped_absmax"]),
+              "raw_last": second["raw_last"]}
+    for name in ("raw", "shaped"):
+        delta = second[name + "_mean"] - first[name + "_mean"]
+        merged[name + "_mean"] = first[name + "_mean"] + delta * second["n"] / n
+        merged[name + "_m2"] = (first[name + "_m2"] + second[name + "_m2"]
+                                + delta ** 2 * first["n"] * second["n"] / n)
+    return merged
+
+
+def summarize_records(records):
+    """Pool accumulators into the reported statistics; no samples give an empty dict."""
+    total = empty_records()
+    for item in records:
+        total = merge_records(total, item)
+    if not total["n"]:
+        return {}
+    return {"n": total["n"],
+            "raw_mean": total["raw_mean"], "raw_std": float(np.sqrt(total["raw_m2"] / total["n"])),
+            "shaped_mean": total["shaped_mean"],
+            "shaped_std": float(np.sqrt(total["shaped_m2"] / total["n"])),
+            "shaped_absmax": total["shaped_absmax"]}
+
+
 class _Recording(RewardShaper):
-    """公共部分:记原始值与整形后的值,供事后诊断。"""
+    """公共部分:累计原始值与整形后的值的统计量,供事后诊断。"""
 
     def __init__(self):
-        self.raw = []
-        self.shaped = []
+        self.records = empty_records()
 
     def _emit(self, raw, shaped):
-        self.raw.append(float(raw))
-        self.shaped.append(float(shaped))
-        return float(shaped)
+        raw, shaped = float(raw), float(shaped)
+        self.records = merge_records(self.records, {
+            "n": 1, "raw_mean": raw, "raw_m2": 0.0, "shaped_mean": shaped, "shaped_m2": 0.0,
+            "shaped_absmax": abs(shaped), "raw_last": raw})
+        return shaped
 
     def stats(self):
-        r = np.asarray(self.raw, dtype=float)
-        s = np.asarray(self.shaped, dtype=float)
-        if r.size == 0:
-            return {}
-        return {"n": int(r.size),
-                "raw_mean": float(r.mean()), "raw_std": float(r.std()),
-                "shaped_mean": float(s.mean()), "shaped_std": float(s.std()),
-                "shaped_absmax": float(np.abs(s).max())}
+        return summarize_records([self.records])
 
 
 @contextmanager
@@ -97,12 +127,11 @@ def exclude_reward_records(shaper):
     if not isinstance(shaper, _Recording):
         yield
         return
-    start = len(shaper.raw)
+    records = shaper.records
     try:
         yield
     finally:
-        del shaper.raw[start:]
-        del shaper.shaped[start:]
+        shaper.records = records
 
 
 class Level(_Recording):

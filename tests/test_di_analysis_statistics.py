@@ -165,6 +165,21 @@ def test_central_evaluation_closes_sampler_environment(monkeypatch, failure):
     assert closed == [1]
 
 
+@pytest.mark.parametrize('saved, expected', [({}, 50.), ({'obs_clip': 10.}, 10.)])
+def test_central_evaluation_uses_saved_observation_bound(monkeypatch, saved, expected):
+    actions = []
+    sampler = SimpleNamespace(obs_dim=1, act_dim=1, par=SimpleNamespace(close=lambda: None),
+                              reset=lambda: np.full((1, 1), 50.),
+                              step=lambda a: actions.append(a.item()) or (np.zeros((1, 1)), 2., True))
+    monkeypatch.setattr(compare_eval.MC, 'Sampler', lambda: sampler)
+    monkeypatch.setattr(compare_eval.MC, 'Actor', lambda *args: SimpleNamespace(
+        load_state_dict=lambda value: None, mu=lambda value: value))
+    monkeypatch.setattr(compare_eval.torch, 'load', lambda *a, **k: dict(
+        actor={}, obs_mean=np.zeros(1), obs_var=np.ones(1), **saved))
+    compare_eval.eval_central(1)
+    assert actions == [pytest.approx(expected)]
+
+
 @pytest.mark.parametrize('value', [np.nan, np.inf])
 def test_ippo_evaluation_rejects_invalid_reward_and_closes(monkeypatch, value):
     closed = []

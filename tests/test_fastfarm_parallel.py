@@ -156,7 +156,13 @@ def test_parallel_rollouts_and_resume(fake_farms, tmp_path, recurrent):
     assert states == final["recovery"]["environments"]
     assert [s["next_episode"] for s in states] == [4, 5]
     assert [s["discarded_episode_steps"] for s in states] == [0, 1]
-    assert [s["reward_shaper"]["state"]["raw"] for s in states] == [[7, 8, 9, 10], [8, 9, 10, 10]]
+    raw = np.array([[7, 8, 9, 10], [8, 9, 10, 10]])
+    records = [s["reward_shaper"]["state"]["records"] for s in states]
+    assert [(r["n"], r["raw_last"]) for r in records] == [(4, 10.), (4, 10.)]
+    np.testing.assert_allclose([r["raw_mean"] for r in records], raw.mean(1))
+    np.testing.assert_allclose([r["raw_m2"] for r in records], raw.var(1) * 4)
+    assert history["shaper_stats"]["raw_mean"] == pytest.approx(raw.mean())
+    assert history["shaper_stats"]["raw_std"] == pytest.approx(raw.std())
     continued = dict(options, iters=2)
     for wrong in (1, 3):
         with pytest.raises(ValueError, match="n_envs"):

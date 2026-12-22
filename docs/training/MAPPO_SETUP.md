@@ -20,6 +20,8 @@
 
 Bridge 在 POSIX 平台通过 [IsolatedTrainer](../../wfrl/blender_bridge/isolated_trainer.py) 启动 MPI worker，worker 调用 [后端 Trainer](../../wfrl/studio/trainer.py)；其他平台的现有分支直接调用同一 Trainer，平台运行状态须单独验证。该路径复用共享 `Actor`、集中式 `Critic` 和观测统计结构：actor 读取本机观测，critic 读取全场拼接观测，每个控制步使用一个团队奖励及相应标量优势。Formal Training 运行 `scripts/train/train_fastfarm.py`，不使用这里的 Interactive 更新循环；SB3 路线的采样、归一化和更新由其自身实现负责。
 
+集中式 FLORIS MAPPO、Interactive Trainer 与 `train_fastfarm.py` 共用 `RunningMeanStd`，训练时将归一化观测裁剪到 ±10 个标准差，并以 `obs_clip` 写入 checkpoint。Replay、rollout、FlexPolicy、`compare_eval.py`、`--eval-only` 与续训均使用保存值；没有该字段的 checkpoint 按不裁剪处理，与其训练口径一致。
+
 Interactive 记录未经过 `tanh` 和动作约束层的高斯采样动作。采样与更新均只沿动作维汇总 log-prob，缓存形状为 `(steps, agents)`。每个机组分别计算 `ratio = exp(new_logp - old_logp)` 并进行 PPO 裁剪；多控制量先组成该机组的联合动作概率，不逐分量独立裁剪，也不把所有机组的概率合并为一个 ratio。团队优势广播到 `(batch, agents)` 后统一标准化，单元素时使用零标准差以避免非有限值；代理目标对时间步和机组取均值。熵项对高斯分布的动作维求和，再对时间步与机组取均值。
 
 Interactive 的 `episode_steps` 指每回合用于训练的控制步数，默认 `0` 表示单长回合；正值按回合关闭并重建 runtime，每回合执行 `warmup_steps` 次预热。预热不进入训练样本，总训练预算仍为 `iters * n_steps`，最后一个回合按剩余步数缩短。一个 rollout 可以跨回合；回合末使用重置前终点的 critic 值自举，并切断跨回合 GAE 递推。后端提前结束时明确报错，不继续采样已停止的 runtime。
@@ -185,7 +187,7 @@ python scripts/train/train_fastfarm.py --n-envs 2 \
   --iters 6 --n-steps 64 --episode-steps 128 --warmup-steps 8 --wind-speed 8
 ```
 
-动态入口默认每回合重新启动后端，`--episode-steps 0` 使用单长回合。零动作预热期间，奖励整形器照常更新逐步参考值或 EMA。`level`、`centered` 和 `reference` 的 `shaper_stats` 仅汇总所有风场的正式控制步，每个风场每步记一条，续训时接续检查点中的记录。`--recurrent` 仅切换 GRU critic，actor 仍是前馈共享网络。源码存在不代表 GRU 优于前馈或 MAPPO 优于 IPPO 已得到对照证据。
+动态入口默认每回合重新启动后端，`--episode-steps 0` 使用单长回合。零动作预热期间，奖励整形器照常更新逐步参考值或 EMA。`level`、`centered` 和 `reference` 的 `shaper_stats` 仅汇总所有风场的正式控制步，每个风场每步记一条，续训时接续检查点中的记录。记录为固定大小的累计量（样本数、均值、二阶中心矩、最大绝对值和最近一次原始奖励），多风场结果由累计量合并，不保存逐步奖励。`--recurrent` 仅切换 GRU critic，actor 仍是前馈共享网络。源码存在不代表 GRU 优于前馈或 MAPPO 优于 IPPO 已得到对照证据。
 
 ### 并行 FAST.Farm 风场
 

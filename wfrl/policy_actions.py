@@ -13,6 +13,8 @@ _LEGACY_BOUNDS = {"yaw": (-5.0, 5.0), "pitch": (-1.0, 1.0),
 _CLI_FIELDS = {"env_id", "obs_duty", "recurrent", "duty_penalty"}
 # Checkpoints without an observation limit retain their training-time encoding.
 LEGACY_OBS_DUTY_LIMIT = 0.1
+# Normalized observations are limited to this many standard deviations in training.
+OBS_CLIP = 10.0
 
 
 def _controls(value, label="controls"):
@@ -55,6 +57,22 @@ def _obs_duty_limit(value):
 def load_obs_duty_limit(checkpoint):
     """Read the saved observation scale; absent fields always mean 0.1."""
     return _obs_duty_limit(checkpoint.get("obs_duty_limit", LEGACY_OBS_DUTY_LIMIT))
+
+
+def load_obs_clip(checkpoint):
+    """Read the saved normalized-observation bound; absent fields mean unclipped training."""
+    value = checkpoint.get("obs_clip")
+    if value is None:
+        return None
+    clip = float(_vector([value], 1, "obs_clip")[0])
+    if clip <= 0:
+        raise ValueError("obs_clip must be positive")
+    return clip
+
+
+def clip_obs(normalized, clip):
+    """Apply a checkpoint's observation bound, where None leaves values unchanged."""
+    return normalized if clip is None else np.clip(normalized, -clip, clip)
 
 
 def duty_headroom(duty, limit):
@@ -202,6 +220,7 @@ def load_action_contract(checkpoint, *, controls, n_agents=None, scene=None, env
     if type(obs_duty) is not bool or (obs_duty and "yaw" not in contract.controls):
         raise ValueError("checkpoint obs_duty must be boolean and requires yaw")
     load_obs_duty_limit(ck)
+    load_obs_clip(ck)
     obs_dim = _integer(ck.get("obs_dim"), "checkpoint obs_dim")
     if obs_dim != len(obs_keys) + int(obs_duty):
         raise ValueError("checkpoint obs_dim conflicts with obs_keys/obs_duty")

@@ -14,6 +14,7 @@ import torch
 
 from wfrl import mappo_sb3 as T
 from wfrl import mappo_central as MC
+from wfrl.policy_actions import load_obs_clip
 
 
 def eval_ippo(n_episodes):
@@ -51,6 +52,7 @@ def eval_central(n_episodes):
         actor.load_state_dict(ckpt["actor"])
         rms = MC.RunningMeanStd((smp.obs_dim,))
         rms.mean, rms.var = ckpt["obs_mean"], ckpt["obs_var"]
+        rms.clip = load_obs_clip(ckpt)
         rets = []
         for _ in range(n_episodes):
             obs, ep, done = smp.reset(), 0.0, False

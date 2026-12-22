@@ -12,6 +12,8 @@
 
 同一批字节中的后续帧未通过校验时，`FrameDecodeError.completed` 保存之前已完整校验的消息。服务器、Blender 客户端和叶尖回放客户端按序处理这些消息，再处理解码错误并关闭连接。分段方式不影响有效前缀和已接受的序号。Blender 客户端仍按每次轮询的消息预算交付。
 
+`run.start` 先检查请求本身：正式训练缺少场景路径、后端与模式不匹配、使用保留或不支持的选项名、选项类型错误时直接返回 `COMMAND_REJECTED`，会话状态和 `state_revision` 不变，可立即重新启动。
+
 `run.start` 进入 `STARTING` 后，遇到缺少 `mpiexec`、无法启动训练线程等可预期的错误，Bridge 在原连接上返回非致命的 `COMMAND_REJECTED`，其中 `command_sequence` 对应启动请求。同一作业的 `FAILED` 生命周期携带原因，客户端可继续发送 `session.sync` 查询清理状态。
 
 失败作业的 `lifecycle.reason` 与 `hello_ack.reason` 来自同一份会话状态。其他状态的握手省略 `reason`。后端连接面板显示当前失败作业的原因，并单独显示连接错误。重连按会话、作业与状态版本核对历史通知。作业复位后清除原因。协议 v1 允许旧后端在失败握手中省略 `reason`，此时握手只能提供失败状态。

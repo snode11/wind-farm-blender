@@ -22,6 +22,7 @@ import torch
 import torch.nn as nn
 from torch.distributions import Normal
 from wfrl import paths
+from wfrl.policy_actions import OBS_CLIP, clip_obs, load_obs_clip
 from wfrl.training_integrity import save_checkpoint_atomic
 
 ENV_ID = "Dec_Ablaincourt_Floris"
@@ -40,6 +41,7 @@ class RunningMeanStd:
         self.mean = np.zeros(shape, np.float64)
         self.var = np.ones(shape, np.float64)
         self.count = 1e-4
+        self.clip = OBS_CLIP                   # norm() 的界，单位为标准差；None 表示不裁剪
 
     def update(self, x):                       # x: (N, *shape)
         bm, bv, bc = x.mean(0), x.var(0), x.shape[0]
@@ -51,7 +53,7 @@ class RunningMeanStd:
         self.count = tot
 
     def norm(self, x):
-        return (x - self.mean) / np.sqrt(self.var + 1e-8)
+        return clip_obs((x - self.mean) / np.sqrt(self.var + 1e-8), self.clip)
 
 
 # ---------------------------------------------------------------------------
@@ -207,6 +209,16 @@ def train(total_timesteps, n_steps=1024, n_epochs=10, mb_steps=256,
     torch.manual_seed(seed)
     np.random.seed(seed)                                   # minibatch shuffling
     smp = Sampler(seed=seed)
+    try:
+        return _train(smp, total_timesteps, n_steps, n_epochs, mb_steps, gamma, lam,
+                      clip, lr, ent_coef, vf_coef, max_grad)
+    finally:
+        smp.par.close()
+
+
+def _train(smp, total_timesteps, n_steps, n_epochs, mb_steps, gamma, lam,
+           clip, lr, ent_coef, vf_coef, max_grad):
+    """Train on an open sampler, which the caller closes."""
     actor = Actor(smp.obs_dim, smp.act_dim).to(DEVICE)
     critic = Critic(smp.state_dim).to(DEVICE)
     opt = torch.optim.Adam(list(actor.parameters()) + list(critic.parameters()),
@@ -322,6 +334,7 @@ def train(total_timesteps, n_steps=1024, n_epochs=10, mb_steps=256,
     os.makedirs(CKPT_DIR, exist_ok=True)
     save_checkpoint_atomic({"actor": actor.state_dict(), "critic": critic.state_dict(),
                             "obs_mean": obs_rms.mean, "obs_var": obs_rms.var,
+                            "obs_clip": obs_rms.clip,
                             "obs_dim": smp.obs_dim, "act_dim": smp.act_dim,
                             "state_dim": smp.state_dim, "requested_agent_steps": total_timesteps,
                             "agent_steps": global_step}, MODEL_PATH)
@@ -331,8 +344,13 @@ def train(total_timesteps, n_steps=1024, n_epochs=10, mb_steps=256,
 
 
 def evaluate(actor, obs_rms, smp=None, n_episodes=2):
+    """Report deterministic returns; a sampler passed in stays open for its owner."""
     if smp is None:
         smp = Sampler()
+        try:
+            return evaluate(actor, obs_rms, smp, n_episodes)
+        finally:
+            smp.par.close()
     for ep in range(n_episodes):
         obs = smp.reset()
         ep_ret, done = 0.0, False
@@ -355,12 +373,16 @@ def main():
 
     if args.eval_only:
         smp = Sampler()
-        actor = Actor(smp.obs_dim, smp.act_dim)
-        ckpt = torch.load(MODEL_PATH, map_location=DEVICE, weights_only=False)
-        actor.load_state_dict(ckpt["actor"])
-        rms = RunningMeanStd((smp.obs_dim,))
-        rms.mean, rms.var = ckpt["obs_mean"], ckpt["obs_var"]
-        evaluate(actor, rms, smp)
+        try:
+            actor = Actor(smp.obs_dim, smp.act_dim)
+            ckpt = torch.load(MODEL_PATH, map_location=DEVICE, weights_only=False)
+            actor.load_state_dict(ckpt["actor"])
+            rms = RunningMeanStd((smp.obs_dim,))
+            rms.mean, rms.var = ckpt["obs_mean"], ckpt["obs_var"]
+            rms.clip = load_obs_clip(ckpt)
+            evaluate(actor, rms, smp)
+        finally:
+            smp.par.close()
         return
     train(args.timesteps, seed=args.seed)
 

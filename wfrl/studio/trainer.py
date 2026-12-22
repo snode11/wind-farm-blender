@@ -28,8 +28,8 @@ import torch
 
 from wfrl.mappo_central import Actor, Critic, RunningMeanStd
 from wfrl.policy_actions import (
-    LEGACY_OBS_DUTY_LIMIT, PolicyActionContract, duty_headroom,
-    load_action_contract, load_obs_duty_limit,
+    LEGACY_OBS_DUTY_LIMIT, PolicyActionContract, clip_obs, duty_headroom,
+    load_action_contract, load_obs_clip, load_obs_duty_limit,
 )
 from wfrl.safety import SafetyLimiter
 from wfrl.training_integrity import save_checkpoint_atomic
@@ -235,7 +235,7 @@ class Trainer:
     def _replay_policy(self):
         """加载 checkpoint，用确定性策略 (dist.mean) 跑一回合，逐步发快照。
 
-        obs 用 checkpoint 的 obs_mean/var 归一化，网络输出取 dist.mean。
+        obs 用 checkpoint 的 obs_mean/var/clip 归一化，网络输出取 dist.mean。
         动作按 checkpoint 合同变换，再经过约束层；合同与场景、driver 边界
         必须兼容。无版本模型只接受可确认来源的 Studio 或 CLI 元数据。
         """
@@ -254,6 +254,7 @@ class Trainer:
         obs_keys = ck["obs_keys"]
         obs_duty = bool(ck.get("obs_duty", False))
         obs_duty_limit = load_obs_duty_limit(ck)
+        obs_clip = load_obs_clip(ck)
         mean = np.asarray(ck["obs_mean"], np.float32)
         std = np.sqrt(np.asarray(ck["obs_var"], np.float32) + 1e-8)
         controls = self.action_contract.controls
@@ -300,7 +301,7 @@ class Trainer:
             if not self._wait_for_control_step():
                 break
             obs = self._pack_keys(m, obs_keys, obs_duty, n, obs_duty_limit)
-            on = ((obs - mean) / std).astype(np.float32)
+            on = clip_obs((obs - mean) / std, obs_clip).astype(np.float32)
             with torch.no_grad():
                 a = self.actor.dist(torch.as_tensor(on, device=DEVICE)).mean
             cmd, evs = self.limiter.apply(
@@ -385,8 +386,8 @@ class Trainer:
         # 纯动画，不建 runtime、不 spawn FAST.Farm；u_inf 直接取场景来流
         self.runtime = None
         u_inf = float(self.scene.wind_speed)
-        ctx = {"u_inf": u_inf, "t": 0.0}
         self._publish(phase="warmup")
+        frame_dt = 0.12                # 每帧推进的演示时间（秒），也是帧间隔
 
         # ---- 时间参数（TS = 时间放缩因子；2.0 = 变桨/偏航速率慢一倍、总时长翻倍）----
         TS = 2.0
@@ -442,6 +443,9 @@ class Trainer:
             return (f"{phase_h['name']} · 转速 {rpm:.1f} rpm · "
                     f"桨距 {pit:.0f}° · 偏航 {yaws}°")
 
+        def _frame_ctx():
+            return {"u_inf": u_inf, "t": step_count * frame_dt}
+
         def _publish_frame(record=True):
             """发一帧合成快照。record=False 时只更新画面、不进 history（降采样）。"""
             nonlocal step_count
@@ -464,7 +468,7 @@ class Trainer:
                 })
             self._publish(step=step_count, iters_done=0,
                           frame={"_meta": {"farm_power": float(pw.sum())}},
-                          measure=measure, ctx=ctx, farm_power=float(pw.sum()),
+                          measure=measure, ctx=_frame_ctx(), farm_power=float(pw.sum()),
                           reward=0.0, events=[], phase="sampling",
                           demo_label=_live_label())
 
@@ -474,11 +478,11 @@ class Trainer:
         def _step():
             frame_i["k"] += 1
             _publish_frame(record=(frame_i["k"] % 3 == 0))
-            time.sleep(0.12)
+            time.sleep(frame_dt)
 
         def _wait_frames(sec, phase):
             phase_h["name"] = phase
-            for _ in range(max(1, int(sec / 0.12))):
+            for _ in range(max(1, int(sec / frame_dt))):
                 if self._stop.is_set():
                     return False
                 _step()
@@ -486,7 +490,7 @@ class Trainer:
 
         def _lerp_frames(sec, phase, update_fn):
             phase_h["name"] = phase
-            frames = max(1, int(sec / 0.12))
+            frames = max(1, int(sec / frame_dt))
             for i in range(frames + 1):
                 if self._stop.is_set():
                     return False
@@ -586,7 +590,7 @@ class Trainer:
                                "pitch_meas": state_pitch,
                                "rotor_speed": state_rpm,
                                "power": np.zeros(n)},
-                      ctx=ctx, farm_power=0.0, reward=0.0,
+                      ctx=_frame_ctx(), farm_power=0.0, reward=0.0,
                       events=[], phase="done", demo_label=_live_label())
 
     def _wait_for_control_step(self):
@@ -855,6 +859,7 @@ class Trainer:
         save_checkpoint_atomic({"actor": self.actor.state_dict(),
                     "critic": self.critic.state_dict(),
                     "obs_mean": rms.mean, "obs_var": rms.var,
+                    "obs_clip": rms.clip,
                     "obs_keys": list(self.obs_keys),
                     "obs_dim": obs_dim, "act_dim": len(self.controls),
                     "controls": list(self.controls),

@@ -197,3 +197,28 @@ def test_stop_timeout_reason_is_rewritten_once_late_cleanup_is_confirmed():
     state = session.synchronization_state()
     assert state['cleanup_confirmed'] and session.status == 'FAILED'
     assert session._lifecycle_reason == 'Stop timeout: backend cleanup finished after the stop deadline'
+
+
+@pytest.mark.parametrize('mode, backend, options, message', [
+    ('formal_training', 'fastfarm', {}, 'options.scene'),
+    ('formal_training', 'floris', {'scene': 'farm.yaml'}, 'requires FAST.Farm'),
+    ('formal_training', 'fastfarm', {'scene': 'farm.yaml', 'backend': 'x'}, 'Unsupported formal options'),
+    ('formal_training', 'fastfarm', {'scene': 'farm.yaml', 'recurrent': 'yes'}, 'must be boolean'),
+    ('interactive_training', 'floris', {}, 'FLORIS supports backend demo only'),
+    ('demo', 'fastfarm', {'replay': True}, 'Reserved Trainer options'),
+    ('demo', 'fastfarm', {'on_snapshot': None}, 'Reserved Trainer options'),
+])
+def test_rejected_run_request_leaves_session_startable(mode, backend, options, message):
+    farm = scene()
+    farm.backend = backend
+    session = BackendSession(farm, scene_loader=lambda path: farm)
+    before = session.synchronization_state()
+    with pytest.raises(ValueError, match=message):
+        session.start(mode, options)
+    assert session.synchronization_state() == before
+    assert not session.poll()
+    session.trainer_factory = FakeTrainer
+    session.start('demo', {})
+    assert session.status == 'RUNNING'
+    session.stop(1)
+    join_drain(session)

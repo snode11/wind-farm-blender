@@ -131,7 +131,7 @@ def test_studio_save_preserves_old_checkpoint_until_valid_replacement(tmp_path, 
     if failure in {"serialize", "validate"}:
         weights["bad"] = SerializationFailure() if failure == "serialize" else UnreadableSerialization()
     trainer.actor = trainer.critic = SimpleNamespace(state_dict=lambda: weights)
-    rms = SimpleNamespace(mean=np.zeros(3), var=np.ones(3))
+    rms = SimpleNamespace(mean=np.zeros(3), var=np.ones(3), clip=10.)
     if failure == "replace":
         def fail(*args):
             raise OSError("replacement refused")
@@ -296,7 +296,7 @@ def test_sigint_saves_complete_update_and_can_resume(tmp_path, monkeypatch, when
     assert resume_counts(checkpoint) == (8, 16)
     assert checkpoint["obs_count"] == pytest.approx(16.0001)
     assert checkpoint["ret_count"] == pytest.approx(8.0001)
-    assert len(checkpoint["recovery"]["reward_shaper"]["state"]["raw"]) == 8
+    assert checkpoint["recovery"]["reward_shaper"]["state"]["records"]["n"] == 8
     assert {state["step"].item() for state in checkpoint["optimizer"]["state"].values()} == {8}
     assert created[0].closed
     last = json.loads(progress.read_text().splitlines()[-1])

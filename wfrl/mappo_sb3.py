@@ -163,14 +163,20 @@ class MAParallelVecEnv(VecEnv):
         self.par_env.close()
 
     # SB3 VecEnv abstract stubs
+    # Every sub-environment is an agent of one farm, so a selection only sets
+    # how many times the farm's single result is returned.
+    def _repeat_selected(self, value, indices):
+        return [value] * len(list(self._get_indices(indices)))
+
     def env_is_wrapped(self, wrapper_class, indices=None):
-        return [False] * self.num_envs
+        return self._repeat_selected(False, indices)
 
     def env_method(self, method_name, *method_args, indices=None, **method_kwargs):
-        return [getattr(self.par_env, method_name)(*method_args, **method_kwargs)]
+        result = getattr(self.par_env, method_name)(*method_args, **method_kwargs)
+        return self._repeat_selected(result, indices)
 
     def get_attr(self, attr_name, indices=None):
-        return [getattr(self.par_env, attr_name)] * self.num_envs
+        return self._repeat_selected(getattr(self.par_env, attr_name), indices)
 
     def set_attr(self, attr_name, value, indices=None):
         setattr(self.par_env, attr_name, value)

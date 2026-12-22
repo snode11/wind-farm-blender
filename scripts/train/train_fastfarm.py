@@ -19,10 +19,13 @@ import torch.nn as nn
 
 from wfrl.mappo_central import Actor, Critic, RunningMeanStd
 from wfrl.policy_actions import (
-    PolicyActionContract, duty_headroom, load_action_contract, load_obs_duty_limit,
+    PolicyActionContract, duty_headroom, load_action_contract, load_obs_clip,
+    load_obs_duty_limit,
 )
 from wfrl.safety import control_duty_limit
-from wfrl.rewards import CHOICES as REWARD_CHOICES, exclude_reward_records, make_shaper
+from wfrl.rewards import (
+    CHOICES as REWARD_CHOICES, exclude_reward_records, make_shaper, summarize_records,
+)
 
 from wfrl import paths, windcond
 from wfrl.fastfarm_workers import LocalSampler, NonFiniteSampleError, SamplerPool
@@ -456,6 +459,7 @@ def _training_components(obs_dim, act_dim, state_dim, recurrent, lr, checkpoint=
                 raise ValueError("resume actor/critic state is invalid or incompatible") from exc
             restore_optimizer(optimizer, checkpoint["optimizer"], learning=learning)
             restore_normalizer(obs_rms, checkpoint, "obs", (obs_dim,))
+            obs_rms.clip = load_obs_clip(checkpoint)
             restore_normalizer(ret_rms, checkpoint, "ret", ())
         return actor, critic, optimizer, obs_rms, ret_rms
     finally:
@@ -680,16 +684,13 @@ def train(env_id, iters, n_steps, n_epochs=10, mb_steps=64,
             if final or n_envs > 1:
                 hist["n_spawns"] = prior_spawns + sum(count for _, count, _ in snapshots)
             if final:
-                summary = shapers[0]
-                if n_envs > 1 and hasattr(summary, "stats"):
-                    summary = copy.copy(summary)
-                    for key in ("raw", "shaped"):
-                        setattr(summary, key, [v for _, _, state in snapshots for v in state["state"][key]])
-                hist["shaper_stats"] = summary.stats() if hasattr(summary, "stats") else {}
+                hist["shaper_stats"] = summarize_records(
+                    state["state"]["records"] for _, _, state in snapshots if "records" in state["state"])
             run["control_steps"], run["agent_steps"] = control_steps, global_step
             return {"actor": actor.state_dict(), "critic": critic.state_dict(),
                     "optimizer": opt.state_dict(),
                     "obs_mean": obs_rms.mean, "obs_var": obs_rms.var, "obs_count": obs_rms.count,
+                    "obs_clip": obs_rms.clip,
                     "ret_mean": ret_rms.mean, "ret_var": ret_rms.var, "ret_count": ret_rms.count,
                     "obs_dim": smp.obs_dim, "act_dim": smp.act_dim, "state_dim": smp.state_dim,
                     "obs_keys": smp.obs_keys, "obs_duty": smp.obs_duty,

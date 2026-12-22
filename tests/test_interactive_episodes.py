@@ -344,3 +344,19 @@ def test_episode_context_reaches_snapshot_events_and_training_protocol(simulatio
         assert progress["agent_step"] == sample.step * trainer.scene.n
         sample.events = [dict(turbine="T1", severity="warn", detail="fixture")]
         assert next(adapter.safety_events(sample))["episode"] == sample.episode
+
+
+def test_demo_snapshots_advance_simulation_time(monkeypatch):
+    import wfrl.studio.trainer as trainer_module
+    waits, samples = [], []
+    monkeypatch.setattr(trainer_module.time, "sleep", waits.append)
+    scene = Scene(name="demo", backend="fastfarm", dt=3.0, controls=["yaw"], sensors=[],
+                  turbines=[Turbine("T1", 0, 0), Turbine("T2", 500, 0)])
+    trainer = Trainer(scene, demo=True, demo_cycles=1, on_snapshot=samples.append)
+    trainer._run()
+    assert trainer.error is None
+    adapter = SnapshotAdapter(scene, "demo", "demo")
+    times = [adapter.encode(sample)["timestamp"]["value"] for sample in samples]
+    frames = [i for i, sample in enumerate(samples) if sample.phase == "sampling"]
+    np.testing.assert_allclose([times[i] for i in frames], np.cumsum(waits))
+    assert len(frames) > 100 and times[0] == 0. and times[-1] == times[frames[-1]]
