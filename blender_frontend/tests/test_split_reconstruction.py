@@ -505,7 +505,7 @@ def test_automatic_fit_waits_for_two_redraws_and_never_resets_left(monkeypatch):
 def test_load_boundary_drops_rna_references_and_cached_geometry(monkeypatch):
     from wfrl_blender import cameras
     canceled = []
-    monkeypatch.setattr(cameras, 'cancel_view_layout', lambda: canceled.append(1))
+    monkeypatch.setattr(cameras, 'discard_view_layout', lambda: canceled.append(1))
     monkeypatch.setattr(split, '_SESSIONS', {1: object()})
     monkeypatch.setattr(split, '_JOBS', {2: object()})
     monkeypatch.setattr(split, '_BOUNDS', {3: object()})
@@ -786,7 +786,7 @@ def test_load_and_history_clear_imported_research_texture_sessions(monkeypatch):
     cleared = []
     research = NS(clear_runtime=lambda: cleared.append(1))
     monkeypatch.setitem(sys.modules, split.__package__ + '.split_surface_texture', research)
-    monkeypatch.setattr(cameras, 'cancel_view_layout', lambda: None)
+    monkeypatch.setattr(cameras, 'discard_view_layout', lambda: None)
     monkeypatch.setattr(split, '_ensure_timer', lambda: None)
     split._load_pre(None)
     split._history_post(None)
@@ -797,7 +797,7 @@ def test_load_and_history_never_import_absent_research_texture_module(monkeypatc
     from wfrl_blender import cameras
     # None in sys.modules makes any import attempt raise, as in an installed package.
     monkeypatch.setitem(sys.modules, split.__package__ + '.split_surface_texture', None)
-    monkeypatch.setattr(cameras, 'cancel_view_layout', lambda: None)
+    monkeypatch.setattr(cameras, 'discard_view_layout', lambda: None)
     monkeypatch.setattr(split, '_ensure_timer', lambda: None)
     split._load_pre(None)
     split._history_post(None)

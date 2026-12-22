@@ -259,7 +259,7 @@ def _clear_research_texture_runtime():
 
 def _load_pre(_unused):
     from . import cameras, split_mappo_texture, split_turbine_context
-    cameras.cancel_view_layout()
+    cameras.discard_view_layout()
     _core._SESSIONS.clear()
     _core._JOBS.clear()
     _core._BOUNDS.clear()

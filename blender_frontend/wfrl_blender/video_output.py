@@ -489,6 +489,19 @@ def _commit_export(source, destination):
         code = ctypes.get_errno()
         if code not in {errno.ENOSYS, errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP}:
             raise OSError(code, os.strerror(code), str(destination))
+    if os.path.isdir(source) and not os.path.islink(source):
+        # Directories cannot be hard linked. Claim the name exclusively; rename then replaces
+        # the claimed directory atomically and fails if anything was written into it.
+        os.mkdir(destination)
+        try:
+            os.rename(source, destination)
+        except OSError:
+            try:
+                os.rmdir(destination)
+            except OSError:
+                pass  # Another writer's content stays at the destination.
+            raise
+        return
     os.link(source, destination, follow_symlinks=False)
 
 

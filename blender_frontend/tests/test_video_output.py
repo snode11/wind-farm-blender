@@ -603,3 +603,62 @@ def test_stream_terminal_waits_for_stop_thread_exit(tmp_path, monkeypatch, error
         assert stream.active and stream.state == 'STARTING'
     finally:
         stream.close()
+
+
+@pytest.fixture
+def without_exclusive_rename(monkeypatch):
+    """Make the native no-replace rename report an unsupported filesystem."""
+    if os.name == 'nt':
+        pytest.skip('Windows rename is already exclusive')
+
+    class Function:
+        def __call__(self, *_args):
+            return -1
+
+    monkeypatch.setattr(video_output.ctypes, 'CDLL', lambda *_a, **_k: SimpleNamespace(
+        renamex_np=Function(), renameat2=Function()))
+    monkeypatch.setattr(video_output.ctypes, 'get_errno', lambda: video_output.errno.EINVAL)
+
+
+def test_directory_commit_without_native_exclusive_rename(tmp_path, without_exclusive_rename):
+    source, target = tmp_path / 'staged', tmp_path / 'capture'
+    (source / 'nested').mkdir(parents=True)
+    (source / 'manifest.json').write_text('{}')
+    video_output._commit_export(source, target)
+    assert not source.exists()
+    assert (target / 'manifest.json').read_text() == '{}' and (target / 'nested').is_dir()
+
+
+@pytest.mark.parametrize('existing', ['empty', 'content', 'file'])
+def test_directory_commit_never_replaces_an_existing_target(tmp_path, without_exclusive_rename, existing):
+    source, target = tmp_path / 'staged', tmp_path / 'capture'
+    source.mkdir()
+    (source / 'manifest.json').write_text('{}')
+    if existing == 'file':
+        target.write_text('user file')
+    else:
+        target.mkdir()
+        if existing == 'content':
+            (target / 'user').write_text('data')
+    before = sorted(path.name for path in tmp_path.rglob('*'))
+    with pytest.raises(FileExistsError):
+        video_output._commit_export(source, target)
+    assert sorted(path.name for path in tmp_path.rglob('*')) == before
+
+
+@pytest.mark.parametrize('intervention', [False, True])
+def test_failed_directory_commit_releases_only_its_own_claim(tmp_path, monkeypatch,
+                                                             without_exclusive_rename, intervention):
+    source, target = tmp_path / 'staged', tmp_path / 'capture'
+    source.mkdir()
+
+    def fail(*_args):
+        if intervention:
+            (target / 'external').write_text('data')
+        raise OSError('rename failed')
+
+    monkeypatch.setattr(video_output.os, 'rename', fail)
+    with pytest.raises(OSError, match='rename failed'):
+        video_output._commit_export(source, target)
+    assert source.is_dir()
+    assert target.exists() is intervention

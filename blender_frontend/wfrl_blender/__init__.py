@@ -400,8 +400,9 @@ def _register_resources(acquire):
 def unregister():
     """Release everything register() acquired; a failed release stays retryable."""
     import bpy
-    from .cameras import cancel_view_layout
+    from .cameras import cancel_view_layout, discard_view_layout
     cancel_view_layout()
+    discard_view_layout()
     cleanup = getattr(bpy, '_wfrl_registered_cleanup', None)
     if cleanup:
         cleanup()

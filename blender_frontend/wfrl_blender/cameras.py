@@ -154,6 +154,7 @@ def camera_angles(fov_deg, pitch_deg):
 
 
 _LAYOUT_JOB = None
+_LAYOUT_ROLLBACK_SECONDS = 60.
 
 
 def _layout_views(screen):
@@ -331,9 +332,20 @@ def _layout_restore_step(job):
 
 
 def _layout_rollback(job):
+    """Advance one recovery step; an unreachable original screen ends the job at its deadline."""
     global _LAYOUT_JOB
+    import time
     if 'before' not in job:
         _LAYOUT_JOB = None
+        return
+    now = time.monotonic()
+    if now > job.setdefault('rollback_deadline', now + _LAYOUT_ROLLBACK_SECONDS):
+        _LAYOUT_JOB = None
+        _LOG.error('View layout recovery timed out: %s', job.get('recovery_error', job['error']))
+        try:
+            job['scene']['wfrl_view_layout_error'] = f"{job['error']}；布局恢复超时，请手动调整视图分区"
+        except Exception:
+            _LOG.exception('View layout error could not be displayed')
         return
     try:
         if _layout_restore_step(job):
@@ -560,6 +572,17 @@ def cancel_view_layout():
             except Exception as exc:
                 _layout_error(job, exc)
             return
+    discard_view_layout()
+
+
+def discard_view_layout():
+    """Drop layout work without touching its window, screen or scene.
+
+    File loading replaces those references and unregistering ends the recovery timer,
+    so neither can finish a pending rollback.
+    """
+    global _LAYOUT_JOB
+    import bpy
     _LAYOUT_JOB = None
     try:
         if bpy.app.timers.is_registered(_layout_timer):

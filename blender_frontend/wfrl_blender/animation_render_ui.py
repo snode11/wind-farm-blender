@@ -5,6 +5,7 @@ import logging
 from . import animation_render as service
 
 _SOURCE_SCENE = None
+_HISTORY_SCENE_UID = None
 _LAST_DISPLAY = None
 _LOG = logging.getLogger(__name__)
 
@@ -169,29 +170,59 @@ def draw(layout, context):
 
 
 def close(_unused=None):
-    global _SOURCE_SCENE
+    global _SOURCE_SCENE, _HISTORY_SCENE_UID
     import bpy
     try:
         service.job.close()
     finally:
         _publish_safely()
-        _SOURCE_SCENE = None
+        _SOURCE_SCENE = _HISTORY_SCENE_UID = None
         if bpy.app.timers.is_registered(_poll):
             bpy.app.timers.unregister(_poll)
         if service.job.active:
             _ensure_poll_timer()
 
 
+def _history_pre(_unused=None):
+    """Release the scene reference that undo and redo invalidate; the worker keeps running."""
+    global _SOURCE_SCENE, _HISTORY_SCENE_UID
+    if _SOURCE_SCENE is None:
+        return  # A step that never finished keeps the identity already saved.
+    try:
+        _HISTORY_SCENE_UID = _SOURCE_SCENE.session_uid
+    except ReferenceError:
+        _HISTORY_SCENE_UID = None
+    _SOURCE_SCENE = None
+
+
+def _history_post(_unused=None):
+    """Show the job on its restored scene, or cancel it when that scene no longer exists."""
+    global _SOURCE_SCENE, _HISTORY_SCENE_UID, _LAST_DISPLAY
+    import bpy
+    uid, _HISTORY_SCENE_UID = _HISTORY_SCENE_UID, None
+    if uid is None:
+        return
+    _SOURCE_SCENE = next((scene for scene in bpy.data.scenes if scene.session_uid == uid), None)
+    _LAST_DISPLAY = None
+    if _SOURCE_SCENE is None:
+        service.job.cancel()
+    _publish_safely()
+    if service.job.active:
+        _ensure_poll_timer()
+
+
+_HANDLERS = (('load_pre', close), ('load_post', restore),
+             ('undo_pre', _history_pre), ('undo_post', _history_post),
+             ('redo_pre', _history_pre), ('redo_post', _history_post))
+
+
 def register():
     import bpy
     from bpy.app.handlers import persistent
-    persistent(close)
-    persistent(restore)
-    for handlers in (bpy.app.handlers.load_pre, bpy.app.handlers.undo_pre, bpy.app.handlers.redo_pre):
-        if close not in handlers:
-            handlers.append(close)
-    if restore not in bpy.app.handlers.load_post:
-        bpy.app.handlers.load_post.append(restore)
+    for name, function in _HANDLERS:
+        handlers = getattr(bpy.app.handlers, name)
+        if function not in handlers:
+            handlers.append(persistent(function))
     if not bpy.app.timers.is_registered(restore):
         bpy.app.timers.register(restore, first_interval=.1)
 
@@ -203,8 +234,7 @@ def unregister():
     finally:
         if bpy.app.timers.is_registered(restore):
             bpy.app.timers.unregister(restore)
-        if restore in bpy.app.handlers.load_post:
-            bpy.app.handlers.load_post.remove(restore)
-        for handlers in (bpy.app.handlers.load_pre, bpy.app.handlers.undo_pre, bpy.app.handlers.redo_pre):
-            if close in handlers:
-                handlers.remove(close)
+        for name, function in _HANDLERS:
+            handlers = getattr(bpy.app.handlers, name)
+            if function in handlers:
+                handlers.remove(function)

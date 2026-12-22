@@ -130,12 +130,14 @@ def ui_runtime(monkeypatch, stub_module):
     class Scene(dict):
         __hash__ = object.__hash__
         camera, name, frame_current, frame_subframe = object(), 'source', 7, .25
+        session_uid = 41
         frame_start, frame_end, frame_step = 2, 12, 2
         render = NS(use_compositing=False, use_multiview=False, filepath='original-output',
                     image_settings=NS(file_format='OPEN_EXR', color_depth='32'))
 
     scene, timers = Scene(), {}
-    app_handlers = NS(load_pre=[], load_post=[], undo_pre=[], redo_pre=[])
+    app_handlers = NS(**{name: [] for name in ('load_pre', 'load_post', 'undo_pre', 'undo_post',
+                                               'redo_pre', 'redo_post')})
     stub_module('bpy.app.handlers', persistent=lambda f: f)
     stub_module('wfrl_blender.viewport', tag_redraw=lambda *_: None)
     stub_module('wfrl_blender.custom_camera_capture', active=lambda: False)
@@ -145,7 +147,7 @@ def ui_runtime(monkeypatch, stub_module):
                    unregister=lambda f: timers.pop(f))
     bpy = NS(context=NS(scene=scene), app=NS(timers=timer_api, handlers=app_handlers,
                                             binary_path=sys.executable),
-             data=NS(libraries=NS(write=lambda path, *_args, **_kwargs: Path(path).touch())),
+             data=NS(scenes=[scene], libraries=NS(write=lambda path, *_args, **_kwargs: Path(path).touch())),
              path=NS(abspath=str))
     monkeypatch.setitem(sys.modules, 'bpy', bpy)
     monkeypatch.setattr(ui, '_SOURCE_SCENE', scene)
@@ -233,3 +235,45 @@ def test_transient_display_failure_retries_without_losing_monitor(running_job, u
     assert ui._poll() == .25
     assert scene['wfrl_animation_render_directory'] == str(running_job.directory)
     assert scene['wfrl_animation_render_status']
+
+
+@pytest.mark.parametrize('step', ['undo', 'redo'])
+def test_history_step_keeps_background_render_and_rebinds_its_scene(running_job, ui_runtime, step):
+    job, process, r = running_job, running_job.process, ui_runtime
+    ui.register()
+    r.timers[ui._poll] = {}
+    for handler in getattr(r.handlers, step + '_pre') * 2:
+        handler(None)
+    assert ui._SOURCE_SCENE is None, 'the invalidated scene must not be read during the step'
+    restored = type(r.scene)()
+    r.bpy.data.scenes[:] = [restored]
+    for handler in getattr(r.handlers, step + '_post'):
+        handler(None)
+    assert ui._SOURCE_SCENE is restored
+    assert restored['wfrl_animation_render_directory'] == str(job.directory)
+    assert ui._poll() == .25
+    assert job.active and job.state == 'RUNNING'
+    assert not (process.terminate.called or process.kill.called or process.wait.called)
+    process.poll.return_value = 0
+    service.write_json(job.directory / 'manifest.json', dict(job._record, state='RENDERED', completed_frames=2))
+    assert ui._poll() is None
+    assert restored['wfrl_animation_render_status'] == job.message == '动画渲染完成'
+
+
+def test_undoing_the_source_scene_cancels_without_blocking(running_job, ui_runtime):
+    job, r = running_job, ui_runtime
+    ui.register()
+    r.timers.clear()
+    ui._history_pre()
+    r.bpy.data.scenes.clear()
+    ui._history_post()
+    assert job.state == 'CANCELLING' and job.process.terminate.called and not job.process.wait.called
+    assert ui._SOURCE_SCENE is None and ui._poll in r.timers
+
+
+def test_file_load_still_closes_the_owned_render(running_job, ui_runtime):
+    ui.register()
+    running_job.process.wait.side_effect = lambda timeout: setattr(running_job.process.poll, 'return_value', -15)
+    for handler in ui_runtime.handlers.load_pre:
+        handler(None)
+    assert not running_job.active and running_job.state == 'CANCELLED'

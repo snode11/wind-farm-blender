@@ -312,3 +312,52 @@ def test_recovery_restores_sidebar_category_before_hiding_region(layout_runtime,
     finish_timers()
     assert not space.show_region_ui
     assert r.context.area.regions[0].category == 'Item'
+
+
+def blocked_recovery(r, monkeypatch):
+    cameras.set_view_layout(r.context, 'DUAL')
+    monkeypatch.setattr(cameras, 'fill_camera_view', lambda *_: (_ for _ in ()).throw(RuntimeError('framing failed')))
+    r.join_error = RuntimeError('join blocked')
+    cameras._layout_timer()
+    assert cameras._LAYOUT_JOB is not None and cameras._layout_timer in r.timers
+
+
+def test_file_load_drops_pending_recovery_without_touching_old_window(layout_runtime, monkeypatch):
+    from wfrl_blender import split_reconstruction as split
+    r = layout_runtime
+    blocked_recovery(r, monkeypatch)
+    before, operations = screen_state(r.screen), len(r.operations)
+    for name in ('_SESSIONS', '_JOBS', '_BOUNDS'):
+        monkeypatch.setattr(split, name, {})
+    split._load_pre(None)
+    assert cameras._LAYOUT_JOB is None and cameras._layout_timer not in r.timers
+    assert screen_state(r.screen) == before and len(r.operations) == operations
+    r.join_error = None
+    monkeypatch.setattr(cameras, 'fill_camera_view', lambda *_: None)
+    cameras.set_view_layout(r.context, 'SINGLE')
+    finish_timers()
+    assert r.scene['wfrl_view_layout'] == 'SINGLE'
+
+
+def test_recovery_that_cannot_finish_releases_layout_controls(layout_runtime, monkeypatch, caplog):
+    import time
+    r = layout_runtime
+    now = [time.monotonic()]
+    monkeypatch.setattr(time, 'monotonic', lambda: now[0])
+    blocked_recovery(r, monkeypatch)
+    now[0] += cameras._LAYOUT_ROLLBACK_SECONDS
+    assert cameras._layout_timer() == .25
+    now[0] += 1.
+    assert cameras._layout_timer() is None
+    assert cameras._LAYOUT_JOB is None
+    assert 'framing failed' in r.scene['wfrl_view_layout_error']
+    assert '恢复超时' in r.scene['wfrl_view_layout_error']
+    assert 'join blocked' in caplog.text
+
+
+def test_unregister_removes_pending_layout_recovery(layout_runtime, monkeypatch):
+    import wfrl_blender
+    r = layout_runtime
+    blocked_recovery(r, monkeypatch)
+    wfrl_blender.unregister()
+    assert cameras._LAYOUT_JOB is None and cameras._layout_timer not in r.timers

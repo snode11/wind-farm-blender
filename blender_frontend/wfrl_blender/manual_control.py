@@ -1,4 +1,5 @@
 """Independent manual turbine state, rigid poses and main-thread motion."""
+import logging
 import math
 from pathlib import Path
 import time
@@ -12,6 +13,7 @@ from .manual_motion import RotorClock, pitch_at
 from . import atomic_json, manual_pose
 
 
+_LOG = logging.getLogger(__name__)
 DEFAULT_RPM = 9.0
 # A stopped turbine is feathered; a running one pitches to fine pitch.
 FEATHER_PITCH_DEG = 90.0
@@ -31,6 +33,7 @@ MOTION_HOOKS = []
 STOP_HOOKS = []
 _updating = False
 _registered = False
+_motion_error = ''
 
 
 def is_manual(scene):
@@ -508,14 +511,46 @@ def _stop_hooks(scene):
             pass
 
 
+def _show_motion_error(message):
+    """Set or clear the motion error, leaving errors owned by a video export in place."""
+    global _motion_error
+    previous, _motion_error = _motion_error, message
+    visible = visible_scenes()
+    for scene in bpy.data.scenes:
+        if not is_manual(scene) or scene.get('wfrl_manual_exporting'):
+            continue
+        if message and _scene_key(scene) in visible:
+            scene['wfrl_manual_error'] = message
+        elif not message and scene.get('wfrl_manual_error') == previous:
+            scene['wfrl_manual_error'] = ''
+
+
+def _motion_failed(exc):
+    message = f'风机运动已暂停：{type(exc).__name__}: {exc}'
+    if message != _motion_error:
+        _LOG.error('Manual turbine motion paused', exc_info=exc)
+    for action in (pause_all, lambda: _show_motion_error(message)):
+        try:
+            action()
+        except Exception:
+            _LOG.exception('Manual turbine motion failure could not be handled completely')
+
+
 def _timer():
+    """Keep the timer registered: Blender drops a timer whose callback raises."""
     if not _registered:
         return None
     try:
-        return tick()
-    except (AttributeError, ReferenceError, RuntimeError):
+        interval = tick()
+        if _motion_error and interval == TICK_SECONDS:
+            _show_motion_error('')
+        return interval
+    except (AttributeError, ReferenceError):
+        # Undo, redo and scene removal invalidate Blender data between ticks.
         pause_all()
-        return IDLE_SECONDS
+    except Exception as exc:
+        _motion_failed(exc)
+    return IDLE_SECONDS
 
 
 def _wake_timer():
