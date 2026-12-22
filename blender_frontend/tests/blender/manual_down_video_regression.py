@@ -53,7 +53,7 @@ scene.wfrl_manual_pitch_rate_deg_s = 5.0
 t1.pitch_b1_deg = 10.0
 assert control.pitch_ramping(t1) and abs(blade_pitch(blades[0])) < 1e-5
 assert abs(t1.pitch_start_b1_deg) < 1e-6
-now = 1000.0
+now = control._PITCH_TIMES[control._scene_key(scene)]  # when the ramp above started
 control.tick(now=now)
 control.tick(now=now + 1.0)
 assert abs(t1.pitch_actual_b1_deg - 5.0) < 1e-4, t1.pitch_actual_b1_deg
