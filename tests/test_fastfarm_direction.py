@@ -24,6 +24,14 @@ def hashes(root):
             for p in root.rglob('*') if p.is_file()}
 
 
+def require_box(selection):
+    from wfrl.inflow import resolve_bts
+    try:
+        resolve_bts(selection)
+    except (FileNotFoundError, ValueError):
+        pytest.skip('generated TurbSim library box is not present')
+
+
 def aligned_reference():
     """Execute the aligned generator without the optional direction integration."""
     source = inspect.getsource(simul_utils.create_ff_case)
@@ -85,7 +93,8 @@ def test_steady_domains_contain_rotated_turbines(tmp_path, direction):
     assert simul_utils.FASTInputFile(simul_utils.get_inflow_file_path(farm))['PropagationDir'] == 0
 
 
-def test_bts_300_domain_coverage_and_narrow_box_rejection(tmp_path):
+def test_bts_300_domain_coverage(tmp_path):
+    require_box('ts_u8_ti8_s42')
     args = case_args(direction=300.)
     args['wind_time_series'] = 'ts_u8_ti8_s42'
     farm = simul_utils.create_ff_case(args, str(tmp_path/'wide'))
@@ -95,6 +104,10 @@ def test_bts_300_domain_coverage_and_narrow_box_rejection(tmp_path):
     assert max(b[1] for b in bounds['high_bounds_m']) <= 340
     with pytest.raises(ValueError, match='exceed ambient domain'):
         prepare_direction(farm, 0.)
+
+
+def test_bts_300_narrow_box_is_rejected(tmp_path):
+    args = case_args(direction=300.)
     args['wind_time_series'] = '90m_08mps.bts'
     args['xcoords'] = [0., 2000., 4000.]
     with pytest.raises(ValueError, match='exceed ambient domain'):
@@ -234,11 +247,7 @@ def test_aligned_direction_conversion_keeps_exact_floating_point_values(mpi_case
 def test_rotated_cases_keep_the_aligned_grid_resolution(tmp_path, selection):
     """A direction just off 270 must change positions only, not the grid spacing."""
     if selection is not None:
-        from wfrl.inflow import resolve_bts
-        try:
-            resolve_bts(selection)
-        except (FileNotFoundError, ValueError):
-            pytest.skip('generated TurbSim library box is not present')
+        require_box(selection)
     keys = ('DT_High', 'dX_Low', 'dY_Low', 'dZ_Low', 'NY_Low', 'NZ_Low', 'Y0_Low', 'NY_High', 'NZ_High')
     grids = {}
     for direction in (270., 270.001, 300.):

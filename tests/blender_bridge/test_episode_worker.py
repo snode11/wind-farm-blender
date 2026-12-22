@@ -83,7 +83,8 @@ def worker_session(tmp_path):
     wait_for(session, lambda: not session.alive())
 
 
-def wait_for(session, predicate, timeout=10):
+def wait_for(session, predicate, timeout=60):
+    """Poll until the predicate holds; the timeout only bounds a hung worker, not its speed."""
     deadline = time.monotonic() + timeout
     while not predicate():
         session.poll()

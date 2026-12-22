@@ -1,0 +1,10 @@
+# 根测试目录的完整依赖：在 WFCRL 与 CPU 数值依赖上增加训练框架、MPI 运行库和 FAST 文件读写，不含 OpenFAST 求解器。
+-r requirements-ci-wfcrl.txt
+-r requirements-ci-numerical.txt
+stable-baselines3==2.3.2
+mpi4py>=3.1.5,<5
+openmpi>=5,<6
+openfast_toolbox @ git+https://github.com/cibeah/openfast_toolbox@d2eb063e3fcf00a3c50e952248e355b0f19be588
+# test_wheel_resources.py 以 --no-build-isolation 构建 wheel。
+setuptools>=77
+wheel

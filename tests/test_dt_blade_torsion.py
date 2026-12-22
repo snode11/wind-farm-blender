@@ -9,7 +9,7 @@ import pytest
 from scipy.spatial.transform import Rotation
 
 from wfcrl.fastfarm_physics import BEAMDYN_FILES, BEAMDYN_NODES, BEAMDYN_DT, configure_physics
-from wfcrl.simul_utils import FASTInputFile, create_ff_case
+from wfcrl.simul_utils import FASTInputFile, SERVO_DIR, create_ff_case
 from wfrl.blade_torsion import elastic_twist_degrees, rotation_channels
 from wfrl.physics_options import add_physics_arguments, physics_arguments
 from wfrl.scene.schema import from_dict
@@ -29,6 +29,11 @@ def hashes(root):
 
 def test_disabled_matches_complete_preexisting_case_bytes(tmp_path):
     expected = json.loads((Path(__file__).parent / 'fixtures/dt/default_case_sha256.json').read_text())
+    # Controller libraries are built per platform, so each copy is compared with the installed file it came from.
+    installed = Path(SERVO_DIR.format('fastfarm'))
+    for case in expected.values():
+        for copy in ('servo_dll/SC_DLL.dll', '5MW_Baseline/ServoData/DISCON_WT1.dll'):
+            case[copy] = hashlib.sha256((installed / Path(copy).name).read_bytes()).hexdigest()
     for label, options in (('omitted', {}), ('disabled', {'physics': {'blade_torsion': False}})):
         root = tmp_path / label
         farm = create_ff_case(case_args(**options), str(root))
