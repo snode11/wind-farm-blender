@@ -1,0 +1,7 @@
+# WFCRL 合同测试依赖：可导入 WFCRL 与 FLORIS，不含 MPI、OpenFAST 或 PyTorch。
+-r requirements-ci.txt
+numpy==1.26.4
+gymnasium==0.29.1
+pettingzoo==1.24.3
+pandas==2.2.*
+FLORIS==3.5

@@ -47,18 +47,22 @@ jobs:
         run: python scripts/ci/check_release_identity.py --release publication/blender-0.5.2.1.json
       - name: Frontend and release contracts
         run: >-
-          python -m pytest blender_frontend/tests tests/test_release_identity.py
-          tests/test_release_assets_retry.py
+          python -m pytest blender_frontend/tests
+          --ignore=blender_frontend/tests/test_du_offshore_telemetry.py
+          --ignore=blender_frontend/tests/test_frontend_wind_direction.py
+          tests/test_release_identity.py tests/test_release_assets_retry.py
           tests/radar_x100 tests/test_farm_flex_package.py
           -q -p no:cacheprovider --junitxml=ci-results/frontend.xml
       - name: Bridge protocol and lifecycle contracts
         if: ${{ !cancelled() }}
         run: >-
           python -m pytest tests/blender_bridge
+          --ignore=tests/blender_bridge/test_dh_worker_resources.py
           --ignore=tests/blender_bridge/test_episode_worker.py
           --ignore=tests/blender_bridge/test_farm_power_validity.py
           --ignore=tests/blender_bridge/test_training_progress.py
           --ignore=tests/blender_bridge/test_trainer_stop.py
+          --ignore=tests/blender_bridge/test_workflow.py
           -q -p no:cacheprovider --junitxml=ci-results/bridge.xml
       - name: Retain test results
         if: ${{ always() }}
@@ -100,6 +104,7 @@ jobs:
           tests/test_blade_recon_scoring_contract.py
           tests/test_policy_action_contract.py
           tests/test_interactive_ppo_objective.py
+          tests/blender_bridge/test_dh_worker_resources.py
           -q -p no:cacheprovider --junitxml=ci-results/numerical.xml
       - name: Retain numerical results
         if: ${{ always() }}
@@ -110,9 +115,53 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  wfcrl:
+    name: Python ${{ matrix.python }} WFCRL contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12']
+    env:
+      PYTHONPATH: blender_frontend:.:wfcrl-env
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            requirements-ci.txt
+            requirements-ci-wfcrl.txt
+      - name: Install WFCRL contract dependencies
+        run: python -m pip install -r requirements-ci-wfcrl.txt
+      - name: Restore verified WFCRL sources
+        run: |
+          archive="$RUNNER_TEMP/wfcrl-dependency-0.5.1.tar.gz"
+          curl --fail --location --retry 3 --output "$archive" \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/v0.5.1/wfcrl-dependency-0.5.1.tar.gz"
+          python scripts/restore_wfcrl.py "$archive"
+      - name: Scene, inflow and offshore contracts with WFCRL
+        run: >-
+          python -m pytest tests/blender_bridge/test_workflow.py
+          blender_frontend/tests/test_du_offshore_telemetry.py
+          blender_frontend/tests/test_frontend_wind_direction.py
+          -q -p no:cacheprovider --junitxml=ci-results/wfcrl.xml
+      - name: Retain WFCRL results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: python-${{ matrix.python }}-wfcrl-contracts
+          path: ci-results/
+          if-no-files-found: error
+          retention-days: 14
+
   blender:
     name: Blender background and package contracts
-    needs: [host, numerical]
+    needs: [host, numerical, wfcrl]
     if: ${{ (github.event_name == 'workflow_dispatch' && inputs.native) || startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -189,6 +238,8 @@ jobs:
       - name: Frontend host contracts
         run: >-
           python -m pytest blender_frontend/tests --ignore=blender_frontend/tests/blender
+          --ignore=blender_frontend/tests/test_du_offshore_telemetry.py
+          --ignore=blender_frontend/tests/test_frontend_wind_direction.py
           -q -p no:cacheprovider -rs --junitxml=ci-results/windows.xml
       - name: Retain Windows test results
         if: ${{ always() }}

@@ -68,18 +68,18 @@ def receive_until(server, client, decoder, predicate, *, receive_bytes=65536, ti
     try:
         while time.monotonic() < deadline:
             server.poll()
-            try:
-                data = client.recv(receive_bytes)
-            except BlockingIOError:
-                data = None
-            if data == b'':
-                pytest.fail(f'Bridge disconnected before expected reply; received={messages!r}')
-            if data:
+            # Read all available fragments, so their size does not set the number of server polls.
+            while not predicate(messages):
+                try:
+                    data = client.recv(receive_bytes)
+                except BlockingIOError:
+                    break
+                if not data:
+                    pytest.fail(f'Bridge disconnected before expected reply; received={messages!r}')
                 messages.extend(decoder.feed(data))
-            if predicate(messages):
+            else:
                 return messages
-            if data is None:
-                time.sleep(.001)
+            time.sleep(.001)
         kinds = [(m['type'], m['sequence']) for m in messages]
         pytest.fail(f'Timed out waiting for Bridge reply; received={kinds!r}, '
                     f'run_status={server.session.status}, alive={server.session.alive()}, '
