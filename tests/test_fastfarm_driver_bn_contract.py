@@ -251,7 +251,8 @@ def test_final_real_exchange_reports_done_without_a_dead_agent_round(solver_driv
 @pytest.mark.parametrize("max_steps,start_iter", [(1, 0), (2, 0), (5, 2)])
 def test_wfcrl_reset_and_aec_use_the_mpi_budget_including_initial_observation(
         solver_driver, max_steps, start_iter):
-    from wfcrl.multiagent_env import MAWindFarmEnv
+    # wfcrl.multiagent_env cannot be the first wfcrl module imported: it and wfcrl.environments import each other.
+    from wfcrl.environments.registration import MAWindFarmEnv
 
     driver, itf, _ = solver_driver(max_steps=max_steps, start_iter=start_iter)
 

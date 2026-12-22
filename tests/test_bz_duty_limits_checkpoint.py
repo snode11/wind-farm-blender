@@ -25,7 +25,8 @@ def _scene(n=3, controls=("yaw",), dt=1.):
 
 def _driver(*, sliding=True, limit=.3):
     """Use the real AEC duty gate with inert state transitions and no solver."""
-    from wfcrl.multiagent_env import MAWindFarmEnv
+    # wfcrl.multiagent_env cannot be the first wfcrl module imported: it and wfcrl.environments import each other.
+    from wfcrl.environments.registration import MAWindFarmEnv
 
     agents = ["a0", "a1", "a2"]
     duty = {"yaw": np.array([.2, .3, .4]), "pitch": np.array([.099, .1, .2])}
