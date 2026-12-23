@@ -265,7 +265,7 @@ jobs:
           name: blender-background-contracts
           path: ci-results/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
   windows-host:
     name: Windows Python 3.12 frontend contracts
