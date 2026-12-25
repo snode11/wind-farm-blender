@@ -17,7 +17,7 @@
 | X100 毫米波雷达 | [单台四预设、机舱 XZ、塔距诊断与离线覆盖](blender/X100雷达.md)、[面积采样、安装搜索与叶片估计](blender/X100观测研究.md)、[数据与采集接口](../wfrl/radar_x100/README.md)、[融合要求](proposal/radar/CTSAI_X100_Blender融合方案.md) |
 | 实现与维护 | [前端维护说明](../blender_frontend/README.md)、[Blender 文档索引](blender/README.md) |
 | 待实施要求与验收 | [前端更新计划](../前端更新计划.md) |
-| 叶片重建算法 | [Blade Recon 0.2](../blade_recon0.2/README.md)、[材料点对应研究](../blade_recon0.2/docs/材料点对应实验报告_2026-10-11.md) |
+| 叶片重建算法 | [Blade Recon](../blade_recon/README.md)、[材料点对应研究](../blade_recon/docs/材料点对应实验报告_2026-10-11.md) |
 | 叶片响应与载荷研究 | [九项响应、扭转输出要求及研究用 DEL](development/叶片响应与研究DEL.md)、[三机偏航疲劳与单机动态失速](development/偏航疲劳与动态失速复验.md)、[世界模型工况、三叶全场数据及本地证据](development/世界模型工况与叶片时空数据.md) |
 | 叶片可微世界模型 | [单机 10 秒预测、刚度梯度和反演](development/blade-world-model/README.md) · [种子 73 的 15 条原生轨迹与离线复算](development/blade-world-model/README.md#种子-73-的原生轨迹) · [固定控制软化的原生复核](development/blade-world-model/evidence/fixed/softening.json) · [现场健康参照与模型误差](development/blade-world-model/现场健康参照与模型误差.md) · [观测精度与最小可检刚度](development/blade-world-model/观测精度与最小可检刚度.md)。种子 91、137 的记录和计时可在仓库核对，重新运行可微模型需配套的本地 OpenFAST 研究工作树。模态特征辨识的停机灵敏度与网格收敛、独立梁及转动自由振动参照、运行模态识别、服务器运行包与运行后分析、网格成本及盲测预算见[模型与物理参考](development/blade-world-model/README.md#模型与物理参考)。 |
 | FAST.Farm 物理选项 | [塔架柔性、动态失速、塔影与短算例对比](development/FASTFarm物理选项.md)、[BeamDyn 叶片弹性扭转](development/BeamDyn叶片弹性扭转.md)、[OC3 海上单桩与波浪](development/OC3海上单桩与波浪.md) |

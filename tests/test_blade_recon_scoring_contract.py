@@ -1,4 +1,4 @@
-"""Both scorer CLIs require independent, matching model and sample identities."""
+"""The scorer CLI requires independent, matching model and sample identities."""
 import copy
 import importlib.util
 import hashlib
@@ -24,9 +24,7 @@ class ScoringContractTests(unittest.TestCase):
         return ({'turbine': CONFIG.copy(), 'frames': [frame]},
                 {'turbine': CONFIG.copy(), 'frames': [copy.deepcopy(frame)]})
 
-    def run_scorers(self, recon, truth, *, truth_turbine=None,
-                    variants=('blade_recon', 'blade_recon0.2')):
-        results = []
+    def run_scorer(self, recon, truth, *, truth_turbine=None):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
             files = dict(recon=recon, truth=truth)
@@ -34,26 +32,24 @@ class ScoringContractTests(unittest.TestCase):
                 files['truth_turbine'] = truth_turbine
             for name, payload in files.items():
                 (directory / (name + '.json')).write_text(json.dumps(payload))
-            for variant in variants:
-                command = [sys.executable, str(ROOT / variant / 'evaluate.py'),
-                           '--recon', str(directory / 'recon.json'),
-                           '--truth', str(directory / 'truth.json'), '--skip', '0']
-                if truth_turbine is not None:
-                    command += ['--truth-turbine', str(directory / 'truth_turbine.json')]
-                results.append(subprocess.run(command, text=True, capture_output=True))
-        return results
+            command = [sys.executable, str(ROOT / 'blade_recon/evaluate.py'),
+                       '--recon', str(directory / 'recon.json'),
+                       '--truth', str(directory / 'truth.json'), '--skip', '0']
+            if truth_turbine is not None:
+                command += ['--truth-turbine', str(directory / 'truth_turbine.json')]
+            return subprocess.run(command, text=True, capture_output=True)
 
     def assert_rejected(self, recon, truth, message):
-        for result in self.run_scorers(recon, truth):
-            self.assertNotEqual(result.returncode, 0, result.stdout)
-            self.assertIn(message, result.stderr)
+        result = self.run_scorer(recon, truth)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(message, result.stderr)
 
     def test_identical_same_model_baseline(self):
-        for result in self.run_scorers(*self.payloads()):
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn('评分帧数 1', result.stdout)
-            self.assertIn('均值 0.000  P95 0.000  最大 0.000', result.stdout)
-            self.assertIn('时间未验证 1 帧', result.stdout)
+        result = self.run_scorer(*self.payloads())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('评分帧数 1', result.stdout)
+        self.assertIn('均值 0.000  P95 0.000  最大 0.000', result.stdout)
+        self.assertIn('时间未验证 1 帧', result.stdout)
 
     def test_explicit_offset_clock_is_independent_of_nominal_fps(self):
         recon, truth = self.payloads()
@@ -64,9 +60,9 @@ class ScoringContractTests(unittest.TestCase):
                 frame = copy.deepcopy(payload['frames'][0])
                 frame.update(frame=index, t=stamp)
                 payload['frames'].append(frame)
-        for result in self.run_scorers(recon, truth):
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn('显式时间已验证 3 帧', result.stdout)
+        result = self.run_scorer(recon, truth)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('显式时间已验证 3 帧', result.stdout)
 
     def test_conflicting_or_nonfinite_explicit_time_is_rejected(self):
         for value in (117., float('nan'), float('inf'), None, True, '0'):
@@ -78,17 +74,17 @@ class ScoringContractTests(unittest.TestCase):
     def test_one_sided_legacy_time_is_explicitly_unverified(self):
         recon, truth = self.payloads()
         recon['frames'][0]['t'] = 117.
-        for result in self.run_scorers(recon, truth):
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn('时间未验证 1 帧', result.stdout)
+        result = self.run_scorer(recon, truth)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('时间未验证 1 帧', result.stdout)
 
     def test_same_model_cyclic_blade_alignment_preserves_zero_error(self):
         recon, truth = self.payloads()
         recon['frames'][0]['state'] = [120., 1., 2., 3., 4., 5., 6., .1, .2, .3, .4, .5, .6]
         truth['frames'][0]['state'] = [0., 3., 1., 2., 6., 4., 5., .3, .1, .2, .6, .4, .5]
-        for result in self.run_scorers(recon, truth):
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn('截面网格误差(m)  观测区     n=  24  均值 0.000', result.stdout)
+        result = self.run_scorer(recon, truth)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('截面网格误差(m)  观测区     n=  24  均值 0.000', result.stdout)
 
     def test_different_radius_cannot_receive_false_zero(self):
         recon, truth = self.payloads()
@@ -103,18 +99,18 @@ class ScoringContractTests(unittest.TestCase):
     def test_legacy_truth_accepts_only_explicit_independent_model(self):
         recon, truth = self.payloads()
         del truth['turbine']
-        for result in self.run_scorers(recon, truth, truth_turbine=CONFIG):
-            self.assertEqual(result.returncode, 0, result.stderr)
-        for result in self.run_scorers(recon, truth, truth_turbine={**CONFIG, 'tip_radius_m': 70.0}):
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn('model identity mismatch', result.stderr)
+        result = self.run_scorer(recon, truth, truth_turbine=CONFIG)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.run_scorer(recon, truth, truth_turbine={**CONFIG, 'tip_radius_m': 70.0})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('model identity mismatch', result.stderr)
 
     def test_embedded_truth_identity_cannot_be_overridden(self):
         recon, truth = self.payloads()
         truth['turbine']['tip_radius_m'] = 70.0
-        for result in self.run_scorers(recon, truth, truth_turbine=CONFIG):
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn('truth turbine identity conflicts', result.stderr)
+        result = self.run_scorer(recon, truth, truth_turbine=CONFIG)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('truth turbine identity conflicts', result.stderr)
 
     def test_incomplete_or_invalid_identity_is_rejected(self):
         for config in ({}, {**CONFIG, 'tip_radius_m': float('nan')},
@@ -148,18 +144,18 @@ class ScoringContractTests(unittest.TestCase):
 
         recon['turbine'] = identity(template)
         truth['turbine'] = copy.deepcopy(recon['turbine'])
-        for result in self.run_scorers(recon, truth, variants=('blade_recon0.2',)):
-            self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.run_scorer(recon, truth)
+        self.assertEqual(result.returncode, 0, result.stderr)
         changed = copy.deepcopy(template)
         changed['offsets_m'][4][0][0] += .25
         truth['turbine'] = identity(changed)
-        for result in self.run_scorers(recon, truth, variants=('blade_recon0.2',)):
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn('model identity mismatch', result.stderr)
+        result = self.run_scorer(recon, truth)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('model identity mismatch', result.stderr)
         truth['turbine']['healthy_template_sha256'] = 'f' * 64
-        for result in self.run_scorers(recon, truth, variants=('blade_recon0.2',)):
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn('truth turbine identity', result.stderr)
+        result = self.run_scorer(recon, truth)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('truth turbine identity', result.stderr)
 
     def test_duplicate_or_unmatched_frame_identity_is_rejected(self):
         for field in ('truth', 'recon'):
@@ -185,11 +181,10 @@ class ScoringContractTests(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec('cv2'), 'synth output requires OpenCV')
     def test_synth_truth_always_carries_its_own_complete_model(self):
-        for variant, extra in (('blade_recon', []), ('blade_recon0.2', ['--png']),
-                               ('blade_recon0.2', ['--png', '--texture'])):
-            with self.subTest(variant=variant, flags=extra), tempfile.TemporaryDirectory() as directory:
+        for extra in ([], ['--png'], ['--png', '--texture']):
+            with self.subTest(flags=extra), tempfile.TemporaryDirectory() as directory:
                 result = subprocess.run(
-                    [sys.executable, str(ROOT / variant / 'synth.py'), '--out', directory,
+                    [sys.executable, str(ROOT / 'blade_recon/synth.py'), '--out', directory,
                      '--seconds', '0', '--scale', '0.02', *extra], text=True, capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 output = Path(directory)

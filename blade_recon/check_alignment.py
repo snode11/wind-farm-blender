@@ -15,9 +15,14 @@ import os
 import cv2
 import numpy as np
 
-from camera import Camera
-from model import Rotor, TurbineConfig, N_STATE, load_json
-from recon import FrameSource, Obs, segment, silhouettes, densify
+try:
+    from .camera import Camera
+    from .model import Rotor, TurbineConfig, N_STATE, load_json
+    from .recon import FrameSource, Obs, segment, silhouettes, densify
+except ImportError:
+    from camera import Camera
+    from model import Rotor, TurbineConfig, N_STATE, load_json
+    from recon import FrameSource, Obs, segment, silhouettes, densify
 
 COLORS = [(0, 0, 255), (0, 200, 0), (255, 120, 0)]
 

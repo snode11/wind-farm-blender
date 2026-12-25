@@ -43,7 +43,7 @@ def co(obj, evaluated=False):
 
 
 def original_model():
-    spec = importlib.util.spec_from_file_location('v02_texture_test_model', ROOT/'blade_recon0.2/model.py')
+    spec = importlib.util.spec_from_file_location('v02_texture_test_model', ROOT/'blade_recon/model.py')
     model = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = model
     spec.loader.exec_module(model)
@@ -141,8 +141,8 @@ try:
             bpy.app.handlers.frame_change_pre.append(unrelated)
             fixture = OUT/'unavailable-external-inputs'
             fixture.mkdir(exist_ok=True)
-            data = json.loads((ROOT/'blade_recon0.2/out/synth_tex/recon.json').read_text())
-            base_cameras = json.loads((ROOT/'blade_recon0.2/data/synth_tex/cameras.json').read_text())['cameras']
+            data = json.loads((ROOT/'blade_recon/out/synth_tex/recon.json').read_text())
+            base_cameras = json.loads((ROOT/'blade_recon/data/synth_tex/cameras.json').read_text())['cameras']
             for i, frame in enumerate(data['frames']):
                 frame['cameras'] = []
                 for camera in base_cameras:
@@ -155,7 +155,7 @@ try:
             texture = fixture/'texture'
             texture.mkdir(exist_ok=True)
             for name in ('texture.json','blade1_tex.png','blade2_tex.png','blade3_tex.png'):
-                shutil.copy2(ROOT/'blade_recon0.2/out/synth_tex/texture'/name, texture/name)
+                shutil.copy2(ROOT/'blade_recon/out/synth_tex/texture'/name, texture/name)
             scene = review.load(bpy.context, fixture/'recon.json', texture_path=texture)
             assert scene != original and before_objects.issubset(set(bpy.data.objects.keys()))
             assert original.frame_current == 37 and original.frame_end == 98

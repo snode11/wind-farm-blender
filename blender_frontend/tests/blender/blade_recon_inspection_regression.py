@@ -268,13 +268,13 @@ try:
     if MODE == 'create':
         fixture = OUT / 'disposable-external-inputs'
         fixture.mkdir(exist_ok=True)
-        data = json.loads((ROOT / 'blade_recon0.2/out/synth_tex/recon.json').read_text())
+        data = json.loads((ROOT / 'blade_recon/out/synth_tex/recon.json').read_text())
         data['frames'] = [copy.deepcopy(data['frames'][index]) for index in (0, 40, 80)]
         (fixture / 'recon.json').write_text(json.dumps(data))
         texture = fixture / 'texture'
         texture.mkdir(exist_ok=True)
         for name in ('texture.json', 'blade1_tex.png', 'blade2_tex.png', 'blade3_tex.png'):
-            shutil.copy2(ROOT / 'blade_recon0.2/out/synth_tex/texture' / name, texture / name)
+            shutil.copy2(ROOT / 'blade_recon/out/synth_tex/texture' / name, texture / name)
         scene = review.load(bpy.context, fixture / 'recon.json', texture_path=texture)
     else:
         bpy.context.window.scene = scene

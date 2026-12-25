@@ -116,7 +116,7 @@ Blender 的后端 Replay 面板用检查点启动策略评估。独立叶尖预�
 | 训练与控制 | PPO／参数共享 PPO、集中式 critic MAPPO、FAST.Farm 训练入口、奖励、检查点及评估脚本已有实现 | 动态气弹控制收益、记忆必要性、跨后端迁移须绑定独立 seed／工况评估；已有保存轨迹不证明全部算法配置有效 |
 | 默认 MAPPO 片段 | 117–177 s 的三机保存结果可重复观察结构、偏航、功率和转矩 | 播放、相机或雷达的软件功能不增加控制收益证据 |
 | 同源重建 | 601 保存样本及固定灰度图集为 SAME_SOURCE_SIMULATION，几何／纹理 NOT_ACCEPTED | 真实材料点对应、实拍缺陷恢复、局部深度与计量精度未接受 |
-| 外部材料点候选 | Patch 2/8、Crack 7/8（87.5% < 90%）、跨相机 RGB 0/264；same_material_error_m 与 primary_gains 均 null；FAILED_GATE / NOT_ACCEPTED | RGB 独立身份与跨相机有效材料观测不足；未替换正式 601 样本或图集，见[研究结果](../../blade_recon0.2/docs/材料点对应实验报告_2026-10-11.md) |
+| 外部材料点候选 | Patch 2/8、Crack 7/8（87.5% < 90%）、跨相机 RGB 0/264；same_material_error_m 与 primary_gains 均 null；FAILED_GATE / NOT_ACCEPTED | RGB 独立身份与跨相机有效材料观测不足；未替换正式 601 样本或图集，见[研究结果](../../blade_recon/docs/材料点对应实验报告_2026-10-11.md) |
 | 动态研究查看器 | REVIEW_ONLY / DY1 NOT PASSED，四个保存估计时刻 | 其余帧 UNAVAILABLE、无插值，不与 601 样本分屏合并验收 |
 | 表面候选与世界模型 | 有独立方案、研究实现或局部结果 | 保留各协议的 FAILED_GATE／NOT_RUN／null；不能将软件显示、合成编辑或方案文字记为科学通过 |
 
@@ -285,7 +285,7 @@ ZIP 中 `assets/examples/mappo_reconstruction_split.blend` 提供左侧 MAPPO、
 
 #### 独立 Blade Recon 导入与动态研究
 
-**叶片三维重建** 标签与 MAPPO 页共用完整风机几何／同源纹理入口，默认运行时只恢复匹配的完整风机对照。原 `blade_recon` 以二值轮廓／剪影约束几何，不由 RGB 纹理恢复缺陷几何；v0.2 固定位姿后可反投影灰度图集，不反馈几何求解。操作和输入边界见[Blade Recon 使用说明](BladeRecon可视化使用说明.md)，表面特征研究的当前结论见[表面研究入口](../../research/blade-surface/README.md)。合成缺陷可编辑不代表图像重建已恢复该缺陷。
+**叶片三维重建** 标签与 MAPPO 页共用完整风机几何／同源纹理入口，默认运行时只恢复匹配的完整风机对照。`blade_recon` 以二值轮廓／剪影约束几何，不由 RGB 纹理恢复缺陷几何；位姿固定后可反投影灰度图集，图集不反馈几何求解。操作和输入边界见[Blade Recon 使用说明](BladeRecon可视化使用说明.md)，表面特征研究的当前结论见[表面研究入口](../../research/blade-surface/README.md)。合成缺陷可编辑不代表图像重建已恢复该缺陷。
 
 另一套 NREL 动态研究查看器（本地路径：`outputs/nrel-video-dynamic/runs/20261004-integrated/README.md`）由合并目录的统一启动器载入 `viewer/frozen-source/` 和冻结研究包，不依赖扩展安装。状态仍为 `REVIEW_ONLY / DY1 NOT PASSED`：三路各 100 帧、20 fps，只有原索引 42–45 四个时刻保存估计，其余 96 帧显示 `UNAVAILABLE; no interpolation`。播放同步检查通过不代表动态计量通过，也不能与上述 601 样本便携分屏的证据合并。
 
@@ -700,7 +700,7 @@ G 的 `VISIBLE/PARTIAL`、投影宽度和候选最佳帧是理想投影与遮挡
 | [公开包身份](../../publication/blender-0.5.2.1.json)、[日常安装核对](../../publication/daily-installation.json) | 当前公开包与本地日常安装的文件身份及验证范围分别核对；各版本历史证据见[发布状态](发布状态与验证范围.md#软件验证的适用对象) |
 | [三相机](T1三相机使用说明.md)、[NREL 缺陷](NREL缺陷编辑器.md)、[Blade Recon](BladeRecon可视化使用说明.md) | 模块操作与限制 |
 | [GW184 指南](GW184三相机与缺陷编辑器.md)、[独立项目](../../projects/gw184-single/README.md) | 独立模型、固定相机、缺陷和视频任务 |
-| [材料点研究](../../blade_recon0.2/docs/材料点对应实验报告_2026-10-11.md)、[表面研究入口](../../research/blade-surface/README.md) | 独立协议、失败门槛及数据可恢复性 |
+| [材料点研究](../../blade_recon/docs/材料点对应实验报告_2026-10-11.md)、[表面研究入口](../../research/blade-surface/README.md) | 独立协议、失败门槛及数据可恢复性 |
 | [公开源码基线核对](releases/0.3.18发布核对.md) | 该明确版本的匹配源码复建、GPU／多窗口与叶尖 FAILED_GATE |
 | [当前待实施要求](../../前端更新计划.md) | 有效约束、待完成条件和验收方式 |
 

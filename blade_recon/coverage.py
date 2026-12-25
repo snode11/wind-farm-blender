@@ -9,8 +9,12 @@ import argparse
 
 import numpy as np
 
-from camera import build_rig
-from model import Rotor, TurbineConfig, default_state
+try:
+    from .camera import build_rig
+    from .model import Rotor, TurbineConfig, default_state
+except ImportError:
+    from camera import build_rig
+    from model import Rotor, TurbineConfig, default_state
 
 
 def coverage(rotor, cams, n_psi=360, margin=0.0):

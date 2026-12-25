@@ -10,6 +10,7 @@ model.py —— 物理参数化叶片前向模型：状态向量 → 三片叶�
 """
 import json
 import math
+import hashlib
 from dataclasses import dataclass, field, asdict
 
 import numpy as np
@@ -63,22 +64,83 @@ class TurbineConfig:
     n_sections: int = 40
     n_ring: int = 32                 # 每个截面周线点数(偶数)
     spin: int = 1                    # 转向：+1 = 从上风看顺时针(NREL 5MW)，-1 = 逆时针；决定前缘朝向
+    healthy_template: dict | None = None  # 显式固定健康设计；不含任何逐帧状态
+    healthy_template_sha256: str = ''     # 内嵌 payload 的规范 JSON SHA256
 
     def to_dict(self):
-        return asdict(self)
+        result = asdict(self)
+        if self.healthy_template is None:
+            result.pop('healthy_template')
+            result.pop('healthy_template_sha256')
+        return result
 
     @staticmethod
     def from_dict(d):
         c = TurbineConfig()
         for k, v in (d or {}).items():
             if hasattr(c, k):
-                setattr(c, k, type(getattr(c, k))(v))
+                if k == 'healthy_template':
+                    if v is not None and not isinstance(v, dict):
+                        raise ValueError('healthy_template must be an explicit fixed-design object')
+                    setattr(c, k, v)
+                else:
+                    setattr(c, k, type(getattr(c, k))(v))
         return c
 
 
+def healthy_template_sha256(payload):
+    """Stable identity survives JSON serialization and Blender save/reopen."""
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':'),
+                                    allow_nan=False).encode('utf-8')).hexdigest()
+
+
+def validate_healthy_template(payload, cfg):
+    """Fixed r/ring design coordinates only; no dynamic or material answer fields."""
+    required = {'schema', 'coordinate_contract', 'ring_contract', 'dimension_contract',
+                'radii_m', 'offsets_m', 'section_chord_m', 'provenance', 'tip_policy'}
+    if not isinstance(payload, dict) or set(payload) != required:
+        raise ValueError('healthy template requires only the fixed-design schema fields')
+    if (payload['schema'] != 'blade-healthy-loft.v1'
+            or payload['coordinate_contract'] != 'leading_upwind_radial_metres'
+            or payload['ring_contract'] != 'TE_pressure_LE_suction_cosine_chord'):
+        raise ValueError('unsupported healthy template coordinate contract')
+    dims = payload['dimension_contract']
+    if not isinstance(dims, dict) or set(dims) != {'hub_radius_m', 'tip_radius_m', 'n_sections', 'n_ring'}:
+        raise ValueError('healthy template dimension contract is incomplete')
+    for key in dims:
+        if isinstance(dims[key], bool) or dims[key] != getattr(cfg, key):
+            raise ValueError('healthy template/config mismatch: ' + key)
+    source = payload['provenance']
+    if (not isinstance(source, dict) or set(source) != {'kind', 'geometry_asset_sha256', 'builder_sha256'}
+            or source['kind'] != 'fixed_design_asset'
+            or any(not isinstance(source[k], str) or len(source[k]) != 64
+                   or any(c not in '0123456789abcdef' for c in source[k])
+                   for k in ('geometry_asset_sha256', 'builder_sha256'))):
+        raise ValueError('healthy template requires fixed-design source hashes')
+    if payload['tip_policy'] != 'source_illustrative_taper_with_1um_terminal_ring':
+        raise ValueError('unsupported healthy template tip policy')
+    r = np.asarray(payload['radii_m'], float)
+    offsets = np.asarray(payload['offsets_m'], float)
+    chord = np.asarray(payload['section_chord_m'], float)
+    if (r.shape != (cfg.n_sections,) or offsets.shape != (cfg.n_sections, cfg.n_ring, 2)
+            or chord.shape != r.shape or not np.isfinite(r).all()
+            or not np.isfinite(offsets).all() or not np.isfinite(chord).all()
+            or not (np.diff(r) > 0).all() or (chord <= 0).any()
+            or not np.isclose(r[0], cfg.hub_radius_m, atol=1e-9, rtol=0)
+            or not np.isclose(r[-1], cfg.tip_radius_m, atol=1e-9, rtol=0)
+            or cfg.n_ring < 12 or cfg.n_ring % 2):
+        raise ValueError('invalid healthy template fixed coordinates')
+    perimeter = np.linalg.norm(np.roll(offsets, -1, axis=1) - offsets, axis=2).sum(axis=1)
+    if (perimeter <= 0).any():
+        raise ValueError('healthy template has a degenerate closed ring')
+    if not cfg.healthy_template_sha256 or healthy_template_sha256(payload) != cfg.healthy_template_sha256:
+        raise ValueError('healthy template payload integrity mismatch')
+    return r, offsets, chord
+
+
 def airfoil_ring(tc, n_ring):
-    """单位弦长翼型周线(前缘 x=0，后缘 x=1)，y 为厚度方向(吸力面为正)。
-    tc>=1 为圆；0.4~1 之间在 NACA00xx 与圆之间混合。返回 (n_ring,2)，从后缘经吸力面、前缘、压力面回到后缘。"""
+    """单位弦长翼型周线(前缘 x=0，后缘 x=1)，y 为厚度方向(y>0 朝上风 = 压力面/迎风面；y<0 朝塔筒 = 吸力面/背风面)。
+    tc>=1 为圆；0.4~1 之间在 NACA00xx 与圆之间混合。返回 (n_ring,2)，从后缘经 y>0 面、前缘、y<0 面回到后缘。"""
     half = n_ring // 2
     beta = np.linspace(0.0, math.pi, half + 1)
     x = 0.5 * (1.0 - np.cos(beta))                       # 余弦加密前后缘
@@ -102,6 +164,22 @@ class BladeTemplate:
 
     def __init__(self, cfg: TurbineConfig):
         self.cfg = cfg
+        if cfg.healthy_template is not None:
+            self.r, offsets, self.chord = validate_healthy_template(cfg.healthy_template, cfg)
+            self.twist = np.zeros_like(self.r)  # 固定 offsets 已包含设计扭角
+            self.tc = np.zeros_like(self.r)
+            self.x_pa = np.zeros_like(self.r)
+            self.xi = (self.r - cfg.hub_radius_m) / (cfg.tip_radius_m - cfg.hub_radius_m)
+            self.phi_f1 = poly_mode(MODE_FLAP1, self.xi)
+            self.phi_f2 = poly_mode(MODE_FLAP2, self.xi)
+            self.phi_e1 = poly_mode(MODE_EDGE1, self.xi)
+            self.prebend = cfg.prebend_tip_m * self.xi ** 2
+            self.foils = offsets / self.chord[:, None, None]
+            self.foils[..., 0] *= -1  # 原 forward 以 x_pa-x 为 leading 偏移
+            self.template_identity = cfg.healthy_template_sha256
+            return
+        if cfg.healthy_template_sha256:
+            raise ValueError('healthy template hash without an explicit payload')
         R0, R1 = cfg.hub_radius_m, cfg.tip_radius_m
         # 截面：根部和叶尖加密
         u = np.linspace(0, 1, cfg.n_sections)
@@ -168,8 +246,12 @@ class Rotor:
         dr = np.diff(T.r)
         slope2 = (np.diff(d_f) / dr) ** 2 + (np.diff(d_e) / dr) ** 2
         shorten = np.concatenate([[0.0], np.cumsum(0.5 * slope2 * dr)])
+        # A declared healthy native rest design is bent before blade pitch,
+        # so its reference prebend rotates with that pitch. Keep the legacy
+        # analytic family unchanged when no explicit design is enabled.
+        prebend_dir = tk_p if cfg.healthy_template is not None else n_b
         axis = (self.hub[None] + (T.r - shorten)[:, None] * a[None]
-                + T.prebend[:, None] * n_b[None]
+                + T.prebend[:, None] * prebend_dir[None]
                 + d_f[:, None] * flap_dir[None] + d_e[:, None] * edge_dir[None])  # (S,3)
 
         beta = np.radians(T.twist) + th                                     # 截面总转角

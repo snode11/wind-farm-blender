@@ -49,7 +49,7 @@ GitHub 默认分支为 [`merge/0.3.42.8`](https://github.com/snode11/wind-farm-b
 
 公开扩展与本机安装的 X100 入口为 **N → X100**，支持同一台雷达的原安装位／机舱侧面切换、固定动静颜色与可切换速度色标、窄窗口显示和记录终态提示。安装对象或父级的约束、动画使标定失效时撤回观测；采样优化保留相同材料点与差分定义。操作见[X100 说明](docs/blender/X100雷达.md)，本机文件身份、后台注册与配置保留范围见[安装记录](publication/daily-installation.json)。
 
-0.5.2.1 项目源码提供[停止重试与本机进程监管](blender_frontend/README.md#55-实时连接与控制生命周期)、[实验配对／价值归一化／GRU／续训](docs/training/MAPPO_SETUP.md#fastfarm-实验身份与-gru)及[同模型评分](blade_recon0.2/README.md#评分模型与样本身份)。扩展 ZIP 包含命令水位恢复、相机采集事务结果、后台视频取消和相机几何缓存；Bridge、训练、评分和启动器通过完整源码归档提供。载荷按 `build-info.json`、inventory 和[交付身份](publication/blender-0.5.2.1.json)核对。
+0.5.2.1 项目源码提供[停止重试与本机进程监管](blender_frontend/README.md#55-实时连接与控制生命周期)、[实验配对／价值归一化／GRU／续训](docs/training/MAPPO_SETUP.md#fastfarm-实验身份与-gru)及[同模型评分](blade_recon/README.md#评分模型与样本身份)。扩展 ZIP 包含命令水位恢复、相机采集事务结果、后台视频取消和相机几何缓存；Bridge、训练、评分和启动器通过完整源码归档提供。载荷按 `build-info.json`、inventory 和[交付身份](publication/blender-0.5.2.1.json)核对。
 
 <!-- release-identity:start -->
 | 对象 | 版本 | 身份依据 |
@@ -113,7 +113,7 @@ GW184 使用[独立包操作说明](docs/blender/GW184三相机与缺陷编辑�
 | `blender_frontend/` | Blender 扩展、正式离线资产及前端检查 |
 | `wfrl/`、`scripts/`、`tests/`、`scenes/` | 后端、训练、数据工具、合同测试与场景配置 |
 | `dependencies/` | 当前源码的 WFCRL 补充包，与指定公开基础包一同恢复 |
-| `blade_recon/`、`blade_recon0.2/`、`research/`、`projects/` | 独立研究实现、对照基线与机型输入；按各自 README 使用 |
+| `blade_recon/`、`research/`、`projects/` | 独立研究实现、对照基线与机型输入；按各自 README 使用 |
 | `docs/` | 当前操作、实现合同、待实施要求及按对象解释的验证说明 |
 | `publication/`、`evidence/` | 发布与安装身份、原始软件验证及来源证据 |
 | `outputs/`、`results/` | 保存输入、研究结果和本地运行产物；已跟踪资产须按引用与资源清单保留 |
@@ -151,4 +151,4 @@ Windows/Linux、稳定 30／60 FPS、长期运行、实物相机标定、自动�
 - [安装说明](docs/blender/INSTALL.md) · [前端操作](前端readme.md) · [完整用户手册](docs/blender/用户使用手册.md)
 - [功能总览与规划](docs/blender/Blender前端功能总览与规划.md) · [当前待实施要求](前端更新计划.md)
 - [实现与维护](blender_frontend/README.md) · [三相机](docs/blender/T1三相机使用说明.md) · [NREL 缺陷](docs/blender/NREL缺陷编辑器.md) · [Blade Recon](docs/blender/BladeRecon可视化使用说明.md)
-- [包与证据索引](docs/blender/README.md) · [雷达算法](wfrl/lidar/README.md) · [材料点研究结果](blade_recon0.2/docs/材料点对应实验报告_2026-10-11.md)
+- [包与证据索引](docs/blender/README.md) · [雷达算法](wfrl/lidar/README.md) · [材料点研究结果](blade_recon/docs/材料点对应实验报告_2026-10-11.md)

@@ -1,6 +1,6 @@
 """Small offline window fitter, with shared material coordinates per RGB track.
 
-Legacy recon.Fitter remains unchanged. A1 and A3 use this same implementation,
+Separate from the per-frame recon.Fitter. A1 and A3 use this same implementation,
 state activity, initialization, bounds, priors, and termination rules. The only
 A3 addition is the fixed set of confirmed 2D observations and shared q variables.
 This module reads no files and therefore cannot discover neighboring truth.

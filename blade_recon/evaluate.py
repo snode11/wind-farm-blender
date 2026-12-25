@@ -14,7 +14,10 @@ from dataclasses import fields
 
 import numpy as np
 
-from model import N_STATE, Rotor, TurbineConfig, load_json
+try:
+    from .model import N_STATE, Rotor, TurbineConfig, load_json
+except ImportError:
+    from model import N_STATE, Rotor, TurbineConfig, load_json
 
 
 def align(st_rec, st_true):

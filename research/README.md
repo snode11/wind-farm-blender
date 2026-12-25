@@ -4,8 +4,8 @@
 
 | 研究对象 | 规范入口 | 当前结论 |
 | --- | --- | --- |
-| 三摄轮廓重建 | [blade_recon](../blade_recon/README.md)、[算法说明](../blade_recon/docs/算法说明_三摄视频叶片三维重建_v0.1.md) | 10 维参数化轮廓基线；合成验证不代表真实风机精度 |
-| 动态输入与纹理辅助几何 | [blade_recon0.2](../blade_recon0.2/README.md)、[职责与合同](../blade_recon0.2/docs/纹理辅助几何_职责与合同.md) | 13 维全局状态与显式材料点候选；Patch 2/8、Crack 7/8、跨相机 RGB 0/264，`FAILED_GATE / NOT_ACCEPTED` |
+| 三摄轮廓重建 | [blade_recon](../blade_recon/README.md)、[算法说明](../blade_recon/docs/算法说明_三摄视频叶片三维重建_v0.2.md) | 13 维参数化轮廓求解；合成验证不代表真实风机精度 |
+| 动态输入与纹理辅助几何 | [blade_recon](../blade_recon/README.md)、[职责与合同](../blade_recon/docs/纹理辅助几何_职责与合同.md) | 显式材料点候选；Patch 2/8、Crack 7/8、跨相机 RGB 0/264，`FAILED_GATE / NOT_ACCEPTED` |
 | 叶片表面与材料身份 | [表面研究](blade-surface/README.md) | 固定材料绑定、窗口求解和图集存在实现；几何收益未建立，局部深度恢复未执行 |
 | NREL 静态／动态视频研究 | [nrel_reconstruction](../wfrl/nrel_reconstruction/README.md) | 静态正式模型与候选分别保留；动态仅四个保存估计时刻，`REVIEW_ONLY / DY1 NOT PASSED` |
 | 双束净空与 TLS | [雷达算法](../wfrl/lidar/README.md)、[候选研究](../docs/lidar/双束TLS候选实施与验证总报告.md) | `REVIEW_ONLY / PENDING_ACCEPTANCE`，未建立现场精度及保护能力 |

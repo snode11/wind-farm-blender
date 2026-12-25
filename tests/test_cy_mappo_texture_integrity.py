@@ -119,6 +119,13 @@ def test_failed_diagnostic_write_preserves_existing_report(tmp_path, monkeypatch
     assert output.read_bytes() == b'prior complete diagnostic'
 
 
+def write_engine(out, folder):
+    for name in ('model.py', 'atlas.py'):
+        path = out / 'engine' / folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f'# {folder}\n')
+
+
 @pytest.fixture
 def package_data(tmp_path):
     out = tmp_path / 'output'
@@ -130,19 +137,38 @@ def package_data(tmp_path):
     for name in ('recon.json', 'input/input_bundle.json'):
         texture.write_json(out / name, {'frames': frames})
     texture.write_json(out / 'model_compatibility.json', {})
+    write_engine(out, 'blade_recon')
     texture.write_json(out / 'source_integrity.json', {'source_files': {}, 'model_compatibility': {
-        'vendor_model': {'sha256': 'a'*64}, 'source_model': {}, 'texture_model': {}},
+        'vendor_model': {'sha256': 'a'*64}, 'source_model': {},
+        'texture_model': texture.record(out / 'engine/blade_recon/model.py')},
         'source_capture': {'source_hashes': {'assets/mappo/manifest.json': 'b'*64}}})
-    for name in ('model.py', 'atlas.py'):
-        path = out / 'engine/blade_recon0.2' / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text('# fixture\n')
     data = dict(has=np.ones((3, 4, 8), bool), nview=np.ones((3, 4, 8), int),
                 val=np.ones((3, 4, 8)), raw=np.ones((3, 4, 8)), wmax=np.ones((3, 4, 8)))
     np.savez(out / 'texture/texture_data.npz', **data)
     for blade in (1, 2, 3):
         Image.fromarray(np.full((4, 8, 4), 255, np.uint8)).save(out / f'texture/blade{blade}_tex.png')
     return out, tmp_path / 'asset'
+
+
+@pytest.mark.parametrize('folder', ['blade_recon', 'blade_recon0.2'])
+def test_package_takes_the_recorded_texture_engine(package_data, folder):
+    out, asset = package_data
+    write_engine(out, 'blade_recon0.2')
+    path = out / 'source_integrity.json'
+    integrity = texture.read_json(path)
+    integrity['model_compatibility']['texture_model'] = texture.record(out / 'engine' / folder / 'model.py')
+    texture.write_json(path, integrity)
+    texture.package(NS(asset=asset), out)
+    for name in ('model.py', 'atlas.py'):
+        assert (asset / 'reference' / name).read_text() == f'# {folder}\n'
+
+
+def test_package_rejects_an_engine_that_differs_from_its_record(package_data):
+    out, asset = package_data
+    (out / 'engine/blade_recon/model.py').write_text('# changed\n')
+    with pytest.raises(ValueError, match='recorded texture engine'):
+        texture.package(NS(asset=asset), out)
+    assert not asset.exists()
 
 
 def test_texture_package_collision_leaves_old_asset_and_no_new_files(package_data):
@@ -233,8 +259,7 @@ def test_texture_cli_rejects_invalid_atlas_before_preparing(flag, value, monkeyp
 @pytest.fixture
 def prepared_source(tmp_path, monkeypatch):
     root, source, out = tmp_path / 'repo', tmp_path / 'source', tmp_path / 'prepared'
-    for directory, names in (('blade_recon', ('model.py', 'camera.py', 'input_bundle.py')),
-            ('blade_recon0.2', ('model.py', 'atlas.py', 'texture.py')),
+    for directory, names in (('blade_recon', ('model.py', 'camera.py', 'input_bundle.py', 'atlas.py', 'texture.py')),
             ('blender_frontend/wfrl_blender/_vendor/blade_recon', ('model.py',))):
         for name in names:
             path = root / directory / name
@@ -266,7 +291,8 @@ def prepared_source(tmp_path, monkeypatch):
     texture.write_json(source / 'input/calibration.json', dict(frames=calibration, turbine={}))
     texture.write_json(source / 'reconstruction/solver_manifest.json', dict(
         calibration_sha256=texture.digest(source / 'input/calibration.json'),
-        algorithm_sources={'model.py': {'sha256': texture.digest(root / 'blade_recon/model.py')}}))
+        algorithm_sources={'model.py': {'sha256': texture.digest(
+            root / 'blender_frontend/wfrl_blender/_vendor/blade_recon/model.py')}}))
     texture.write_json(source / 'input/capture_report.json', {'model_config': {}})
     (source / 'REPORT.md').write_text('source evidence\n')
     return NS(source=source, output=out, atlas_dr=.05, atlas_cols=8)
@@ -393,7 +419,7 @@ def test_failed_texture_engine_leaves_no_partial_texture(tmp_path, monkeypatch):
 
 
 def test_texture_run_publishes_runner_command_and_diagnostics_together(tmp_path, monkeypatch):
-    out, engine = tmp_path / 'out', tmp_path / 'out/engine/blade_recon0.2'
+    out, engine = tmp_path / 'out', tmp_path / 'out/engine/blade_recon'
     engine.mkdir(parents=True)
     (engine / 'texture.py').write_text('# engine\n')
     monkeypatch.setattr(sys, 'argv', ['texture', '--output', str(out)])
@@ -415,7 +441,7 @@ def test_texture_run_publishes_runner_command_and_diagnostics_together(tmp_path,
     assert recorded[1] == str(out / 'texture_diagnostic_runner.py')
     assert recorded[recorded.index('--out') + 1] == str(out / 'texture')
     assert recorded[2:] != runs[0][2:] and not Path(runs[0][1]).exists()
-    assert packaged == [['engine/blade_recon0.2/texture.py', 'generation_command.json',
+    assert packaged == [['engine/blade_recon/texture.py', 'generation_command.json',
                          'sampling_diagnostics.json', 'texture/blade1_tex.png',
                          'texture_diagnostic_runner.py']]
 

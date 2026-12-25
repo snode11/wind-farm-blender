@@ -19,7 +19,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--recon', required=True)
 parser.add_argument('--truth')
 parser.add_argument('--cameras')
-parser.add_argument('--texture', help='v0.2 texture.py output directory; images are packed when loaded')
+parser.add_argument('--texture', help='blade_recon texture.py output directory; images are packed when loaded')
 parser.add_argument('--save')
 parser.add_argument('--source', action='store_true')
 parser.add_argument('--inspect', action='store_true', help='open appearance enhancement and a manual local inspection point')
@@ -38,7 +38,7 @@ if 'standalone' in inspect.signature(review.register).parameters:
     review.register(standalone=True)
 scene = review.load(bpy.context,args.recon,truth_path=args.truth,cameras_path=args.cameras,
                     texture_path=args.texture)
-if args.texture and Path(args.recon or '').resolve().parent == ROOT/'blade_recon0.2/out/synth_tex':
+if args.texture and Path(args.recon or '').resolve().parent == ROOT/'blade_recon/out/synth_tex':
     # Locations were selected by looking at the saved atlas, not predicted by
     # a defect detector. Keep this annotation separate from solver outputs.
     scene['blade_recon_manual_inspection_points'] = json.dumps([

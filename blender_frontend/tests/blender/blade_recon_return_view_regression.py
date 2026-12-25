@@ -83,12 +83,12 @@ try:
         before = review.snapshot_viewports(bpy.context)
         assert before['areas'], 'native screen must contain a VIEW_3D'
         original['return_view_expected'] = json.dumps(before)
-        data = json.loads((ROOT / 'blade_recon0.2/out/synth_tex/recon.json').read_text())
+        data = json.loads((ROOT / 'blade_recon/out/synth_tex/recon.json').read_text())
         data['frames'] = [data['frames'][index] for index in (0, 40, 80)]
         fixture = OUT / 'saved-input-copy.json'
         fixture.write_text(json.dumps(data))
         for cycle in range(3):
-            scene = review.load(bpy.context, fixture, texture_path=ROOT / 'blade_recon0.2/out/synth_tex/texture')
+            scene = review.load(bpy.context, fixture, texture_path=ROOT / 'blade_recon/out/synth_tex/texture')
             value = review.session(scene)
             baseline = digest(value['blades'])
             assert review.toggle_texture_mode(scene) == 'FALSE_COLOR'
@@ -128,7 +128,7 @@ try:
         try:
             count = len(bpy.data.scenes)
             try:
-                review.load(bpy.context, fixture, texture_path=ROOT / 'blade_recon0.2/out/synth_tex/texture')
+                review.load(bpy.context, fixture, texture_path=ROOT / 'blade_recon/out/synth_tex/texture')
                 raise AssertionError('expected injected failure')
             except ValueError as exc:
                 assert str(exc) == 'intentional post-view regression failure'

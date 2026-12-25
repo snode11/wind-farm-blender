@@ -1,4 +1,6 @@
-# 轮廓重建与评分运行依赖；算法文档出图另需 matplotlib。
+# Verified existing external runtime on 2026-10-07, Python 3.12.14.
+# Blender only displays saved results; solve/texture use this external environment.
+# docs/make_*figures.py and eval_texture.py --fig also need matplotlib.
 numpy==2.5.3
 opencv-python-headless==5.0.0.93
 scipy==1.18.1

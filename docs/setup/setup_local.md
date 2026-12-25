@@ -31,7 +31,7 @@ pip 同时安装 WFCRL 与根项目的可编辑包。上述 Conda 命令安装 P
 
 数值组合使用 NumPy 1.26.4、FLORIS 3.5、Gymnasium 0.29.1、PettingZoo 1.24.3、SB3 2.3.2 和 OpenCV 4.11；同一环境只安装 `opencv-python`，不同时安装其他提供 `cv2` 的包。Intel macOS 的 PyTorch 固定为 2.2.2，Apple Silicon 使用 `torch>=2.2,<3`；Python、MPI、求解器和控制器须使用相同 CPU 架构，避免混用 Rosetta 与原生二进制。MPI 安装方式见 [mpi4py 官方说明](https://mpi4py.github.io/mpi4py/stable/html/install.html)。
 
-本入口包含重建工具的通用依赖；`blade_recon/requirements.txt` 和 `blade_recon0.2/requirements.txt` 固定的是独立研究环境，不能叠加安装到本环境。完整环境不声明精确复现这些固定环境的测量结果，第三方研究模型源码、权重和输入仍按各自资源说明取得。按需安装时可选 `camera-video`、`nrel-reconstruction`、`tip-preview` 或 `train`。根项目的 `all` 与 `train` 当前声明相同的三个依赖，即 PyTorch、SB3 和 TensorBoard。
+本入口包含重建工具的通用依赖；`blade_recon/requirements.txt` 固定的是独立研究环境，不能叠加安装到本环境。完整环境不声明精确复现该固定环境的测量结果，第三方研究模型源码、权重和输入仍按各自资源说明取得。按需安装时可选 `camera-video`、`nrel-reconstruction`、`tip-preview` 或 `train`。根项目的 `all` 与 `train` 当前声明相同的三个依赖，即 PyTorch、SB3 和 TensorBoard。
 
 依赖角色：WFCRL 提供物理环境及 Gymnasium / PettingZoo 接口；SB3 提供 PPO；`wfrl/sb3_wrapper.py` 对齐单智能体接口，`wfrl/mappo_sb3.py` 包装参数共享 IPPO；`wfrl/mappo_central.py` 则实现集中式 MAPPO。共享参数和 `Dec_` 前缀不等于集中式 critic。
 

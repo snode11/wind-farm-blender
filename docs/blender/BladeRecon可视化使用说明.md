@@ -4,7 +4,7 @@
 
 适用于 Blender 5.2+ 的公开 NREL **0.5.2.1**。从[专用 ZIP](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.1/wfrl_blender-0.5.2%2B1.zip)安装并重启；当前源码入口为 [`main`](https://github.com/snode11/wind-farm-blender/tree/main)。开发机日常安装的当前版本、实际来源与验证范围见[统一发布状态](发布状态与验证范围.md)和[安装核对](../../publication/daily-installation.json)。外部研究求解器不随扩展打包。
 
-几何与纹理保持 **NOT_ACCEPTED**，叶尖显示门槛按[工作区源码与安装载荷](发布状态与验证范围.md#研究与物理边界)分别判定。外部材料点候选 Patch 2/8、Crack 7/8、跨相机 RGB 0/264，仍为 FAILED_GATE / NOT_ACCEPTED，same_material_error_m 与 primary_gains 均 null；该[研究结果](../../blade_recon0.2/docs/材料点对应实验报告_2026-10-11.md)未替换正式 601 样本与图集。
+几何与纹理保持 **NOT_ACCEPTED**，叶尖显示门槛按[工作区源码与安装载荷](发布状态与验证范围.md#研究与物理边界)分别判定。外部材料点候选 Patch 2/8、Crack 7/8、跨相机 RGB 0/264，仍为 FAILED_GATE / NOT_ACCEPTED，same_material_error_m 与 primary_gains 均 null；该[研究结果](../../blade_recon/docs/材料点对应实验报告_2026-10-11.md)未替换正式 601 样本与图集。
 
 工作区前端的 **叶片三维重建** 与 **MAPPO** 页共用完整风机对照入口，仅提供几何和同源纹理模式。默认扩展运行时不加载或恢复独立合成三叶片画面。工作区改动与上面记录的公开交付、日常安装分别核对。
 
@@ -44,7 +44,7 @@ ZIP 自带 MAPPO 数据、便携场景及四张 packed 天空／地表纹理，�
 
 完整风机对照的重建输入嵌入 `.blend`，图集与环境图片打包保存。启用匹配扩展后，按来源清单及摘要恢复几何／同源纹理模式、时间与视角；原始场景与正式样本不由加载操作改写。
 
-算法研究可通过 `blade_recon0.2/blender_view.py` 显式指定自己的结果。研究数据和导入工具不作为日常前端入口，独立结果不自动加入 MAPPO 时间轴。
+算法研究可通过 `blade_recon/blender_view.py` 显式指定自己的结果。研究数据和导入工具不作为日常前端入口，独立结果不自动加入 MAPPO 时间轴。
 
 工作区的独立重建与表面查看器每个时间轴帧显示一个保存样本。导入或重开时，相邻样本的时间差必须与包中 `1 / fps` 秒相符。源帧编号可以跳号。如果时间戳有缺口，查看器会报告不符的采样间隔。
 

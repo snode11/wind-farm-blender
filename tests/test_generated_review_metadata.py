@@ -31,13 +31,14 @@ class GeneratedReviewTests(unittest.TestCase):
             texture={'atlas':{'H':4,'W':8,'dr':1,'r0':0},'params':{},'input_contract':{
                 'frames':[{'frame':k,'t':k/10,'cameras':module.CAMERA_NAMES,'saved_calibration_checked':True} for k in range(601)],
                 'reconstruction_input_provenance_checked':True}}
+            for name in ['model.py','atlas.py']:
+                file=out/'engine/blade_recon'/name;file.parent.mkdir(parents=True,exist_ok=True);file.write_text('# fixture\n')
             for name,data in [('texture/texture.json',texture),('recon.json',{'frames':frames}),('model_compatibility.json',{}),
                               ('input/input_bundle.json',{'frames':frames}),('source_integrity.json',{'source_files':{},'model_compatibility':{
-                                  'vendor_model':{'sha256':'a'*64},'source_model':{},'texture_model':{}},
+                                  'vendor_model':{'sha256':'a'*64},'source_model':{},
+                                  'texture_model':module.record(out/'engine/blade_recon/model.py')},
                                   'source_capture':{'source_hashes':{'assets/mappo/manifest.json':'b'*64}}})]:
                 module.write_json(out/name,data)
-            for name in ['model.py','atlas.py']:
-                file=out/'engine/blade_recon0.2'/name;file.parent.mkdir(parents=True,exist_ok=True);file.write_text('# fixture\n')
             has=np.ones((3,4,8),bool)
             np.savez(out/'texture/texture_data.npz',has=has,nview=has.astype(int),val=has.astype(float),raw=has.astype(float),wmax=has.astype(float))
             for b in (1,2,3): Image.fromarray(np.full((4,8,4),255,np.uint8)).save(out/f'texture/blade{b}_tex.png')

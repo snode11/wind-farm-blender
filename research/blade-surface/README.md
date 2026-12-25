@@ -6,9 +6,9 @@
 
 | 入口 | 职责与限制 |
 | --- | --- |
-| [blade_recon](../../blade_recon/README.md)与[算法说明](../../blade_recon/docs/算法说明_三摄视频叶片三维重建_v0.1.md) | 参数化轮廓基线；`input_bundle.py` 与 `surface_io.py` 读取显式 RGB、标定、时间和未知域；`surface_geometry.py` 与 `window_surface_fit.py` 保持材料三角面绑定及共享窗口目标 |
-| [blade_recon0.2](../../blade_recon0.2/README.md)与[纹理辅助几何合同](../../blade_recon0.2/docs/纹理辅助几何_职责与合同.md) | 13 维全局状态、RGB 身份跟踪及可选重投影残差；固定估计三角面绑定不自动证明真实同材料身份 |
-| [材料点对应研究](../../blade_recon0.2/docs/材料点对应实验报告_2026-10-11.md) | 冻结独立比较、完整计划分母、跨相机拒绝原因和恢复清单 |
+| [blade_recon](../../blade_recon/README.md)与[算法说明](../../blade_recon/docs/算法说明_三摄视频叶片三维重建_v0.2.md) | 13 维全局状态的参数化轮廓求解；`input_bundle.py` 与 `surface_io.py` 读取显式 RGB、标定、时间和未知域；`surface_geometry.py` 与 `window_surface_fit.py` 保持材料三角面绑定及共享窗口目标 |
+| [纹理辅助几何合同](../../blade_recon/docs/纹理辅助几何_职责与合同.md) | RGB 身份跟踪及可选重投影残差；固定估计三角面绑定不自动证明真实同材料身份 |
+| [材料点对应研究](../../blade_recon/docs/材料点对应实验报告_2026-10-11.md) | 冻结独立比较、完整计划分母、跨相机拒绝原因和恢复清单 |
 | [NREL 视频模块](../../wfrl/nrel_reconstruction/README.md) | 独立模板、轮廓拟合、留出 RGB 与 evaluated surface 评分；不读取评价真值进行拟合 |
 | [Blade Recon 显示](../../docs/blender/BladeRecon可视化使用说明.md) | 读取保存结果及 packed 图像；显示增强只改变外观，不添加观测或局部形状参数 |
 
@@ -26,7 +26,7 @@
 | 动态 NREL 表面 | 仅原视频索引 42–45 四个时刻保存估计；其余 96 帧为 `UNAVAILABLE; no interpolation`，`REVIEW_ONLY / DY1 NOT PASSED` |
 | 图集与原生显示 | 图集、固定绑定及保存重开有对应软件证据；缺少 `observed_sections` 或内嵌健康 loft 的结果不能假定兼容当前安装 reader，须使用相应显式适配器或独立原生文件 |
 
-固定材料点窗口结论对应恢复后的 `outputs/blade-surface/03_后续独立实验/decision.json` 及其独立评分文件；完整输入、数值设置与失败原因以冻结证据为准。当前局部候选的比较以[材料点对应研究](../../blade_recon0.2/docs/材料点对应实验报告_2026-10-11.md)为准；不同研究的样本、模型与门槛不能合并成同一个接受率。
+固定材料点窗口结论对应恢复后的 `outputs/blade-surface/03_后续独立实验/decision.json` 及其独立评分文件；完整输入、数值设置与失败原因以冻结证据为准。当前局部候选的比较以[材料点对应研究](../../blade_recon/docs/材料点对应实验报告_2026-10-11.md)为准；不同研究的样本、模型与门槛不能合并成同一个接受率。
 
 ## 使用与复查边界
 

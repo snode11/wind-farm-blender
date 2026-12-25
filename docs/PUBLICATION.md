@@ -8,7 +8,7 @@
 
 | 内容 | 位置与分发 |
 | --- | --- |
-| 当前实现、测试、配置与文档 | Git 分支中的 `wfrl/`、`scripts/`、`tests/`、`blender_frontend/`、`blade_recon/`、`blade_recon0.2/`、`projects/` 等 |
+| 当前实现、测试、配置与文档 | Git 分支中的 `wfrl/`、`scripts/`、`tests/`、`blender_frontend/`、`blade_recon/`、`projects/` 等 |
 | 普通 Python 包 | `wfrl` 模块及内置机型 YAML，核心依赖为 PyYAML 与 psutil。完整后端的 WFCRL、求解器和场景按下列资源取得 |
 | 扩展正式载荷 | `blender_frontend/wfrl_blender/assets/` 与 `_vendor/` 随 Git 提供；构建不需要重新运行 FAST.Farm |
 | normal/close 独立净空演示 | [交付清单](../dist/lidar-delivery.json)与 `results/lidar/packages/normal-v1.1/`、`close-v1.1/` 是专用启动入口的正式运行输入，须一同保留；与扩展内置柔性 MAPPO 数据分别使用，操作见[独立演示](blender/用户使用手册.md#12-独立激光净空雷达正常较小净空片段) |
@@ -17,7 +17,7 @@
 | WFCRL 源码与完整模板 | `v0.5.2.1` 与 `main` 使用 [0.5.1 依赖基础包](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.1/wfcrl-dependency-0.5.1.tar.gz)（基线 `eec42a7e1fab8464088fcb375338d451d75ae3f2`）与随分支提供的[源码补充包](../dependencies/wfcrl-workspace-sources.tar.gz)。[恢复脚本](../scripts/restore_wfcrl.py)校验两者并恢复到 `wfcrl-env/`。上游许可证随基础包提供，控制器须在目标机编译 |
 | GW184 几何、运动、相机与来源 | `projects/gw184-single/` 随 Git 提供，包含两份 DTU 原始参考输入；官方来源与固定摘要见[来源说明](../projects/gw184-single/sources/README.md) |
 | 单叶片视频与动态研究 | `nrel-video`、`nrel-dynamic` 资源包含保存输入、数值结果、评分及独立查看器；`runtime-inputs` 提供试片与编码适配器读取的原始 PNG 采集输入 |
-| 三相机重建与同源纹理 | `blade-reconstruction`、`same-source` 资源包含合成输入、保存重建及纹理再生成所需数据；扩展日常运行直接使用正式载荷 |
+| 三相机重建与同源纹理 | `blade-reconstruction`、`same-source` 资源包含合成输入、保存重建及纹理再生成所需数据；附件按清单原路径解压，其中 `blade_recon0.2/` 下的文件与 Git 中 `blade_recon/` 的同名文件字节相同；扩展日常运行直接使用正式载荷 |
 | 表面材料点与雷达研究 | `blade-surface`、`lidar-research` 资源包保留正负结果、原始观测、数值数组与独立评分；合成真值与求解输入保持各自角色 |
 | 相机视频运行输入 | `camera-video` 提供演示视频与保存清单；`runtime-inputs` 提供帧映射、相机几何数组与 MediaMTX 配置；完整包的输入限制见下文 |
 | 0.5.2.1 扩展与源码 | [v0.5.2.1 Release](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.2.1) 提供 [wfrl_blender-0.5.2+1.zip](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.1/wfrl_blender-0.5.2%2B1.zip)、inventory、SHA-256、标签源码归档及交付清单；大小、文件数及归档摘要见[交付身份](../publication/blender-0.5.2.1.json)。本版完成一次本地构建，回归、隔离安装与窗口检查未运行，范围见[发布验证记录](../publication/blender-0.5.2.1/verification.json)；真实输入、完整媒体、FPS 和科学精度分别验证。日常安装按其独立身份使用 |

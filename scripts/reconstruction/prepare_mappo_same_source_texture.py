@@ -197,21 +197,19 @@ def _prepare(args, final_output):
         raise ValueError("source model configuration differs across source records")
     if identities[inp / "calibration.json"]['sha256'] != solver["calibration_sha256"]:
         raise ValueError(f'{inp / "calibration.json"}: dynamic calibration identity changed')
-    original_model = ROOT / "blade_recon/model.py"
+    # The bundled display model holds the exact bytes of the original solver model.
+    vendor_model = ROOT / "blender_frontend/wfrl_blender/_vendor/blade_recon/model.py"
+    original_model = vendor_model
     if digest(original_model) != solver["algorithm_sources"]["model.py"]["sha256"]:
         raise ValueError("relocated original solver model hash differs")
-    vendor_model = ROOT / "blender_frontend/wfrl_blender/_vendor/blade_recon/model.py"
-    engine = out / "engine/blade_recon0.2"
-    legacy = out / "engine/blade_recon"
-    for path in sorted((ROOT / "blade_recon0.2").glob("*.py")):
+    engine = out / "engine/blade_recon"
+    for path in sorted((ROOT / "blade_recon").glob("*.py")):
         preserve_copy(path, engine / path.name)
-    for name in ("input_bundle.py", "model.py", "camera.py"):
-        preserve_copy(ROOT / "blade_recon" / name, legacy / name)
     checks = compatibility(original, original_model, engine / "model.py", vendor_model,
                            engine / "atlas.py", args.atlas_dr, args.atlas_cols)
     if checks['source_model']['sha256'] != solver['algorithm_sources']['model.py']['sha256']:
         raise ValueError(f'{original_model}: loaded solver model hash differs')
-    checks['texture_model']['source_path'] = str(final_output / 'engine/blade_recon0.2/model.py')
+    checks['texture_model']['source_path'] = str(final_output / 'engine/blade_recon/model.py')
     write_json(out / "model_compatibility.json", checks)
     derived = copy.deepcopy(original)
     input_root = out / "input"
@@ -282,7 +280,7 @@ def _prepare(args, final_output):
     sources = {str(p.relative_to(source)): identity for p, identity in identities.items()}
     report = {"status": "PREPARED", "source_run": str(source), "source_files": sources,
         "input_files": source_files, "input_file_count": len(source_files), "input_copy_modes": sorted(copy_modes),
-        "original_source_paths_relocated": "original solver root missing; repository blade_recon/model.py verified with original declared SHA256",
+        "original_source_paths_relocated": "original solver root missing; bundled _vendor/blade_recon/model.py verified with original declared SHA256",
         "original_states_and_observed_sections_preserved": True, "original_time_and_model_transforms_preserved": True,
         "cameras": CAMERA_NAMES, "samples": 601, "dynamic_camera_matrices": 1202,
         "dynamic_transform_values_preserved": True, "rotation_orthogonality_max_absolute_error": orthogonal_max,
@@ -303,7 +301,16 @@ def prepare(args):
             raise ValueError(f'{args.source}: invalid source fields: {exc}') from exc
         _publish_files({final_output / p.relative_to(staged): p
                         for p in staged.rglob('*') if p.is_file()})
-    return final_output, final_output / 'engine/blade_recon0.2'
+    return final_output, final_output / 'engine/blade_recon'
+
+
+def engine_directory(out, integrity):
+    """Folder of the engine that made the texture, as source_integrity.json records it."""
+    recorded = integrity["model_compatibility"]["texture_model"]
+    engine = out / "engine" / Path(recorded["source_path"]).parent.name
+    if digest(engine / "model.py") != recorded["sha256"]:
+        raise ValueError(f'{engine / "model.py"}: differs from the recorded texture engine')
+    return engine
 
 
 def _package(args, out, report_output):
@@ -400,7 +407,8 @@ def _package(args, out, report_output):
     for name in files:
         expected = image_identities.get(Path(name).name) or identities[out / name]['sha256']
         preserve_copy(out / name, asset / name, expected_sha256=expected)
-    for name, source in [("model.py", out / "engine/blade_recon0.2/model.py"), ("atlas.py", out / "engine/blade_recon0.2/atlas.py")]:
+    engine = engine_directory(out, integrity)
+    for name, source in [("model.py", engine / "model.py"), ("atlas.py", engine / "atlas.py")]:
         preserve_copy(source, asset / "reference" / name)
         files.append("reference/" + name)
         file_sources["reference/" + name] = source
@@ -465,7 +473,7 @@ def argument_path(name):
     except (ValueError, IndexError):
         raise SystemExit("texture diagnostic runner requires " + name) from None
 recon_path, texture_out = argument_path("--recon"), argument_path("--out")
-sys.path.insert(0, str(recon_path.parent / "engine/blade_recon0.2"))
+sys.path.insert(0, str(recon_path.parent / "engine/blade_recon"))
 import texture as T
 current = {}
 frames = []

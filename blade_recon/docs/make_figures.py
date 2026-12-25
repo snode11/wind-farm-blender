@@ -1,11 +1,13 @@
 """
-make_figures.py —— 生成《算法说明》里的全部插图（均来自真实运行结果，不是示意画）。
+make_figures.py —— 由一次自测的输入和重建结果生成《算法说明》图 1–9、11 的同款插图。
 
-前置：已跑过 README 第 3 节的自测(data/synth20、out/synth20)。
-    cd blade_recon && python docs/make_figures.py
-输出：docs/fig/*.png
+需要 matplotlib。先按 README 第 3 节跑完自测(合成 → 重建 → 预览)，再执行：
+    python docs/make_figures.py --data data/new_synth20 \
+           --recon out/new_synth20/recon.json --out out/new_synth20/fig
+图 11 取自 recon.json 同目录 preview.mp4 的第 60、75、92 帧，没有这些帧时跳过。
+docs/fig 保存文档所列冻结测量的插图，其他结果的插图写到别的目录。
 """
-import json
+import argparse
 import os
 import sys
 
@@ -21,16 +23,14 @@ sys.path.insert(0, ROOT)
 from camera import Camera, build_rig  # noqa: E402
 from coverage import coverage  # noqa: E402
 from evaluate import align  # noqa: E402
-from model import Rotor, TurbineConfig, load_json  # noqa: E402
+from model import N_STATE, Rotor, TurbineConfig, load_json  # noqa: E402
 from recon import Obs, densify, segment, silhouettes  # noqa: E402
 
-plt.rcParams['font.sans-serif'] = ['Microsoft YaHei', 'SimHei', 'DengXian']
+plt.rcParams['font.sans-serif'] = ['Microsoft YaHei', 'SimHei', 'DengXian', 'PingFang SC', 'Hiragino Sans GB',
+                                   'Noto Sans CJK SC', 'Arial Unicode MS', 'DejaVu Sans']
 plt.rcParams['axes.unicode_minus'] = False
 plt.rcParams['figure.dpi'] = 130
-FIG = os.path.join(ROOT, 'docs', 'fig')
-os.makedirs(FIG, exist_ok=True)
-DATA = os.path.join(ROOT, 'data', 'synth20')
-OUT = os.path.join(ROOT, 'out', 'synth20')
+DATA = FIG = None                   # 输入目录与插图目录，由 main() 按命令行设置
 C_OBS, C_INF, C_TRU = '#2E8B57', '#F08C28', '#333333'
 C_B = ['#D62728', '#2CA02C', '#1F77B4']
 
@@ -59,9 +59,9 @@ def fig_pipeline():
 
     box(0.1, 2.9, 2.2, 2.1, '① 输入', '三路原图 C1/C2/C3\n各自 K、外参\n(不拼接全景)\n\n先验：叶片设计外形\nElastoDyn 振型', '#EAF2FB')
     box(2.7, 2.9, 2.2, 2.1, '② 观测提取', '叶片分割\n(YOLO 掩码 / 自动阈值)\n→ 轮廓\n→ 距离变换 DT\n→ 轮廓采样点', '#EAF2FB')
-    box(5.3, 2.9, 2.6, 2.1, '③ 前向模型', '状态 x(10 维)\n→ 三片叶片网格\n→ 每路投影\n→ 截面包络轮廓\n+ 根/尖端面环', '#FDF3E3')
+    box(5.3, 2.9, 2.6, 2.1, '③ 前向模型', '状态 x(%d 维)\n→ 三片叶片网格\n→ 每路投影\n→ 截面包络轮廓\n+ 根/尖端面环' % N_STATE, '#FDF3E3')
     box(8.3, 2.9, 3.6, 2.1, '④ 求解', '双向倒角残差(鲁棒)\n+ 时序先验(转速外推)\n+ 周期物理先验\n+ 可观性门控\n有界最小二乘(TRF)', '#FDF3E3')
-    box(5.3, 0.25, 2.6, 2.1, '⑥ 输出', 'recon.json\n每帧 x、标准差\n逐截面 观测/推断 标记\n(每帧约 100 字节)', '#EAF7EE')
+    box(5.3, 0.25, 2.6, 2.1, '⑥ 输出', 'recon.json\n每帧 x、标准差\n逐截面 观测/推断 标记', '#EAF7EE')
     box(8.3, 0.25, 3.6, 2.1, '⑤ 物理先验更新', '只用"看清"的叶片：\n挥舞 = F0 + F1·cosψ + o_b\n摆振 = E0 + Es·sinψ + Ec·cosψ\n桨距 = P0 + q_b\n递推最小二乘(遗忘因子)', '#EAF7EE')
     box(0.1, 0.25, 4.8, 2.1, '⑦ 可视化 / 评估', 'Blender：同一前向模型逐帧还原网格\n绿 = 图像观测，橙 = 模型推断\npreview.py：无需 Blender 的三维预览\nevaluate.py：观测区/推断区分开评分', '#EAF7EE')
     arrow(2.3, 3.95, 2.7, 3.95)
@@ -156,11 +156,23 @@ def fig_coverage(rotor):
 # ── 图 5 三路输入、分割、模型轮廓叠加 ─────────────────────────
 def read_frame(path, k):
     cap = cv2.VideoCapture(path); cap.set(cv2.CAP_PROP_POS_FRAMES, k); ok, im = cap.read(); cap.release()
+    if not ok:
+        raise FileNotFoundError('读不到 %s 的第 %d 帧' % (path, k))
     return im
 
 
-def pick_frame(cams, n):
-    """挑三路中出现叶片最多(且各路轮廓都较长)的一帧，演示用。"""
+def first_turn(R, T):
+    """按真值方位角累计，返回第一圈结束时的结果序号。"""
+    psi = {f['frame']: f['state'][0] for f in T['frames']}
+    turned = np.unwrap([psi[f['frame']] for f in R['frames']], period=360)
+    done = np.abs(turned - turned[0]) >= 360
+    if not done.any():
+        raise ValueError('重建结果不足一圈，图 5 和图 7–9 需要第一圈以后的帧')
+    return int(done.argmax())
+
+
+def pick_frame(cams, n, first):
+    """第一圈以后，挑三路中出现叶片最多(且各路轮廓都较长)的一帧，演示用。"""
     caps = [cv2.VideoCapture(os.path.join(DATA, c.name + '.mp4')) for c in cams]
     best = (-1, 0)
     for k in range(n):
@@ -172,15 +184,15 @@ def pick_frame(cams, n):
             m = segment(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY))
             frac = (m > 0).mean()
             score += (1.0 if 0.01 < frac < 0.6 else 0.0) + frac
-        if k >= 50 and score > best[0]:
+        if k >= first and score > best[0]:
             best = (score, k)
     for cap in caps:
         cap.release()
     return best[1]
 
 
-def fig_inputs(rotor, cams, R):
-    k = pick_frame(cams, len(R['frames']))
+def fig_inputs(rotor, cams, R, first):
+    k = pick_frame(cams, len(R['frames']), first)
     fig, axs = plt.subplots(3, 3, figsize=(13, 7.6))
     st = np.array(R['frames'][k]['state'])
     for j, c in enumerate(cams):
@@ -255,7 +267,7 @@ def fig_envelope(rotor, cams, T):
 # ── 图 7 时间序列：挥舞/摆振/桨距 重建 vs 真值 ─────────────────
 def aligned(R, T):
     tf = {f['frame']: np.array(f['state']) for f in T['frames']}
-    t, rec, tru, seen_out, psi_err, std = [], [], [], [], [], []
+    t, rec, tru, seen_out, psi_err = [], [], [], [], []
     for f in R['frames']:
         sr = np.array(f['state']); stt = tf[f['frame']]
         m, dpsi = align(sr, stt)
@@ -264,13 +276,12 @@ def aligned(R, T):
             sa[1 + 3 * g:4 + 3 * g] = np.roll(stt[1 + 3 * g:4 + 3 * g], -m)
         seen = np.array(f['observed_sections'], bool)
         t.append(f['t']); rec.append(sr); tru.append(sa); psi_err.append(dpsi)
-        seen_out.append(seen[:, len(seen[0]) // 2:].mean(1)); std.append(f['std'])
-    return (np.array(t), np.array(rec), np.array(tru), np.array(seen_out),
-            np.array(psi_err), np.array(std))
+        seen_out.append(seen[:, len(seen[0]) // 2:].mean(1))
+    return np.array(t), np.array(rec), np.array(tru), np.array(seen_out), np.array(psi_err)
 
 
-def fig_timeseries(R, T):
-    t, rec, tru, so, pe, std = aligned(R, T)
+def fig_timeseries(R, T, first):
+    t, rec, tru, so, _ = aligned(R, T)
     fig, axs = plt.subplots(4, 1, figsize=(13, 9), sharex=True)
     for b in range(3):
         axs[0].plot(t, tru[:, 4 + b], '-', color=C_B[b], lw=1, alpha=0.6)
@@ -282,23 +293,23 @@ def fig_timeseries(R, T):
         vis = so[:, b] >= 0.15
         axs[3].fill_between(t, b + 0.1, b + 0.9, where=vis, color=C_B[b], alpha=0.7, step='mid')
     axs[0].set_ylabel('挥舞 1 阶\n叶尖幅值 (m)'); axs[0].legend(ncol=3, fontsize=8, loc='upper right')
-    axs[0].set_title('点 = 重建，线 = 真值（叶片 1 注入 +0.6 m 气动不平衡）')
+    axs[0].set_title('点 = 重建，线 = 真值')
     axs[1].set_ylabel('摆振 1 阶\n叶尖幅值 (m)')
     axs[2].set_ylabel('桨距 (°)')
     axs[3].set_yticks([0.5, 1.5, 2.5]); axs[3].set_yticklabels(['叶1', '叶2', '叶3'])
     axs[3].set_ylabel('外侧被观测'); axs[3].set_xlabel('时间 (s)')
-    axs[3].axvline(t[50], color='k', ls='--', lw=0.8); axs[3].text(t[50] + 0.1, 2.95, '第一圈结束(先验建立)', fontsize=8, va='top')
+    axs[3].axvline(t[first], color='k', ls='--', lw=0.8); axs[3].text(t[first] + 0.1, 2.95, '第一圈结束(先验建立)', fontsize=8, va='top')
     for ax in axs:
         ax.grid(alpha=.3)
     save(fig, 'fig7_timeseries.png')
 
 
 # ── 图 8 误差沿展向：观测区 vs 推断区 ─────────────────────────
-def fig_span_error(rotor, R, T):
+def fig_span_error(rotor, R, T, first):
     tf = {f['frame']: np.array(f['state']) for f in T['frames']}
     S = len(rotor.tpl.r)
     e_obs = [[] for _ in range(S)]; e_inf = [[] for _ in range(S)]
-    for f in R['frames'][50:]:
+    for f in R['frames'][first:]:
         sr = np.array(f['state']); stt = tf[f['frame']]; m, _ = align(sr, stt)
         sa = stt.copy(); sa[0] = stt[0] + 120 * m
         for g in range(4):
@@ -321,14 +332,14 @@ def fig_span_error(rotor, R, T):
     ax.set_xlabel('展向半径 r (m)'); ax.set_ylabel('截面网格误差 (cm)'); ax.grid(alpha=.3)
     ax2 = ax.twinx(); ax2.bar(r, 100 * fo, width=1.0, color='gray', alpha=0.2)
     ax2.set_ylabel('该截面被观测的帧占比 (%)', color='gray')
-    ax.legend(loc='upper left'); ax.set_title('误差沿展向分布（20 s 自测，跳过第一圈）')
+    ax.legend(loc='upper left'); ax.set_title('误差沿展向分布（跳过第一圈）')
     save(fig, 'fig8_span_error.png')
 
 
 # ── 图 9 不平衡识别 ───────────────────────────────────────────
-def fig_imbalance(R, T):
+def fig_imbalance(R, T, first):
     t, rec, tru, *_ = aligned(R, T)
-    fr, ft = rec[50:, 4:7], tru[50:, 4:7]
+    fr, ft = rec[first:, 4:7], tru[first:, 4:7]
     dr, dt = fr.mean(0) - fr.mean(), ft.mean(0) - ft.mean()
     fig, ax = plt.subplots(figsize=(6, 3.6))
     x = np.arange(3)
@@ -339,52 +350,42 @@ def fig_imbalance(R, T):
                 weight='bold')
         ax.text(x[i] - 0.18, dt[i] / 2, '%+.3f' % dt[i], ha='center', va='center', fontsize=9)
     ax.set_xticks(x); ax.set_xticklabels(['叶片 1', '叶片 2', '叶片 3']); ax.axhline(0, color='k', lw=0.6)
-    ax.set_ylabel('平均挥舞 − 三叶均值 (m)'); ax.set_title('气动不平衡识别（叶片 1 注入 +0.6 m）'); ax.legend()
+    ax.set_ylabel('平均挥舞 − 三叶均值 (m)'); ax.set_title('气动不平衡识别（跳过第一圈）'); ax.legend()
     save(fig, 'fig9_imbalance.png')
 
 
-# ── 图 10 调试历程（消融）─────────────────────────────────────
-def fig_ablation():
-    # 数值来自开发过程中 6 s 自测集上的逐版评分记录(见算法说明 §9)
-    steps = ['基线', '+周期\n物理先验', '+轮廓加密\n外侧更新', '+先验\n二次型', '+包络轮廓\n分位数分割', '+可观性\n门控']
-    obs = [6.7, 4.3, 3.6, 4.2, 3.3, 3.0]
-    tipmax = [9.19, 8.78, 8.57, 9.19, 6.10, 1.95]
-    tipmean = [1.72, 1.60, 1.58, 1.56, 1.32, 0.78]
-    fig, ax = plt.subplots(figsize=(11, 3.8))
-    x = np.arange(len(steps))
-    ax.bar(x - 0.2, tipmean, 0.4, color=C_INF, label='推断区叶尖误差 平均 (m)')
-    ax.bar(x + 0.2, tipmax, 0.4, color='#F6C08A', label='推断区叶尖误差 最大 (m)')
-    ax.set_xticks(x); ax.set_xticklabels(steps, fontsize=9); ax.set_ylabel('m')
-    ax2 = ax.twinx(); ax2.plot(x, obs, 'o-', color=C_OBS, label='观测区网格误差 平均 (cm)')
-    ax2.set_ylabel('cm', color=C_OBS); ax2.set_ylim(0, 8)
-    h1, l1 = ax.get_legend_handles_labels(); h2, l2 = ax2.get_legend_handles_labels()
-    ax.legend(h1 + h2, l1 + l2, fontsize=8, loc='upper right'); ax.grid(alpha=.3, axis='y')
-    ax.set_title('逐步改进的效果（6 s 自测集）')
-    save(fig, 'fig10_ablation.png')
-
-
 # ── 图 11 三维预览帧 ──────────────────────────────────────────
-def fig_preview():
-    p = os.path.join(OUT, 'preview.mp4')
-    if not os.path.exists(p):
-        print('   (跳过 fig11：先运行 preview.py)'); return
-    ims = [cv2.cvtColor(read_frame(p, k), cv2.COLOR_BGR2RGB) for k in (60, 75, 92)]
+def fig_preview(p):
+    ks = (60, 75, 92)
+    if not os.path.exists(p) or cv2.VideoCapture(p).get(cv2.CAP_PROP_FRAME_COUNT) <= ks[-1]:
+        print('   (跳过 fig11：需要 preview.py 生成的 preview.mp4，至少 %d 帧)' % (ks[-1] + 1)); return
+    ims = [cv2.cvtColor(read_frame(p, k), cv2.COLOR_BGR2RGB) for k in ks]
     fig, axs = plt.subplots(1, 3, figsize=(15, 4.2))
-    for ax, im, k in zip(axs, ims, (60, 75, 92)):
+    for ax, im, k in zip(axs, ims, ks):
         ax.imshow(im); ax.set_xticks([]); ax.set_yticks([]); ax.set_title('第 %d 帧' % k)
     save(fig, 'fig11_preview.png')
 
 
-def main():
+def main(argv=None):
+    global DATA, FIG
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--data', required=True, help='合成输入目录(C1~C3.mp4、cameras.json、truth.json)')
+    ap.add_argument('--recon', required=True, help='该输入的重建结果 recon.json')
+    ap.add_argument('--out', required=True, help='插图输出目录')
+    args = ap.parse_args(argv)
+    DATA, FIG = args.data, args.out
+    os.makedirs(FIG, exist_ok=True)
     meta = load_json(os.path.join(DATA, 'cameras.json'))
     rotor = Rotor(TurbineConfig.from_dict(meta['turbine']))
     cams = [Camera.from_dict(d) for d in meta['cameras']]
-    R = load_json(os.path.join(OUT, 'recon.json'))
+    R = load_json(args.recon)
     T = load_json(os.path.join(DATA, 'truth.json'))
+    first = first_turn(R, T)
     print('生成插图 →', FIG)
     fig_pipeline(); fig_blade_model(rotor); fig_state_effect(rotor); fig_coverage(rotor)
-    fig_inputs(rotor, cams, R); fig_envelope(rotor, cams, T); fig_timeseries(R, T)
-    fig_span_error(rotor, R, T); fig_imbalance(R, T); fig_ablation(); fig_preview()
+    fig_inputs(rotor, cams, R, first); fig_envelope(rotor, cams, T); fig_timeseries(R, T, first)
+    fig_span_error(rotor, R, T, first); fig_imbalance(R, T, first)
+    fig_preview(os.path.join(os.path.dirname(args.recon), 'preview.mp4'))
 
 
 if __name__ == '__main__':

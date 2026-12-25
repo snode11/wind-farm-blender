@@ -6,24 +6,47 @@ opens, or passes a neighboring truth.json to a legacy display/solver loader.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path, PurePosixPath
 import shutil
+import sys
 import tempfile
 import zipfile
 
 import numpy as np
 
 try:
-    from . import model
     from .surface_texture import CHART_VERSION, UNKNOWN, CONFLICT, array_sha256, atlas_binding
 except ImportError:
-    import model
     from surface_texture import CHART_VERSION, UNKNOWN, CONFLICT, array_sha256, atlas_binding
 
 SCHEMA = 'blade-recon-surface.v1'
 MAX_ASSET_BYTES = 256*1024*1024
+# A package names the SHA-256 of the forward model that displays it. The
+# extension accepts only its own bundled file, so packages bind to that file.
+DISPLAY_MODEL = (Path(__file__).resolve().parents[1]
+                 /'blender_frontend/wfrl_blender/_vendor/blade_recon/model.py')
+
+
+def _load_display_model():
+    name = '_blade_recon_display_model'
+    loaded = sys.modules.get(name)
+    if loaded is not None and loaded.__file__ == str(DISPLAY_MODEL):
+        return loaded                               # flat and package imports share one module
+    spec = importlib.util.spec_from_file_location(name,DISPLAY_MODEL)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module                      # dataclass creation looks the module up
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        del sys.modules[name]
+        raise
+    return module
+
+
+model = _load_display_model()
 
 
 def sha256(path):
@@ -70,6 +93,9 @@ def _recon_config(recon):
     if not isinstance(recon,dict) or not isinstance(recon.get('turbine'),dict):
         raise ValueError('invalid explicit reconstruction object')
     raw=recon['turbine']
+    # The display model has no healthy loft and would silently ignore these.
+    if {'healthy_template','healthy_template_sha256'} & raw.keys():
+        raise ValueError('surface packages support only the analytic blade template')
     for name,minimum,maximum in [('n_sections',2,4096),('n_ring',4,1024)]:
         value=raw.get(name,getattr(model.TurbineConfig(),name))
         if type(value) is not int or not minimum<=value<=maximum:
@@ -165,7 +191,7 @@ def write_surface_package(output_dir, recon_path, arrays, sources, summary, *,
                 camera='C: OpenCV x right,y down,z forward',pixel='original integer centers; no crop/resize',
                 q=['(r-hub_radius)/(tip_radius-hub_radius)','perimeter turns'],uv=['q1 modulo 1','q0']),
             recon=_record(root/'recon.json',root),recon_sha256=hashlib.sha256(raw).hexdigest(),
-            model_sha256=sha256(model.__file__),model_identity='unchanged blade_recon/model.py v0.1',
+            model_sha256=sha256(model.__file__),model_identity='wfrl_blender/_vendor/blade_recon/model.py',
             topology_sha256=array_sha256(rotor.tpl.faces()),template_config=recon['turbine'],
             template_xi_sha256=array_sha256(rotor.tpl.xi),uv_sha256=array_sha256(arrays['uv']),
             atlas_shape=list(arrays['support_status'].shape[1:]),
