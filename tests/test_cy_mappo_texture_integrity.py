@@ -264,7 +264,7 @@ def prepared_source(tmp_path, monkeypatch):
         for name in names:
             path = root / directory / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text('# model fixture\n')
+            path.write_text(f'# {directory} fixture\n')
     monkeypatch.setattr(texture, 'ROOT', root)
     monkeypatch.setattr(texture, 'compatibility', lambda original, source_model, texture_model, vendor_model, *args:
         {'source_model': texture.record(source_model), 'texture_model': texture.record(texture_model),
@@ -273,26 +273,34 @@ def prepared_source(tmp_path, monkeypatch):
     Image.fromarray(np.zeros((4, 8, 3), np.uint8)).save(rgb)
     mask = tmp_path / 'mask.png'
     Image.fromarray(np.zeros((4, 8), np.uint8)).save(mask)
-    original, calibration = [], []
+    original, calibration, bundle = [], [], []
     for k in range(601):
         fields = dict(frame=k, t=k/10, sim_t=117+k/10, blender_frame=1+6*k,
                       T_world_from_model=np.eye(4).tolist())
-        old_cameras, cameras = [], []
+        saved, cameras, inputs = [], [], []
         for name in texture.CAMERA_NAMES:
-            old_cameras.append(dict(camera=name, rgb_sha256=texture.digest(rgb), mask_sha256=texture.digest(mask)))
-            cameras.append(dict(name=name, W=8, H=4, K=np.eye(3).tolist(), T_cv_from_world=np.eye(4).tolist()))
+            common = dict(name=name, W=8, H=4, K=np.eye(3).tolist())
+            cameras.append(dict(common, T_cv_from_world=np.eye(4).tolist()))
+            model = dict(common, T_cv_from_model=np.eye(4).tolist())
+            saved.append(dict(model, camera=name, rgb_sha256=texture.digest(rgb), mask_sha256=texture.digest(mask)))
+            inputs.append(dict(model, rgb=f'{name}/{k:06d}.png', mask=f'masks/{name}/{k:06d}.png'))
             for prefix, image in ((name, rgb), ('masks/' + name, mask)):
                 path = source / 'input' / prefix / f'{k:06d}.png'
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(image.read_bytes())
-        original.append(dict(fields, state=[0.], observed_sections=[], cameras=old_cameras))
+        original.append(dict(fields, state=[0.], observed_sections=[], cameras=saved,
+                             reconstruction_valid=k not in (116, 412)))
+        bundle.append(dict(frame=k, t=k/10, cameras=inputs))
         calibration.append(dict(fields, cameras=cameras))
-    texture.write_json(source / 'reconstruction/recon.json', dict(frames=original, turbine={}, source={}))
+    texture.write_json(source / 'reconstruction/recon.json', dict(frames=original, turbine={}, source={},
+                                                                fps=9.999999999999858, input_access_log=[]))
+    texture.write_json(source / 'input/input_bundle.json', dict(frames=bundle, turbine={}))
     texture.write_json(source / 'input/calibration.json', dict(frames=calibration, turbine={}))
     texture.write_json(source / 'reconstruction/solver_manifest.json', dict(
         calibration_sha256=texture.digest(source / 'input/calibration.json'),
+        input_bundle_sha256=texture.digest(source / 'input/input_bundle.json'),
         algorithm_sources={'model.py': {'sha256': texture.digest(
-            root / 'blender_frontend/wfrl_blender/_vendor/blade_recon/model.py')}}))
+            root / 'blade_recon/model.py')}}))
     texture.write_json(source / 'input/capture_report.json', {'model_config': {}})
     (source / 'REPORT.md').write_text('source evidence\n')
     return NS(source=source, output=out, atlas_dr=.05, atlas_cols=8)
@@ -311,9 +319,30 @@ def test_preparation_hashes_the_json_snapshot_actually_used(prepared_source, mon
     monkeypatch.setattr(texture, 'read_json', replace_after_parse)
     texture.prepare(args)
     report = read(args.output / 'source_integrity.json')
-    bundle = read(args.output / 'input/input_bundle.json')
+    bundle = args.output / 'input/input_bundle.json'
     assert report['source_files']['input/calibration.json']['sha256'] == original_hash
-    assert bundle['provenance']['calibration']['sha256'] == original_hash
+    assert report['source_files']['input/calibration.json']['sha256'] == read(
+        args.source / 'reconstruction/solver_manifest.json')['calibration_sha256']
+    assert bundle.read_bytes() == (args.source / 'input/input_bundle.json').read_bytes()
+    assert read(args.output / 'recon.json') == {**read(args.source / 'reconstruction/recon.json'), 'fps': 10.0}
+
+
+@pytest.mark.parametrize('field', ['T_cv_from_model', 'name', 'camera', 't'])
+def test_preparation_rejects_mismatched_camera_or_clock(prepared_source, field):
+    args = prepared_source
+    path = args.source / 'reconstruction/recon.json'
+    data = texture.read_json(path)
+    first = data['frames'][0]
+    if field == 't':
+        first['t'] += 2e-9
+    elif field == 'T_cv_from_model':
+        first['cameras'][0][field][0][3] += 1e-12
+    else:
+        first['cameras'][0][field] = 'other'
+    texture.write_json(path, data)
+    with pytest.raises(ValueError, match='clock' if field == 't' else 'camera'):
+        texture.prepare(args)
+    assert not args.output.exists()
 
 
 def test_preparation_keeps_validated_images_when_source_changes_later(prepared_source, monkeypatch):

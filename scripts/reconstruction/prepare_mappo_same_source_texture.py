@@ -2,7 +2,7 @@
 """Derive MAPPO appearance atlases from frozen RGB/masks and saved geometry.
 
 This does not run a geometry optimizer or FAST.Farm. Every camera is an explicit
-per-frame MODEL -> CV transform. Historical diagnostics and source hashes are
+per-frame MODEL -> CV transform. The solver input bundle and saved diagnostics are
 retained. Run with blade_recon/.venv-trial/bin/python (numpy, cv2 and scipy).
 """
 from __future__ import annotations
@@ -25,8 +25,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'blender_frontend'), str(ROOT)]
-DEFAULT_SOURCE = ROOT / "outputs/blade-recon-mappo-two-camera-20261004-a02"
-DEFAULT_OUTPUT = ROOT / "outputs/mappo-same-source-texture-20261007-a01/data"
+DEFAULT_SOURCE = ROOT / "outputs/mappo-two-camera-13state-20261225-a03"
+DEFAULT_OUTPUT = ROOT / "outputs/mappo-same-source-texture-20261225-a01/data"
 DEFAULT_ASSET = ROOT / "blender_frontend/wfrl_blender/assets/blade_recon_mappo_tex"
 CAMERA_NAMES = ["T1Down", "NacelleT1"]
 
@@ -143,6 +143,11 @@ def load_module(name, path):
     return module
 
 
+def bit_identical(left, right):
+    return (left.shape == right.shape and left.dtype == right.dtype
+            and np.array_equal(left, right) and left.tobytes() == right.tobytes())
+
+
 def compatibility(source_recon, source_model, texture_model, vendor_model, atlas_path, dr, cols):
     modules = [load_module("_mappo_model_" + name, path) for name, path in
                (("source", source_model), ("texture", texture_model), ("vendor", vendor_model))]
@@ -155,29 +160,29 @@ def compatibility(source_recon, source_model, texture_model, vendor_model, atlas
     for label, rotor in zip(("texture", "vendor"), rotors[1:]):
         checks = {}
         for key in ("r", "foils", "chord", "twist"):
-            checks[key + "_bit_identical"] = np.array_equal(getattr(rotors[0].tpl, key), getattr(rotor.tpl, key))
-        checks["faces_bit_identical"] = np.array_equal(rotors[0].tpl.faces(), rotor.tpl.faces())
+            checks[key + "_bit_identical"] = bit_identical(getattr(rotors[0].tpl, key), getattr(rotor.tpl, key))
+        checks["faces_bit_identical"] = bit_identical(rotors[0].tpl.faces(), rotor.tpl.faces())
         vertices_equal, axes_equal, vmax, amax = True, True, 0.0, 0.0
         for frame in source_recon["frames"]:
             state = np.asarray(frame["state"], float)
             vertices, axes = rotors[0].forward(state)
             actual_v, actual_a = rotor.forward(state)
-            vertices_equal &= np.array_equal(vertices, actual_v)
-            axes_equal &= np.array_equal(axes, actual_a)
+            vertices_equal &= bit_identical(vertices, actual_v)
+            axes_equal &= bit_identical(axes, actual_a)
             vmax = max(vmax, float(np.max(np.abs(vertices - actual_v))))
             amax = max(amax, float(np.max(np.abs(axes - actual_a))))
         checks.update(vertices_bit_identical=bool(vertices_equal), axes_bit_identical=bool(axes_equal),
                       maximum_vertex_difference_m=vmax, maximum_axis_difference_m=amax,
-                      samples_checked=len(source_recon["frames"]), compared_to="original solver model")
+                      samples_checked=len(source_recon["frames"]), compared_to="solver model")
         if not all(v for k, v in checks.items() if k.endswith("_bit_identical")):
             raise ValueError(label + " model differs numerically from saved geometry")
         details.append({"model": label, **checks})
     atlas_module = load_module("_mappo_atlas", atlas_path)
     atlases = [atlas_module.Atlas(r.tpl, dr=dr, n_cols=cols) for r in rotors]
     uv = [a.corner_uv(r.tpl.faces()).astype(np.float32) for a, r in zip(atlases, rotors)]
-    if not all(np.array_equal(uv[0], u) for u in uv[1:]):
+    if not all(bit_identical(uv[0], u) for u in uv[1:]):
         raise ValueError("texture and vendor corner UV contracts differ")
-    return {"configuration": "legacy analytic model; no healthy_template declared",
+    return {"configuration": "analytic rotor model",
             "source_model": modules[0]._source_identity, "texture_model": modules[1]._source_identity,
             "vendor_model": modules[2]._source_identity, "models": details,
             "uv_float32_bit_identical": True, "atlas": atlases[0].meta()}
@@ -197,11 +202,10 @@ def _prepare(args, final_output):
         raise ValueError("source model configuration differs across source records")
     if identities[inp / "calibration.json"]['sha256'] != solver["calibration_sha256"]:
         raise ValueError(f'{inp / "calibration.json"}: dynamic calibration identity changed')
-    # The bundled display model holds the exact bytes of the original solver model.
     vendor_model = ROOT / "blender_frontend/wfrl_blender/_vendor/blade_recon/model.py"
-    original_model = vendor_model
+    original_model = ROOT / "blade_recon/model.py"
     if digest(original_model) != solver["algorithm_sources"]["model.py"]["sha256"]:
-        raise ValueError("relocated original solver model hash differs")
+        raise ValueError("blade_recon/model.py differs from solver manifest")
     engine = out / "engine/blade_recon"
     for path in sorted((ROOT / "blade_recon").glob("*.py")):
         preserve_copy(path, engine / path.name)
@@ -211,38 +215,47 @@ def _prepare(args, final_output):
         raise ValueError(f'{original_model}: loaded solver model hash differs')
     checks['texture_model']['source_path'] = str(final_output / 'engine/blade_recon/model.py')
     write_json(out / "model_compatibility.json", checks)
-    derived = copy.deepcopy(original)
     input_root = out / "input"
-    frames, source_files, access_log = [], {}, []
+    bundle_path = inp / "input_bundle.json"
+    bundle = read_json(bundle_path, identities=identities)
+    if (identities[bundle_path]["sha256"] != solver["input_bundle_sha256"]
+            or bundle["turbine"] != original["turbine"] or len(bundle["frames"]) != 601):
+        raise ValueError(f"{bundle_path}: solver input identity mismatch")
+    preserve_copy(bundle_path, input_root / bundle_path.name, expected_sha256=solver["input_bundle_sha256"])
+    source_files = {}
     orthogonal_max = 0.0
     copy_modes = set()
-    for k, (saved, cal, new) in enumerate(zip(original["frames"], calibration["frames"], derived["frames"])):
-        for key, expected in (("frame", k), ("t", k / 10), ("sim_t", 117 + k / 10), ("blender_frame", 1 + 6 * k)):
-            if abs(saved[key] - expected) > 1e-8 or abs(cal[key] - expected) > 1e-8:
-                raise ValueError("source clock mismatch at " + str(k))
-        if not np.array_equal(saved["T_world_from_model"], cal["T_world_from_model"]):
+    for k, (saved, cal, row) in enumerate(zip(original["frames"], calibration["frames"], bundle["frames"])):
+        for frame in (saved, cal, row):
+            if (type(frame["frame"]) is not int or frame["frame"] != k
+                    or type(frame["t"]) not in (int, float) or abs(frame["t"] - k / 10) > 1e-9):
+                raise ValueError(f"source clock mismatch at {k}")
+        for frame in (saved, cal):
+            if (type(frame["blender_frame"]) is not int or frame["blender_frame"] != 1 + 6 * k
+                    or abs(frame["sim_t"] - (117 + k / 10)) > 1e-9):
+                raise ValueError(f"source timeline mismatch at {k}")
+        if saved["T_world_from_model"] != cal["T_world_from_model"]:
             raise ValueError("source model transform mismatch")
-        if [c["camera"] for c in saved["cameras"]] != CAMERA_NAMES or [c["name"] for c in cal["cameras"]] != CAMERA_NAMES:
-            raise ValueError("source camera identities/order mismatch")
-        new["source_camera_diagnostics"] = copy.deepcopy(saved["cameras"])
-        new["cameras"] = []
-        cc = []
-        for old_camera, camera in zip(saved["cameras"], cal["cameras"]):
-            transform = np.asarray(camera["T_cv_from_world"], float)
+        if any([c["name"] for c in f["cameras"]] != CAMERA_NAMES for f in (saved, cal, row)):
+            raise ValueError(f"source camera identities/order mismatch at {k}")
+        for camera, calibration_camera, declared in zip(saved["cameras"], cal["cameras"], row["cameras"]):
+            name = camera["name"]
+            # Calibration expresses MODEL -> CV in T_cv_from_world.
+            if (camera["camera"] != name or any(camera[key] != calibration_camera[key]
+                    or camera[key] != declared[key] for key in ("W", "H", "K"))
+                    or camera["T_cv_from_model"] != calibration_camera["T_cv_from_world"]
+                    or camera["T_cv_from_model"] != declared["T_cv_from_model"]):
+                raise ValueError(f"source camera calibration mismatch at {k}: {name}")
+            transform = np.asarray(camera["T_cv_from_model"], float)
             orthogonal_max = max(orthogonal_max, float(np.max(np.abs(transform[:3, :3] @ transform[:3, :3].T - np.eye(3)))))
-            mapped = {key: copy.deepcopy(camera[key]) for key in ("name", "W", "H", "K")}
-            # Historical key says "world", but calibration/source documentation
-            # explicitly identifies these matrices as MODEL -> CV. No multiply,
-            # static approximation, orthogonalization or field inference occurs.
-            mapped["T_cv_from_model"] = copy.deepcopy(camera["T_cv_from_world"])
-            new["cameras"].append(copy.deepcopy(mapped))
-            for field, role, prefix, hash_key in (("rgb", "RGB", camera["name"], "rgb_sha256"),
-                    ("mask", "RGB_derived_mask", "masks/" + camera["name"], "mask_sha256")):
-                relative = prefix + "/%06d.png" % k
+            for field, prefix in (("rgb", name), ("mask", "masks/" + name)):
+                relative = f"{prefix}/{k:06d}.png"
+                if declared[field] != relative:
+                    raise ValueError(f"solver input path mismatch: {relative}")
                 path = inp / relative
                 raw = path.read_bytes()
                 identity = record(path, raw)
-                if identity["sha256"] != old_camera[hash_key]:
+                if identity["sha256"] != camera[field + "_sha256"]:
                     raise ValueError("saved RGB/mask hash mismatch: " + str(path))
                 try:
                     mode = cv2.IMREAD_COLOR if field == 'rgb' else cv2.IMREAD_GRAYSCALE
@@ -255,32 +268,13 @@ def _prepare(args, final_output):
                 copy_modes.add(preserve_copy(path, input_root / relative,
                                              expected_sha256=identity['sha256']))
                 source_files[relative] = identity
-                access_log.append({"path": relative, "role": role, "sha256": identity["sha256"], "bytes": identity["size_bytes"]})
-                mapped[field] = relative
-            cc.append(mapped)
-        frames.append({"frame": k, "t": k / 10, "cameras": cc})
-        for key in ("state", "observed_sections", "t", "sim_t", "blender_frame", "T_world_from_model"):
-            if saved[key] != new[key]:
-                raise ValueError("derived data changed saved geometry/time: " + key)
-    manifest = {"schema": "blade-surface-input.v1", "extrinsic_from_frame": "model",
-        "pixel_coordinates": "original_image_pixel_centers", "color_order": "RGB",
-        "turbine": original["turbine"], "frames": frames,
-        "provenance": {"purpose": "same-source appearance postprocess; saved geometry unchanged",
-                       "source_run": str(source), "calibration": identities[inp / "calibration.json"],
-                       "extrinsics": "historical T_cv_from_world is documented MODEL->CV; renamed without modifying numeric values"}}
-    write_json(input_root / "input_bundle.json", manifest)
-    access_log.insert(0, {"path": "input_bundle.json", "role": "input_manifest",
-        "sha256": digest(input_root / "input_bundle.json"), "bytes": (input_root / "input_bundle.json").stat().st_size})
-    derived["input_access_log"] = access_log
-    derived["source"]["same_source_texture_adaptation"] = {"input_bundle_sha256": digest(input_root / "input_bundle.json"),
-        "original_recon_sha256": identities[source / "reconstruction/recon.json"]['sha256'],
-        "policy": "original states/time/coverage untouched; cameras normalized from original dynamic calibration; diagnostics retained"}
-    write_json(out / "recon.json", derived)
+    # The playback clock is exact once every saved timestamp has passed validation.
+    write_json(out / "recon.json", {**original, "fps": 10.0})
     identities[source / 'REPORT.md'] = record(source / 'REPORT.md')
     sources = {str(p.relative_to(source)): identity for p, identity in identities.items()}
     report = {"status": "PREPARED", "source_run": str(source), "source_files": sources,
         "input_files": source_files, "input_file_count": len(source_files), "input_copy_modes": sorted(copy_modes),
-        "original_source_paths_relocated": "original solver root missing; bundled _vendor/blade_recon/model.py verified with original declared SHA256",
+        "solver_model_sha256_verified": True, "playback_fps": 10.0,
         "original_states_and_observed_sections_preserved": True, "original_time_and_model_transforms_preserved": True,
         "cameras": CAMERA_NAMES, "samples": 601, "dynamic_camera_matrices": 1202,
         "dynamic_transform_values_preserved": True, "rotation_orthogonality_max_absolute_error": orthogonal_max,
@@ -364,7 +358,7 @@ def _package(args, out, report_output):
     if not texture["input_contract"]["reconstruction_input_provenance_checked"]:
         raise ValueError("texture input hashes were not checked")
     quality = {"status": "GENERATED_SAME_SOURCE", "blades": stats,
-        "geometry_precision_status": "NOT_ACCEPTED", "color_policy": "RGB converted to gray by unchanged texture engine; original render is Workbench material color",
+        "geometry_precision_status": "NOT_ACCEPTED", "color_policy": "Workbench material color converted from RGB to gray",
         "temporal_policy": "one fixed appearance atlas per blade from 601 timestamps; geometry moves/deforms at saved 10Hz samples",
         "unknown_policy": "never sampled texels retain alpha=0; no invented fill", "fusion": texture["params"],
         "visual_inspection": {"status": "NOT_REVIEWED",
@@ -419,10 +413,10 @@ def _package(args, out, report_output):
         file_sources[name] = out / name
     manifest = {"schema": "wfrl.blade-recon-provenance.v1", "source_classification": "SAME_SOURCE_SIMULATION",
         "source_label": "MAPPO同源模拟图像纹理 · T1两相机 · 601样本 · 精度NOT_ACCEPTED",
-        "description": "Offline appearance fusion from the original MAPPO two-camera RGB/masks and unchanged 601 saved reconstruction states.",
+        "description": "MAPPO two-camera appearance fusion uses eligible observations from the 601 saved samples. All states and validity flags are retained.",
         "files": {name: {**record(asset / name), "source_path": str(file_sources[name])} for name in files},
         "model": {"bundled_path": "../../_vendor/blade_recon/model.py", "sha256": integrity["model_compatibility"]["vendor_model"]["sha256"],
-                  "policy": "bit-identical to original source and texture forward model on every saved state"},
+                  "policy": "bit-identical to solver and texture forward models on every saved state"},
         "source_model": integrity["model_compatibility"]["source_model"], "texture_model": integrity["model_compatibility"]["texture_model"],
         "model_compatibility": integrity["model_compatibility"], "source_hashes": integrity["source_files"],
         "source_package_hashes": integrity["source_capture"]["source_hashes"],
@@ -520,7 +514,7 @@ diagnostics = {"frames_checked_by_texture_input_contract": len(set(calibrations_
     "views_by_camera": {c: sum(v["camera"] == c for v in views) for c in ("T1Down", "NacelleT1")},
     "views_by_blade": {str(b): sum(v["blade"] == b for v in views) for b in (1, 2, 3)},
     "projection_checks": checks,
-    "warning_explanation": "existing sample_view rounds/casts invalid UV before masking; invalid UV are excluded and zero-weighted; warnings retained in run log"}
+    "warning_explanation": "sample_view rounds UV before masking. Nonfinite projections must have zero weight."}
 atomic_json.write_text(texture_out.parent / "sampling_diagnostics.json", json.dumps(diagnostics, indent=2) + "\\n")
 '''
     atomic_json.write_text(runner, script)

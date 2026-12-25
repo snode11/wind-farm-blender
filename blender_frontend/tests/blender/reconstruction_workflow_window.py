@@ -42,7 +42,7 @@ OUT = Path(os.environ['WFRL_TEST_OUTPUT']).expanduser().resolve()
 REPORT = OUT / 'reconstruction-workflow-window-validation.json'
 OUT.mkdir(parents=True, exist_ok=True)
 assert not REPORT.exists(), 'Use a new output directory'
-GEOMETRY_SHA256 = '3475e8e43e489076481da2365b3d7179f8667c065ee8dc580486d374c98f616b'
+GEOMETRY_SHA256 = '51fb253e223b1da77cac2c2c6641a078e2196d32d8fefb4446901ce30810f586'
 state = dict(stage=0, checks=[], deadline=time.monotonic() + 480.,
              smooth_view_preference=bpy.context.preferences.view.smooth_view)
 modules = None

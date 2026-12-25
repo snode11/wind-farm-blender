@@ -27,8 +27,8 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.append(str(Path(__file__).resolve().parent))
 import _native
 
-ORIGINAL = ROOT / 'outputs' / 'blade-recon-mappo-two-camera-20261004-a02'
-GEOMETRY_SHA256 = '3475e8e43e489076481da2365b3d7179f8667c065ee8dc580486d374c98f616b'
+ORIGINAL = ROOT / 'outputs' / 'mappo-two-camera-13state-20261225-a03'
+GEOMETRY_SHA256 = '51fb253e223b1da77cac2c2c6641a078e2196d32d8fefb4446901ce30810f586'
 
 
 def sha256(path):

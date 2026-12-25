@@ -4,7 +4,7 @@
 
 当前局部材料点候选在固定独立协议下为 **Patch 2/8、Crack 7/8（87.5%，低于90%门槛）**，跨相机 RGB 对应 **0/264**。`same_material_error_m = null`、`primary_gains = null`，科学状态为 **`FAILED_GATE / NOT_ACCEPTED`**。完整比较、拒绝原因、软件检查和证据限制见[材料点对应实验报告](docs/材料点对应实验报告_2026-10-11.md)。软件运行、原生显示和合成回归不能替代该科学门槛。
 
-外部研究算法未替换前端内置的601样本正式资源；该资源由10维轮廓求解生成，求解源码为 git 提交 `2e75e8ff` 的 `blade_recon/recon.py`。F/G 原始运行输入与冻结产物不在当前工作区或公开分发中，报告只支持所列测量，不能据此声称完整复现；正式结果、安装扩展和独立合成样例须分别核对来源。
+前端内置的601样本资源由本目录的13维轮廓求解生成，启用 `--robust-hidden-flap`，驱动为 [solve_mappo_two_camera.py](../scripts/reconstruction/solve_mappo_two_camera.py)，几何精度状态为 `NOT_ACCEPTED`。F/G 原始运行输入与冻结产物不在当前工作区或公开分发中，报告只支持所列测量，不能据此声称完整复现；正式结果、安装扩展和独立合成样例须分别核对来源。
 
 ## 1. 思路
 
@@ -84,7 +84,7 @@ python preview.py --recon out/new_synth20/recon.json --truth data/new_synth20/tr
 blender 场景.blend --background --python blender_export_cameras.py -- \
         --cams C1 C2 C3 --hub <轮毂对象名> --upwind <上风方向> --out <数据目录>/cameras.json
 #    数据目录放 C1.mp4 C2.mp4 C3.mp4（或 C1/ C2/ C3/ 帧目录）
-python recon.py --data <数据目录> --out <输出目录> [--masks <YOLO掩码根目录>] [--polarity bright] [--refine-edges] [--flap2-prior]
+python recon.py --data <数据目录> --out <输出目录> [--masks <YOLO掩码根目录>] [--polarity bright] [--refine-edges] [--flap2-prior | --robust-hidden-flap]
 
 # 3) 表面纹理（位姿不变，只做纹理）
 python texture.py --data <数据目录> --recon <输出目录>/recon.json \
@@ -101,7 +101,7 @@ blender --python blender_view.py -- --recon <输出目录>/recon.json \
 静态轮廓输入的 YOLO 掩码按 `<masks>/C1/000000.png …` 存放，每帧一张与原图同尺寸的灰度 PNG。读入阈值为 127，二值图用 0 表示背景、255 表示叶片，可合并全部叶片。材料点对应另需核验固定 blade/face/bary 的可见性及同实例描述子支持。
 静态输入使用外部掩码时，重建与纹理命令都须用 `--masks` 指向同一组文件。使用自动分割时，两条命令采用相同极性，默认 `dark`，叶片比天空亮时均选 `--polarity bright`。动态包从清单读取逐帧掩码。
 
-`--refine-edges` 在每帧轮廓解之后，用原灰度图的亚像素边缘再求解一次，适用于固定外形与实际叶片吻合到约 1 px 的情况。外形不符时，该帧保留轮廓解，逐帧结果记录在 `edge_refinement`。`--flap2-prior` 让看不见的叶片按周期先验推算二阶挥舞，不启用时沿用最近观测值。两个开关默认关闭，做法见[算法说明 §7.1](docs/算法说明_三摄视频叶片三维重建_v0.2.md#71-亚像素边缘精修可选)，合成对照与限制见[§12.6](docs/算法说明_三摄视频叶片三维重建_v0.2.md#126-可选开关的合成对照)。
+`--refine-edges` 在每帧轮廓解之后，用原灰度图的亚像素边缘再求解一次，适用于固定外形与实际叶片吻合到约 1 px 的情况。外形不符时，该帧保留轮廓解，逐帧结果记录在 `edge_refinement`。`--flap2-prior` 让看不见的叶片按周期先验推算二阶挥舞，不启用时沿用最近观测值。`--robust-hidden-flap` 用可见叶片的叶尖总挥舞（一阶 + 二阶）推算看不见的叶片：可见数据稳定时按方位角规律推算，数据分散时退回平均挥舞，看不见的叶片二阶挥舞取 0；它与 `--flap2-prior` 不能同时使用。适用于叶片外段只在一小段方位角内可见的相机布置，见[算法说明 §8](docs/算法说明_三摄视频叶片三维重建_v0.2.md#8-周期物理先验)。三个开关默认关闭，精修做法见[算法说明 §7.1](docs/算法说明_三摄视频叶片三维重建_v0.2.md#71-亚像素边缘精修可选)，合成对照与限制见[§12.6](docs/算法说明_三摄视频叶片三维重建_v0.2.md#126-可选开关的合成对照)。
 
 ### 评分模型与样本身份
 

@@ -1,12 +1,12 @@
 {
-  "configuration": "legacy analytic model; no healthy_template declared",
+  "configuration": "analytic rotor model",
   "source_model": {
     "source_path": "/Users/eason/Desktop/wfcrl/wind farm RL/blade_recon/model.py",
-    "sha256": "9253fdfb7bb1e76790129511a24b98311c08c7c14a2a54b0c012d260842b888c",
-    "size_bytes": 10311
+    "sha256": "427e6073d21b8c68f8ceaea44f7177ce3a761bbe5faa3fa9c65ad4643b74967c",
+    "size_bytes": 15287
   },
   "texture_model": {
-    "source_path": "/Users/eason/Desktop/wfcrl/wind farm RL/outputs/mappo-same-source-texture-20261007-a01/data/engine/blade_recon0.2/model.py",
+    "source_path": "/Users/eason/Desktop/wfcrl/wind farm RL/outputs/mappo-same-source-texture-20261225-a01/data/engine/blade_recon/model.py",
     "sha256": "427e6073d21b8c68f8ceaea44f7177ce3a761bbe5faa3fa9c65ad4643b74967c",
     "size_bytes": 15287
   },
@@ -28,7 +28,7 @@
       "maximum_vertex_difference_m": 0.0,
       "maximum_axis_difference_m": 0.0,
       "samples_checked": 601,
-      "compared_to": "original solver model"
+      "compared_to": "solver model"
     },
     {
       "model": "vendor",
@@ -42,7 +42,7 @@
       "maximum_vertex_difference_m": 0.0,
       "maximum_axis_difference_m": 0.0,
       "samples_checked": 601,
-      "compared_to": "original solver model"
+      "compared_to": "solver model"
     }
   ],
   "uv_float32_bit_identical": true,

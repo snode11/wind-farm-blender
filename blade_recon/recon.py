@@ -449,12 +449,46 @@ class RLS:
         return float(h @ self.th), float(np.sqrt(max(h @ self.P @ h, 0.0)))
 
 
+class TipFlapPrior:
+    """Fit visible tip flap with decaying observations and a fixed Gaussian prior."""
+
+    MU = (3.0, 0.0, 0.0, 0.0)
+    STD = (3.0, 0.5, 1.0, 1.0)
+    LAM, SCATTER_WEIGHT, SCATTER_STD, ITERATIONS = 0.99, 10, 0.1, 5
+
+    def __init__(self):
+        self.A = np.zeros((4, 4))
+        self.v = np.zeros(4)
+        self.yy = self.n = 0.0
+        self.n_upd = 0
+        self.th = np.array(self.MU)
+        self.L = np.diag(1.0 / np.square(self.STD))
+        self.s2 = self.SCATTER_STD ** 2
+
+    def update(self, h, y, w=1.0):
+        h = np.asarray(h, float)
+        self.A = self.LAM * self.A + w * np.outer(h, h)
+        self.v = self.LAM * self.v + w * h * y
+        self.yy = self.LAM * self.yy + w * y * y
+        self.n = self.LAM * self.n + w
+        self.n_upd += 1
+        for _ in range(self.ITERATIONS):
+            self.th = np.linalg.solve(self.A / self.s2 + self.L, self.v / self.s2 + self.L @ self.MU)
+            ss = self.yy - 2 * self.th @ self.v + self.th @ self.A @ self.th
+            self.s2 = (self.SCATTER_WEIGHT * self.SCATTER_STD ** 2 + max(0.0, ss)) / (self.SCATTER_WEIGHT + self.n)
+
+    def predict(self, h):
+        h = np.asarray(h, float)
+        variance = h @ np.linalg.solve(self.A / self.s2 + self.L, h)
+        return float(h @ self.th), math.sqrt(max(0.0, variance))
+
+
 class PhysPrior:
     """周期物理先验 —— 只用"看得见"的叶片拟合，给看不见的叶片按自己的方位角推算：
         挥舞 flap_b = F0 + F1·cos(ψ_b) + o_b      (平均推力 + 风切变 1P + 逐叶偏置/气动不平衡)
         摆振 edge_b = E0 + Es·sin(ψ_b) + Ec·cos(ψ_b)  (重力 1P，叶片水平时最大)
         桨距 pitch_b = P0 + q_b                    (统一桨距 + 逐叶偏差)
-        二阶挥舞(可选 flap2=True)与一阶同形；不启用时看不见的叶片沿用最近观测值
+        默认二阶挥舞沿用最近观测值；flap2 单独拟合二阶，robust_hidden_flap 拟合两阶之和并将不可见叶片的二阶置零
     逐叶偏置 o_b、q_b 也是拟合量，所以不平衡不会被先验抹平。参数只含叶片 2、3 的偏置，
     叶片 1 的偏置为两者之和取负，Σo_b=0、Σq_b=0 严格成立，不留"公共项 + 偏置"的冗余方向；
     否则遗忘因子会让该方向的协方差无界增长并破坏预测。"""
@@ -462,8 +496,10 @@ class PhysPrior:
     SIG_FLAP, SIG_EDGE, SIG_PITCH, SIG_FLAP2 = 0.4, 0.12, 0.8, 0.3     # 物理先验的残余散布(1σ)
     OFFSET_BASIS = ((-1.0, -1.0), (1.0, 0.0), (0.0, 1.0))  # 叶片 b 的偏置 = 系数 · (o_2, o_3)
 
-    def __init__(self, flap2=False):
-        self.flap = RLS(4); self.edge = RLS(3); self.pitch = RLS(3)
+    def __init__(self, flap2=False, robust_hidden_flap=False):
+        self.robust_hidden_flap = robust_hidden_flap
+        self.flap = TipFlapPrior() if robust_hidden_flap else RLS(4)
+        self.edge = RLS(3); self.pitch = RLS(3)
         self.flap2 = RLS(4) if flap2 else None
         self.flap.th[0] = 3.0
 
@@ -480,7 +516,8 @@ class PhysPrior:
             w_all, w_out = seen[b].mean(), seen[b, outer].mean()
             hf, he, hp = self._h(x[0] + 120 * b, b)
             if w_out >= min_frac:
-                self.flap.update(hf, x[4 + b], w_out)
+                y = x[4 + b] + x[10 + b] if self.robust_hidden_flap else x[4 + b]
+                self.flap.update(hf, y, w_out)
                 self.edge.update(he, x[7 + b], w_out)
                 if self.flap2 is not None:
                     self.flap2.update(hf, x[10 + b], w_out)
@@ -497,11 +534,22 @@ class PhysPrior:
                      (1 + b, self.pitch, hp, self.SIG_PITCH)]
             if self.flap2 is not None:
                 terms.append((10 + b, self.flap2, hf, self.SIG_FLAP2))
+            elif self.robust_hidden_flap and ready:
+                mu[10 + b], sig[10 + b] = 0.0, self.SIG_FLAP2
             for idx, rls, h, s0 in terms:
                 m, sp = rls.predict(h)
                 if ready:
                     mu[idx], sig[idx] = m, math.hypot(s0, sp)
         fitter.mu, fitter.sig = mu, sig
+
+    def set_hidden_flap(self, xp, b, last_obs):
+        if self.flap.n_upd > 6:
+            hf = self._h(xp[0] + 120 * b, b)[0]
+            tip = self.flap.predict(hf)[0]
+        else:
+            tip = last_obs[4 + b] + last_obs[10 + b]
+        xp[4 + b] = np.clip(tip, LB[4 + b], UB[4 + b])
+        xp[10 + b] = 0.0
 
 
 def init_psi(fitter, obs, lo=0.0, hi=120.0, step=2.0, pitch=0.0, flap=3.0, state=None):
@@ -559,8 +607,10 @@ def main():
                     help='无外部掩码时：叶片比天空暗(dark)还是亮(bright)')
     ap.add_argument('--refine-edges', action='store_true',
                     help='轮廓解之后用原灰度图的亚像素边缘再求解一次；残差仍偏大时保留轮廓解')
-    ap.add_argument('--flap2-prior', action='store_true',
-                    help='二阶挥舞也使用周期物理先验；不启用时看不见的叶片沿用最近观测值')
+    flap_options = ap.add_mutually_exclusive_group()
+    flap_options.add_argument('--flap2-prior', action='store_true', help='二阶挥舞也使用周期物理先验')
+    flap_options.add_argument('--robust-hidden-flap', action='store_true',
+                              help='拟合叶尖总挥舞，不可见叶片的二阶挥舞置零')
     ap.add_argument('--texture-observations', default=None,
                     help='声明RGB固定身份侧车；缺省关闭纹理辅助几何')
     ap.add_argument('--texture-weight', type=float, default=1.0,
@@ -594,7 +644,7 @@ def main():
     # states establish motion, temporal predictions and physical priors.
     x_image_prev, image_previous_t = None, None
     x_candidate_prev, candidate_previous_t = None, None
-    phys = PhysPrior(flap2=args.flap2_prior)
+    phys = PhysPrior(flap2=args.flap2_prior, robust_hidden_flap=args.robust_hidden_flap)
     last_obs = np.array([np.nan] + [0.0] * 3 + [np.nan] * 3 + [0.0] * 6)
     last_obs[4:7] = 3.0
     k, t0 = 0, time.time()
@@ -629,7 +679,12 @@ def main():
         x_ref, w_ref, active = None, 0.0, None
         if not has_image:
             x0 = prediction.copy()
-            x, std, res = fitter.solve(obs, x0, x0, w_prior=0.0, max_nfev=2)
+            if args.robust_hidden_flap:
+                active = np.ones(N_STATE, bool)
+                for b in range(3):
+                    phys.set_hidden_flap(x0, b, last_obs)
+                    active[[4 + b, 10 + b]] = False
+            x, std, res = fitter.solve(obs, x0, x0, w_prior=0.0, max_nfev=2, active=active)
             res.reconstruction_status = 'no_observations' if x_prev is None else 'prior_prediction'
         elif x_image_prev is None:                         # 首次有效图像：全局网格搜方位角
             psi0 = init_psi(fitter, obs)
@@ -655,10 +710,13 @@ def main():
             for b in range(3):
                 if n_out[b] < 3:                             # 外侧看不见 → 挥舞/摆振不可观，取推算值
                     active[[4 + b, 7 + b, 10 + b]] = False
-                    xp[4 + b] = fitter.mu[4 + b] if ready else last_obs[4 + b]
                     xp[7 + b] = fitter.mu[7 + b] if ready else last_obs[7 + b]
-                    xp[10 + b] = (fitter.mu[10 + b] if ready and phys.flap2 is not None
-                                  else last_obs[10 + b])
+                    if args.robust_hidden_flap:
+                        phys.set_hidden_flap(xp, b, last_obs)
+                    else:
+                        xp[4 + b] = fitter.mu[4 + b] if ready else last_obs[4 + b]
+                        xp[10 + b] = (fitter.mu[10 + b] if ready and phys.flap2 is not None
+                                      else last_obs[10 + b])
                 if n_all[b] < 3:                             # 整片看不见 → 桨距也取推算值
                     active[1 + b] = False
                     xp[1 + b] = fitter.mu[1 + b] if ready else last_obs[1 + b]
@@ -793,6 +851,13 @@ def main():
         result['params']['edge_refinement'] = dict(REFINE_PARAMS)
     if args.flap2_prior:
         result['params']['flap2_prior_std_m'] = PhysPrior.SIG_FLAP2
+    if args.robust_hidden_flap:
+        result['params']['robust_hidden_flap'] = True
+        result['params']['robust_hidden_flap_params'] = dict(
+            prior_mean_m=TipFlapPrior.MU, prior_std_m=TipFlapPrior.STD, forgetting_factor=TipFlapPrior.LAM,
+            scatter_weight=TipFlapPrior.SCATTER_WEIGHT, scatter_std_m=TipFlapPrior.SCATTER_STD,
+            iterations=TipFlapPrior.ITERATIONS, flap1_std_m=PhysPrior.SIG_FLAP,
+            flap2_std_m=PhysPrior.SIG_FLAP2, hidden_flap2_m=0.0)
     if texture_geometry is not None:
         result['texture_geometry'] = texture_geometry.audit()
         result['params']['texture_weight'] = args.texture_weight
