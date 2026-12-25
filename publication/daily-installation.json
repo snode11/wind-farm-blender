@@ -1,18 +1,11 @@
 {
   "schema": "wfrl.daily-installation.v1",
   "status": "PASS",
-  "version": "0.5.2.1",
-  "extension_version": "0.5.2+1",
-  "installation_kind": "PUBLIC_RELEASE_ARCHIVE",
-  "source_archive": "/Users/eason/Desktop/wfcrl/wind farm RL/publication/blender-0.5.2.1/package/wfrl_blender-0.5.2+1.zip",
-  "archive_sha256": "5966887b490c43d3e9557cfa387bfa09df71bbab65c0e19bdb179223eeb1f0e1",
-  "remote_asset_check": {
-    "source": "GitHub Release snode11/wind-farm-blender v0.5.2.1 的 ZIP 附件元数据和 wfrl_blender-0.5.2+1.zip.sha256 附件",
-    "bytes": 93160891,
-    "digest": "sha256:5966887b490c43d3e9557cfa387bfa09df71bbab65c0e19bdb179223eeb1f0e1",
-    "matches_local_archive": true,
-    "method": "将本地 ZIP 的大小和 SHA-256 与 GitHub 附件元数据比对，并核对 .sha256 附件中的文件名和摘要。未重新下载 ZIP 本体。"
-  },
+  "version": "0.5.2.2",
+  "extension_version": "0.5.2+2",
+  "installation_kind": "LOCAL_WORKSPACE_BUILD",
+  "source_archive": "/Users/eason/Desktop/wfcrl/wind farm RL/publication/blender-0.5.2.2/package/wfrl_blender-0.5.2+2.zip",
+  "archive_sha256": "a5567c37a17cad735eef26dd4f6b181f70e71274f6b1afb4e7722bed6664a6b4",
   "installed_files_checked": 256,
   "file_mismatches": 0,
   "module": "bl_ext.user_default.wfrl_blender",
@@ -25,20 +18,19 @@
   "user_preferences_preserved": true,
   "configuration_files_preserved": 6,
   "preference_fields_preserved": 11,
-  "public_release": true,
-  "same_as_public_archive": true,
+  "public_release": false,
+  "same_as_public_archive": false,
   "matches_source_archive": true,
   "fresh_process_import": "PASS",
-  "native_background_status": "PASS_REGISTRATION_ONLY",
+  "native_background_status": "PASS_REGISTRATION_AND_RECONSTRUCTION",
   "native_window_status": "NOT_RUN",
   "physical_input_status": "NOT_RUN",
   "evidence": {
-    "installation": "publication/blender-0.5.2.1/installation.json"
+    "installation": "publication/blender-0.5.2.2/installation.json"
   },
   "backups": {
-    "previous_extension_and_config": "/Users/eason/Library/Application Support/WFRL/Backups/pre-install-0.5.2.1.vc4xs415"
+    "previous_extension_and_config": "/Users/eason/Library/Application Support/WFRL/Backups/pre-install-0.5.2.2.bOiuM6sC"
   },
-  "limits": "已核对安装文件、Blender 新进程的模块来源、MAPPO、X100 和 T1 Down 合成面板注册，以及 Blender 配置和扩展设置。远端 SHA-256 已核对，ZIP 本体未重新下载。功能、窗口、性能和科学精度需独立验证。",
-  "local_source_archive_available": true,
-  "source_archive_download_url": "https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.1/wfrl_blender-0.5.2%2B1.zip"
+  "limits": "已核对安装文件、Blender 新进程的模块来源、面板注册、同源重建后台回归，以及 Blender 配置和扩展设置。ZIP 未上传到 GitHub Release。窗口、键鼠、性能和科学精度未验证。",
+  "local_source_archive_available": true
 }
