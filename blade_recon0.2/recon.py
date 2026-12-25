@@ -6,7 +6,8 @@ recon.py —— 三路视频 → 逐帧叶片物理状态 → 三维叶片序列
   2. 用 model.Rotor 把状态 x 生成三片叶片网格，按截面算出投影轮廓左右两条边
   3. 双向倒角残差：模型轮廓点落在观测轮廓上(查 DT) + 观测轮廓点被模型轮廓解释(点到折线)
   4. 加时序先验(方位角按转速外推，其余量帧间平滑)与物理边界，鲁棒最小二乘求 x
-  5. 输出 x(t)、参数标准差、逐截面"观测/推断"标记；Blender 用同一模型还原网格
+  5. (可选 --refine-edges) 用原灰度图的亚像素边缘再求解一次，见 contour_refine.py
+  6. 输出 x(t)、参数标准差、逐截面"观测/推断"标记；Blender 用同一模型还原网格
 
     python recon.py --data data/synth --out out/synth
     python recon.py --data <目录> --masks <掩码根目录>      # 用你们的 YOLO 分割
@@ -25,6 +26,7 @@ from scipy.optimize import least_squares
 from input_adapter import InputSequence, RGBSource
 
 from camera import Camera
+from contour_refine import EDGE_GAIN, PARAMS as REFINE_PARAMS, EdgeRefiner
 from model import Rotor, TurbineConfig, N_STATE, STATE_NAMES, default_state, load_json, save_json
 from texture_geometry import TextureGeometry, image_information
 
@@ -233,6 +235,7 @@ class Fitter:
     def __init__(self, rotor, cams):
         self.rotor, self.cams = rotor, cams
         self.texture_features = None
+        self.edges = None              # 逐相机亚像素边缘；仅精修求解期间非空
         self.S = len(rotor.tpl.r)
         self.mu, self.sig = PRIOR_MU.copy(), PRIOR_SIG.copy()   # 物理先验(由 PhysPrior 每帧更新)
 
@@ -244,16 +247,25 @@ class Fitter:
         s[:len(p)] = p
         return s
 
+    def dense_silhouettes(self, p):
+        """逐相机加密轮廓 [(3,S',2,2), ...]。"""
+        st = self.full(p)
+        geometry = self.rotor.forward(st)
+        return [densify(silhouettes(self.rotor, cam, st, geometry=geometry)) for cam in self.cams]
+
     def residuals(self, p, obs, x_pred, w_prior):
         st = self.full(p)
         r_model, r_obs = [], []
         use_texture = self.texture_features is not None and self.texture_features.count > 0
         geometry = self.rotor.forward(st) if any(o.has for o in obs) or use_texture else None
-        for cam, o in zip(self.cams, obs):
+        for i, (cam, o) in enumerate(zip(self.cams, obs)):
             if o.has:
                 sil0, rings = silhouettes(self.rotor, cam, st, with_rings=True, geometry=geometry)
                 sil = densify(sil0)                                   # (3,S',2,2)
                 d = o.model_residual(sil.reshape(-1, 2))
+                if self.edges is not None:
+                    e = self.edges[i]
+                    d[e.index] = EDGE_GAIN * np.nan_to_num(e.distance(sil), nan=30.0)
                 r_model.append(d)
                 dd = np.fmin(point_to_polylines(o.pts, np.concatenate([sil[:, :, 0], sil[:, :, 1]], 0)),
                              point_to_polylines(o.pts, rings.reshape(-1, rings.shape[2], 2)))
@@ -442,15 +454,17 @@ class PhysPrior:
         挥舞 flap_b = F0 + F1·cos(ψ_b) + o_b      (平均推力 + 风切变 1P + 逐叶偏置/气动不平衡)
         摆振 edge_b = E0 + Es·sin(ψ_b) + Ec·cos(ψ_b)  (重力 1P，叶片水平时最大)
         桨距 pitch_b = P0 + q_b                    (统一桨距 + 逐叶偏差)
+        二阶挥舞(可选 flap2=True)与一阶同形；不启用时看不见的叶片沿用最近观测值
     逐叶偏置 o_b、q_b 也是拟合量，所以不平衡不会被先验抹平。参数只含叶片 2、3 的偏置，
     叶片 1 的偏置为两者之和取负，Σo_b=0、Σq_b=0 严格成立，不留"公共项 + 偏置"的冗余方向；
     否则遗忘因子会让该方向的协方差无界增长并破坏预测。"""
 
-    SIG_FLAP, SIG_EDGE, SIG_PITCH = 0.4, 0.12, 0.8     # 物理先验的残余散布(1σ)
+    SIG_FLAP, SIG_EDGE, SIG_PITCH, SIG_FLAP2 = 0.4, 0.12, 0.8, 0.3     # 物理先验的残余散布(1σ)
     OFFSET_BASIS = ((-1.0, -1.0), (1.0, 0.0), (0.0, 1.0))  # 叶片 b 的偏置 = 系数 · (o_2, o_3)
 
-    def __init__(self):
+    def __init__(self, flap2=False):
         self.flap = RLS(4); self.edge = RLS(3); self.pitch = RLS(3)
+        self.flap2 = RLS(4) if flap2 else None
         self.flap.th[0] = 3.0
 
     @classmethod
@@ -468,6 +482,8 @@ class PhysPrior:
             if w_out >= min_frac:
                 self.flap.update(hf, x[4 + b], w_out)
                 self.edge.update(he, x[7 + b], w_out)
+                if self.flap2 is not None:
+                    self.flap2.update(hf, x[10 + b], w_out)
             if w_all >= min_frac:
                 self.pitch.update(hp, x[1 + b], w_all)
 
@@ -476,9 +492,12 @@ class PhysPrior:
         ready = min(self.flap.n_upd, self.edge.n_upd) > 6
         for b in range(3):
             hf, he, hp = self._h(psi + 120 * b, b)
-            for idx, rls, h, s0 in ((4 + b, self.flap, hf, self.SIG_FLAP),
-                                    (7 + b, self.edge, he, self.SIG_EDGE),
-                                    (1 + b, self.pitch, hp, self.SIG_PITCH)):
+            terms = [(4 + b, self.flap, hf, self.SIG_FLAP),
+                     (7 + b, self.edge, he, self.SIG_EDGE),
+                     (1 + b, self.pitch, hp, self.SIG_PITCH)]
+            if self.flap2 is not None:
+                terms.append((10 + b, self.flap2, hf, self.SIG_FLAP2))
+            for idx, rls, h, s0 in terms:
                 m, sp = rls.predict(h)
                 if ready:
                     mu[idx], sig[idx] = m, math.hypot(s0, sp)
@@ -538,6 +557,10 @@ def main():
     ap.add_argument('--overlay', action='store_true', help='输出模型轮廓叠加视频(质检用)')
     ap.add_argument('--polarity', choices=['dark', 'bright'], default='dark',
                     help='无外部掩码时：叶片比天空暗(dark)还是亮(bright)')
+    ap.add_argument('--refine-edges', action='store_true',
+                    help='轮廓解之后用原灰度图的亚像素边缘再求解一次；残差仍偏大时保留轮廓解')
+    ap.add_argument('--flap2-prior', action='store_true',
+                    help='二阶挥舞也使用周期物理先验；不启用时看不见的叶片沿用最近观测值')
     ap.add_argument('--texture-observations', default=None,
                     help='声明RGB固定身份侧车；缺省关闭纹理辅助几何')
     ap.add_argument('--texture-weight', type=float, default=1.0,
@@ -563,6 +586,7 @@ def main():
     fitter = Fitter(rotor, [])
     texture_geometry = (TextureGeometry(args.texture_observations, inputs, rotor, args.texture_weight)
                         if args.texture_observations is not None else None)
+    refiner = EdgeRefiner() if args.refine_edges else None
     writers = None
 
     frames, x_prev, omega = [], None, None
@@ -570,7 +594,7 @@ def main():
     # states establish motion, temporal predictions and physical priors.
     x_image_prev, image_previous_t = None, None
     x_candidate_prev, candidate_previous_t = None, None
-    phys = PhysPrior()
+    phys = PhysPrior(flap2=args.flap2_prior)
     last_obs = np.array([np.nan] + [0.0] * 3 + [np.nan] * 3 + [0.0] * 6)
     last_obs[4:7] = 3.0
     k, t0 = 0, time.time()
@@ -601,6 +625,8 @@ def main():
         if omega is not None:
             prediction[0] += omega * (record.t - image_previous_t)
         phase_search = None
+        # 精修沿用同一帧轮廓求解的预测、先验权重与活动参数
+        x_ref, w_ref, active = None, 0.0, None
         if not has_image:
             x0 = prediction.copy()
             x, std, res = fitter.solve(obs, x0, x0, w_prior=0.0, max_nfev=2)
@@ -609,6 +635,7 @@ def main():
             psi0 = init_psi(fitter, obs)
             phase_search = fitter.phase_search.copy()
             x0 = np.array([psi0] + [0.0] * 3 + [3.0] * 3 + [0.0] * 6)
+            x_ref = x0
             x, std, res = fitter.solve(obs, x0, x0, w_prior=0.0, max_nfev=args.initial_max_nfev)
         elif omega is None:                               # 第二次有效图像：用真实观测间隔估初速
             span = args.rpm_max * 6.0 * image_dt
@@ -617,6 +644,7 @@ def main():
                             flap=float(np.mean(x_image_prev[4:7])), state=x_image_prev)
             phase_search = fitter.phase_search.copy()
             x0 = x_image_prev.copy(); x0[0] = psi1
+            x_ref, w_ref = x0, 0.2
             x, std, res = fitter.solve(obs, x0, x0, w_prior=0.2, max_nfev=args.initial_max_nfev)
         else:
             xp = prediction.copy()
@@ -629,15 +657,23 @@ def main():
                     active[[4 + b, 7 + b, 10 + b]] = False
                     xp[4 + b] = fitter.mu[4 + b] if ready else last_obs[4 + b]
                     xp[7 + b] = fitter.mu[7 + b] if ready else last_obs[7 + b]
-                    xp[10 + b] = last_obs[10 + b]
+                    xp[10 + b] = (fitter.mu[10 + b] if ready and phys.flap2 is not None
+                                  else last_obs[10 + b])
                 if n_all[b] < 3:                             # 整片看不见 → 桨距也取推算值
                     active[1 + b] = False
                     xp[1 + b] = fitter.mu[1 + b] if ready else last_obs[1 + b]
             x0 = x_candidate_prev.copy()
             x0[0] += omega * (record.t - candidate_previous_t)
             x0[~active] = xp[~active]
+            x_ref, w_ref = xp, 0.5
             x, std, res = fitter.solve(obs, x0, xp, w_prior=0.5, active=active,
                                        max_nfev=args.tracking_max_nfev)
+        refinement = None
+        if refiner is not None and x_ref is not None and res.success and np.isfinite(x).all():
+            grays = imgs if args.fit_scale == 1.0 else [
+                cv2.resize(g, (c.W, c.H), interpolation=cv2.INTER_AREA) for g, c in zip(imgs, cams)]
+            (x, std, res), refinement = refiner.refine(
+                fitter, obs, grays, (x, std, res), x_ref, w_ref, active, args.tracking_max_nfev)
         finite_solution = bool(np.isfinite(x).all())
         res.reconstruction_valid = bool(has_image and res.success and
                                          res.reconstruction_valid and finite_solution)
@@ -709,6 +745,8 @@ def main():
         }
         if texture_geometry is not None:
             row['texture_geometry'] = res.texture_geometry
+        if refiner is not None:
+            row['edge_refinement'] = refinement
         # The legacy display reader validates finite std when present. Unknown
         # image uncertainty is represented by explicit nullable fields, never
         # by zero or nonstandard NaN/Infinity JSON.
@@ -752,6 +790,10 @@ def main():
         'input_contract': inputs.metadata, 'input_access_log': inputs.access_log,
         'uncertainty_contract': 'observation_std uses image Jacobian only; null means unbounded/unobserved; posterior_std includes priors',
         'frames': frames}
+    if refiner is not None:
+        result['params']['edge_refinement'] = dict(REFINE_PARAMS)
+    if args.flap2_prior:
+        result['params']['flap2_prior_std_m'] = PhysPrior.SIG_FLAP2
     if texture_geometry is not None:
         result['texture_geometry'] = texture_geometry.audit()
         result['params']['texture_weight'] = args.texture_weight

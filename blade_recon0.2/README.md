@@ -43,6 +43,7 @@ texture/blade{1,2,3}_tex.png：每片叶片一张纹理图 → blender_view.py -
 | `coverage.py` | **先跑它**：给定安装位置，叶片哪一段、在哪些方位角能被看到 |
 | `check_alignment.py` | 用已知状态把模型轮廓叠到视频帧上，检查坐标/相机/机组参数是否对齐 |
 | `recon.py` | 轮廓基线及显式纹理辅助几何候选 |
+| `contour_refine.py` | 可选的亚像素边缘精修（`recon.py --refine-edges`，默认关闭） |
 | `surface_tracks.py` / `texture_geometry.py` | RGB固定身份跟踪、门拒绝和一次三角面绑定重投影约束 |
 | `evaluate.py` | 有真值时评分；观测区和推断区分开统计 |
 | `preview.py` | 不依赖 Blender 的三维预览视频 |
@@ -74,7 +75,7 @@ python preview.py --recon out/new_synth20/recon.json --truth data/new_synth20/tr
 blender 场景.blend --background --python blender_export_cameras.py -- \
         --cams C1 C2 C3 --hub <轮毂对象名> --upwind <上风方向> --out <数据目录>/cameras.json
 #    数据目录放 C1.mp4 C2.mp4 C3.mp4（或 C1/ C2/ C3/ 帧目录）
-python recon.py --data <数据目录> --out <输出目录> [--masks <YOLO掩码根目录>] [--polarity bright]
+python recon.py --data <数据目录> --out <输出目录> [--masks <YOLO掩码根目录>] [--polarity bright] [--refine-edges] [--flap2-prior]
 
 # 3) 表面纹理（v0.2；位姿不变，只做纹理）
 python texture.py --data <数据目录> --recon <输出目录>/recon.json \
@@ -90,6 +91,8 @@ blender --python blender_view.py -- --recon <输出目录>/recon.json \
 
 静态轮廓输入的 YOLO 掩码按 `<masks>/C1/000000.png …` 存放，每帧一张与原图同尺寸的灰度 PNG。读入阈值为 127，二值图用 0 表示背景、255 表示叶片，可合并全部叶片。材料点对应另需核验固定 blade/face/bary 的可见性及同实例描述子支持。
 静态输入使用外部掩码时，重建与纹理命令都须用 `--masks` 指向同一组文件。使用自动分割时，两条命令采用相同极性，默认 `dark`，叶片比天空亮时均选 `--polarity bright`。动态包从清单读取逐帧掩码。
+
+`--refine-edges` 在每帧轮廓解之后，用原灰度图的亚像素边缘再求解一次，适用于固定外形与实际叶片吻合到约 1 px 的情况。外形不符时，该帧保留轮廓解，逐帧结果记录在 `edge_refinement`。`--flap2-prior` 让看不见的叶片按周期先验推算二阶挥舞，不启用时沿用最近观测值。两个开关默认关闭，做法见[算法说明 §7.1](docs/算法说明_三摄视频叶片三维重建_v0.2.md#71-亚像素边缘精修可选)，合成对照与限制见[§12.6](docs/算法说明_三摄视频叶片三维重建_v0.2.md#126-可选开关的合成对照)。
 
 ### 评分模型与样本身份
 
