@@ -57,6 +57,7 @@ def streaks(height, width, angle_deg, along_px, across_px, rng):
     along = fx * np.cos(angle) + fy * np.sin(angle)
     across = -fx * np.sin(angle) + fy * np.cos(angle)
     gain = np.exp(-2 * np.pi ** 2 * ((along_px * along) ** 2 + (across_px * across) ** 2))
+    gain[0, 0] = 0  # the mean of the white noise
     out = np.fft.irfft2(np.fft.rfft2(white) * gain, s=(height, width))
     return out / max(out.std(), 1e-9)
 

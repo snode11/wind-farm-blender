@@ -40,8 +40,6 @@ def test_horizontal_streaks_vary_less_along_their_direction_and_have_unit_varian
     assert np.mean(horizontal**2) < np.mean(vertical**2)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="streaks scales the field by its deviation but retains its DC offset")
 def test_streak_noise_has_zero_spatial_mean():
     image = textures.streaks(48, 64, 0., 5., .5, np.random.default_rng(23))
     assert image.mean() == pytest.approx(0., abs=1e-12)

@@ -57,10 +57,7 @@ def test_invalid_normalizer_leaves_the_live_state_intact(field, bad):
 
 @pytest.mark.parametrize("amsgrad_groups", [
     pytest.param((False, False), id="adam"), pytest.param((True, True), id="amsgrad"),
-    pytest.param((False, True), id="mixed-amsgrad", marks=pytest.mark.xfail(
-        strict=True, raises=ValueError,
-        reason="restore_optimizer requires AMSGrad moments in ordinary Adam groups too",
-    )),
+    pytest.param((False, True), id="mixed-amsgrad"),
 ])
 def test_resumed_adam_groups_match_the_next_uninterrupted_step(amsgrad_groups):
     def optimizer_for(params):
@@ -84,3 +81,19 @@ def test_resumed_adam_groups_match_the_next_uninterrupted_step(amsgrad_groups):
     step(restored, restored_params, (-1., .5))
     for live, resumed in zip(params, restored_params):
         torch.testing.assert_close(resumed, live, rtol=0, atol=0)
+
+
+@pytest.mark.parametrize(("parameter", "change"), [
+    pytest.param(1, lambda state: state.pop("max_exp_avg_sq"), id="amsgrad-group-without-its-maximum"),
+    pytest.param(0, lambda state: state.update(max_exp_avg_sq=torch.ones(1)), id="adam-group-with-a-maximum"),
+])
+def test_each_group_accepts_only_its_own_kind_of_moments(parameter, change):
+    params = [torch.nn.Parameter(torch.ones(1)) for _ in range(2)]
+    optimizer = torch.optim.Adam([{"params": [p], "amsgrad": flag} for p, flag in zip(params, (False, True))])
+    for param in params:
+        param.grad = torch.ones_like(param)
+    optimizer.step()
+    payload = deepcopy(optimizer.state_dict())
+    change(payload["state"][parameter])
+    with pytest.raises(ValueError, match="optimizer state"):
+        recovery.restore_optimizer(optimizer, payload, learning=True)

@@ -241,7 +241,7 @@ def restore_optimizer(optimizer, payload, *, learning):
         groups, states = payload["param_groups"], payload["state"]
         if not isinstance(groups, list) or not isinstance(states, dict) or len(groups) != len(template["param_groups"]):
             raise ValueError("invalid optimizer structure")
-        parameters = {}
+        parameters, amsgrad = {}, set()
         for group, expected, live in zip(groups, template["param_groups"], optimizer.param_groups):
             if (not isinstance(group, dict) or group.keys() != expected.keys() or
                     not isinstance(group["params"], list) or group["params"] != expected["params"] or
@@ -251,11 +251,13 @@ def restore_optimizer(optimizer, payload, *, learning):
                 if identifier in parameters:
                     raise ValueError("duplicate optimizer parameter")
                 parameters[identifier] = parameter
+                if group.get("amsgrad"):
+                    amsgrad.add(identifier)
         if not set(states) <= parameters.keys() or (learning and set(states) != parameters.keys()):
             raise ValueError("optimizer state does not belong to model parameters")
         for identifier, state in states.items():
             required = {"step", "exp_avg", "exp_avg_sq"}
-            if any(group.get("amsgrad") for group in groups):
+            if identifier in amsgrad:
                 required.add("max_exp_avg_sq")
             if not isinstance(state, dict) or state.keys() != required:
                 raise ValueError("invalid optimizer parameter state")
