@@ -10,7 +10,6 @@ An independent RGBA atlas is rendered through the actual TexMix output with
 EEVEE. Emission isolates shader colors from lighting. These swatches represent
 known appearance inputs, not defect labels or reconstructed truth.
 """
-import copy
 import hashlib
 import importlib
 import json
@@ -269,7 +268,7 @@ try:
         fixture = OUT / 'disposable-external-inputs'
         fixture.mkdir(exist_ok=True)
         data = json.loads((ROOT / 'blade_recon/out/synth_tex/recon.json').read_text())
-        data['frames'] = [copy.deepcopy(data['frames'][index]) for index in (0, 40, 80)]
+        data['frames'] = data['frames'][:3]
         (fixture / 'recon.json').write_text(json.dumps(data))
         texture = fixture / 'texture'
         texture.mkdir(exist_ok=True)

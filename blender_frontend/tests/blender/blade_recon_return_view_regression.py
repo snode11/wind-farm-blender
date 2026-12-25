@@ -84,7 +84,7 @@ try:
         assert before['areas'], 'native screen must contain a VIEW_3D'
         original['return_view_expected'] = json.dumps(before)
         data = json.loads((ROOT / 'blade_recon/out/synth_tex/recon.json').read_text())
-        data['frames'] = [data['frames'][index] for index in (0, 40, 80)]
+        data['frames'] = data['frames'][:3]
         fixture = OUT / 'saved-input-copy.json'
         fixture.write_text(json.dumps(data))
         for cycle in range(3):
@@ -108,7 +108,7 @@ try:
             bpy.context.view_layer.update()
             checks['split_focus_uses_explicit_sample_area_list_and_world_transform'] = True
             review.set_view(bpy.context, 'OVERVIEW')
-            result = review.inspect_view(bpy.context)
+            result = review.inspect_view(bpy.context, areas=review._view_areas(bpy.context))
             assert result['views'] == len(before['areas'])
             assert review.snapshot_viewports(bpy.context) != before
             review.return_to_original(bpy.context)
@@ -138,7 +138,7 @@ try:
             review.set_view = actual_set_view
         checks['post_switch_load_failure_restores_original_scene_and_view'] = True
         bpy.context.window.scene = scene
-        review.inspect_view(bpy.context)
+        review.inspect_view(bpy.context, areas=review._view_areas(bpy.context))
         bpy.ops.wm.save_as_mainfile(filepath=str(OUT / 'return-view.blend'))
         fixture.unlink()
         checks['inspection_saved_with_serialized_original_view_and_external_copy_removed'] = True
@@ -151,7 +151,7 @@ try:
         review._tick()
         assert not scene.get('blade_recon_error'), scene.get('blade_recon_error')
         review.set_view(bpy.context, 'FRONT')
-        review.inspect_view(bpy.context)
+        review.inspect_view(bpy.context, areas=review._view_areas(bpy.context))
         result = review.return_to_original(bpy.context)
         assert result['restored_views'] == len(before['areas'])
         assert review.snapshot_viewports(bpy.context) == before
