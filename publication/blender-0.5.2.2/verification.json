@@ -1,0 +1,29 @@
+{
+  "schema": "wfrl.release-verification.v1",
+  "version": "0.5.2.2",
+  "extension_version": "0.5.2+2",
+  "archive_sha256": "a5567c37a17cad735eef26dd4f6b181f70e71274f6b1afb4e7722bed6664a6b4",
+  "build": {
+    "status": "PASS",
+    "archive": "publication/blender-0.5.2.2/package/wfrl_blender-0.5.2+2.zip",
+    "bytes": 93153901,
+    "file_count": 256,
+    "inventory": "publication/blender-0.5.2.2/package/wfrl_blender-0.5.2+2.inventory.json",
+    "checksum": "publication/blender-0.5.2.2/package/wfrl_blender-0.5.2+2.zip.sha256"
+  },
+  "scope": "核对发布版本、扩展 manifest 和下载入口。安装包由项目构建脚本生成，随附文件清单和 SHA-256。安装版后台检查覆盖同源重建纹理与分屏整机参考。",
+  "daily_installation_of_this_release": "PASS",
+  "tests": "PARTIAL",
+  "installed_background_regression": {
+    "status": "PASS",
+    "scope": "安装版后台检查：同源纹理数据、播放、保存与重开，以及分屏整机参考",
+    "scripts": [
+      "blender_frontend/tests/blender/mappo_same_source_texture_regression.py",
+      "blender_frontend/tests/blender/split_turbine_context_regression.py"
+    ]
+  },
+  "isolated_installation": "NOT_RUN",
+  "window_gpu": "NOT_RUN",
+  "performance": "NOT_RUN",
+  "scientific_accuracy": "NOT_RUN"
+}

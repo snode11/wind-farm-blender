@@ -18,8 +18,8 @@
   "user_preferences_preserved": true,
   "configuration_files_preserved": 6,
   "preference_fields_preserved": 11,
-  "public_release": false,
-  "same_as_public_archive": false,
+  "public_release": true,
+  "same_as_public_archive": true,
   "matches_source_archive": true,
   "fresh_process_import": "PASS",
   "native_background_status": "PASS_REGISTRATION_AND_RECONSTRUCTION",
@@ -31,6 +31,6 @@
   "backups": {
     "previous_extension_and_config": "/Users/eason/Library/Application Support/WFRL/Backups/pre-install-0.5.2.2.bOiuM6sC"
   },
-  "limits": "已核对安装文件、Blender 新进程的模块来源、面板注册、同源重建后台回归，以及 Blender 配置和扩展设置。ZIP 未上传到 GitHub Release。窗口、键鼠、性能和科学精度未验证。",
+  "limits": "已核对安装文件、Blender 新进程的模块来源、面板注册、同源重建后台回归，以及 Blender 配置和扩展设置。窗口、键鼠、性能和科学精度未验证。",
   "local_source_archive_available": true
 }

@@ -1,6 +1,6 @@
 # 源码与项目资源
 
-发布版本为 **0.5.2.1**（GitHub 标签 `v0.5.2.1`，Blender manifest 为 `0.5.2+1`）。安装与公开载荷身份以 `publication/daily-installation.json` 和发布交付记录为准。
+发布版本为 **0.5.2.2**（GitHub 标签 `v0.5.2.2`，Blender manifest 为 `0.5.2+2`）。安装与公开载荷身份以 `publication/daily-installation.json` 和发布交付记录为准。
 
 项目入口为 [snode11/wind-farm-blender](https://github.com/snode11/wind-farm-blender)，当前源码分支为 [`main`](https://github.com/snode11/wind-farm-blender/tree/main)。[项目资源 Release](https://github.com/snode11/wind-farm-blender/releases/tag/project-resources-v1) 提供大型保存数据、研究证据、便携依赖源码与演示材料；它不是新版 Blender 扩展。现有公开扩展 ZIP、日常安装和源码的身份见[发布状态与验证范围](blender/发布状态与验证范围.md)。
 
@@ -14,22 +14,22 @@
 | normal/close 独立净空演示 | [交付清单](../dist/lidar-delivery.json)与 `results/lidar/packages/normal-v1.1/`、`close-v1.1/` 是专用启动入口的正式运行输入，须一同保留；与扩展内置柔性 MAPPO 数据分别使用，操作见[独立演示](blender/用户使用手册.md#12-独立激光净空雷达正常较小净空片段) |
 | 后端 Replay 示例权重 | `results/checkpoints/mappo_fastfarm_Dec_Turb3_Row1_Fastfarm_mappo_s0_level_E128_none.pt` 随 Git 提供；保存权重不代表训练已重现 |
 | NREL 几何导出输入 | `projects/nrel5mw-reference/template/` 保存正式资产实际读取的 19 份模板输入；导出器默认使用此位置 |
-| WFCRL 源码与完整模板 | `v0.5.2.1` 与 `main` 使用 [0.5.1 依赖基础包](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.1/wfcrl-dependency-0.5.1.tar.gz)（基线 `eec42a7e1fab8464088fcb375338d451d75ae3f2`）与随分支提供的[源码补充包](../dependencies/wfcrl-workspace-sources.tar.gz)。[恢复脚本](../scripts/restore_wfcrl.py)校验两者并恢复到 `wfcrl-env/`。上游许可证随基础包提供，控制器须在目标机编译 |
+| WFCRL 源码与完整模板 | `v0.5.2.2` 与 `main` 使用 [0.5.1 依赖基础包](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.1/wfcrl-dependency-0.5.1.tar.gz)（基线 `eec42a7e1fab8464088fcb375338d451d75ae3f2`）与随分支提供的[源码补充包](../dependencies/wfcrl-workspace-sources.tar.gz)。[恢复脚本](../scripts/restore_wfcrl.py)校验两者并恢复到 `wfcrl-env/`。上游许可证随基础包提供，控制器须在目标机编译 |
 | GW184 几何、运动、相机与来源 | `projects/gw184-single/` 随 Git 提供，包含两份 DTU 原始参考输入；官方来源与固定摘要见[来源说明](../projects/gw184-single/sources/README.md) |
 | 单叶片视频与动态研究 | `nrel-video`、`nrel-dynamic` 资源包含保存输入、数值结果、评分及独立查看器；`runtime-inputs` 提供试片与编码适配器读取的原始 PNG 采集输入 |
 | 三相机重建与同源纹理 | `blade-reconstruction`、`same-source` 资源包含合成输入、保存重建及纹理再生成所需数据；附件按清单原路径解压，其中 `blade_recon0.2/` 下的文件与 Git 中 `blade_recon/` 的同名文件字节相同；扩展日常运行直接使用正式载荷 |
 | 表面材料点与雷达研究 | `blade-surface`、`lidar-research` 资源包保留正负结果、原始观测、数值数组与独立评分；合成真值与求解输入保持各自角色 |
 | 相机视频运行输入 | `camera-video` 提供演示视频与保存清单；`runtime-inputs` 提供帧映射、相机几何数组与 MediaMTX 配置；完整包的输入限制见下文 |
-| 0.5.2.1 扩展与源码 | [v0.5.2.1 Release](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.2.1) 提供 [wfrl_blender-0.5.2+1.zip](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.1/wfrl_blender-0.5.2%2B1.zip)、inventory、SHA-256、标签源码归档及交付清单；大小、文件数及归档摘要见[交付身份](../publication/blender-0.5.2.1.json)。本版完成一次本地构建，回归、隔离安装与窗口检查未运行，范围见[发布验证记录](../publication/blender-0.5.2.1/verification.json)；真实输入、完整媒体、FPS 和科学精度分别验证。日常安装按其独立身份使用 |
+| 0.5.2.2 扩展与源码 | [v0.5.2.2 Release](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.2.2) 提供 [wfrl_blender-0.5.2+2.zip](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.2/wfrl_blender-0.5.2%2B2.zip)、inventory、SHA-256、标签源码归档及交付清单；大小、文件数及归档摘要见[交付身份](../publication/blender-0.5.2.2.json)。安装版后台检查覆盖同源重建与分屏整机参考，其他回归、隔离安装与窗口检查未运行，范围见[发布验证记录](../publication/blender-0.5.2.2/verification.json)；真实输入、完整媒体、FPS 和科学精度分别验证。日常安装按其独立身份使用 |
 | 软件验证与展示 | Git 保留小型判定、来源与测试输入；`frontend-evidence` 资源包提供所选可见窗口证据。演示视频和两份正式演示文稿独立提供 |
 
-开发机安装记录对应本地构建的 0.5.2.2 ZIP，该 ZIP 未作为 Release 附件发布。安装核对覆盖 ZIP 文件清单、后台面板注册、同源重建后台回归和六个配置文件。其他功能回归、窗口／GPU、性能和科学精度待验证。安装包路径、SHA-256 和备份位置见[日常安装记录](../publication/daily-installation.json)。
+开发机安装记录对应 0.5.2.2 发布 ZIP。安装核对覆盖 ZIP 文件清单、后台面板注册、同源重建后台回归和六个配置文件。其他功能回归、窗口／GPU、性能和科学精度待验证。安装包路径、SHA-256 和备份位置见[日常安装记录](../publication/daily-installation.json)。
 
-公开 0.5.2.1 扩展包含 X100 机舱 XZ、同帧侧壁距离和零载荷参考。离线覆盖与安装搜索工具通过源码归档提供。当前本地证据保留在`outputs/x100-analysis/`，关键源码摘要、几何基准、当前GPU／RGB、窗口合同／生命周期、场景历史和覆盖报告的适用范围见[源码验证](blender/发布状态与验证范围.md#x100-工作区源码验证)。该目录按本地输出规则忽略，不能据本地存在推定已进入Git或资源Release；临时测试场景、探针、重复报告和可再生缓存不属于运行依赖。
+公开 0.5.2.2 扩展包含 X100 机舱 XZ、同帧侧壁距离和零载荷参考。离线覆盖与安装搜索工具通过源码归档提供。当前本地证据保留在`outputs/x100-analysis/`，关键源码摘要、几何基准、当前GPU／RGB、窗口合同／生命周期、场景历史和覆盖报告的适用范围见[源码验证](blender/发布状态与验证范围.md#x100-工作区源码验证)。该目录按本地输出规则忽略，不能据本地存在推定已进入Git或资源Release；临时测试场景、探针、重复报告和可再生缓存不属于运行依赖。
 
-0.5.2.1 扩展包含 X100 面积材料采样、安装搜索报告导入和叶片关联／连续估计。有限候选安装搜索通过配套源码运行。用法见[观测研究](blender/X100观测研究.md)，对应的安装搜索、预算对照、独立误差评价、后台及画布证据保留在`outputs/x100-observation-research/`。该目录同样由 Git 忽略，本地保留不代表已上传到资源 Release。报告、日志、源码摘要与最终图像属于验证依据，临时场景、合成输入及隔离配置不作为分发或复验依赖。
+0.5.2.2 扩展包含 X100 面积材料采样、安装搜索报告导入和叶片关联／连续估计。有限候选安装搜索通过配套源码运行。用法见[观测研究](blender/X100观测研究.md)，对应的安装搜索、预算对照、独立误差评价、后台及画布证据保留在`outputs/x100-observation-research/`。该目录同样由 Git 忽略，本地保留不代表已上传到资源 Release。报告、日志、源码摘要与最终图像属于验证依据，临时场景、合成输入及隔离配置不作为分发或复验依赖。
 
-公开完整源码归档为 [GitHub 自动源码 ZIP](https://github.com/snode11/wind-farm-blender/archive/refs/tags/v0.5.2.1.zip)，对应 [`v0.5.2.1` 源码标签](https://github.com/snode11/wind-farm-blender/tree/v0.5.2.1)；附件身份见[交付清单](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.1/wfrl-delivery-0.5.2.1.json)。归档包含该发布源码快照、操作与实现文档及已列入分发的轻量证据，覆盖所列前后端源码、独立雷达正式运行输入与匹配证据；扩展从固定源码构建的摘要与源码归档身份见[交付身份](../publication/blender-0.5.2.1.json)。归档保留 v0.5.2.1 标签内的文档快照；公开附件与安装验证的当前状态以 main 分支的说明及交付身份为准。附件下载复验为 NOT_RUN。大型资源继续使用[资源 Release](https://github.com/snode11/wind-farm-blender/releases/tag/project-resources-v1)，路径、字节数与 SHA-256 见 [resources.json](../publication/resources.json)。同专题的编号附件是独立归档，须全部取得后才具备清单声明的完整输入；附件名称不改变项目相对路径。恢复冻结实验时最后解压 `zz-frozen-code-originals.tar.gz`，保留原字节脚本与摘要合同，显式适配调用环境。
+公开完整源码归档为 [GitHub 自动源码 ZIP](https://github.com/snode11/wind-farm-blender/archive/refs/tags/v0.5.2.2.zip)，对应 [`v0.5.2.2` 源码标签](https://github.com/snode11/wind-farm-blender/tree/v0.5.2.2)；附件身份见[交付清单](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.2/wfrl-delivery-0.5.2.2.json)。归档包含该发布源码快照、操作与实现文档及已列入分发的轻量证据，覆盖所列前后端源码、独立雷达正式运行输入与匹配证据；扩展从固定源码构建的摘要与源码归档身份见[交付身份](../publication/blender-0.5.2.2.json)。归档保留 v0.5.2.2 标签内的文档快照；公开附件与安装验证的当前状态以 main 分支的说明及交付身份为准。附件下载复验为 NOT_RUN。大型资源继续使用[资源 Release](https://github.com/snode11/wind-farm-blender/releases/tag/project-resources-v1)，路径、字节数与 SHA-256 见 [resources.json](../publication/resources.json)。同专题的编号附件是独立归档，须全部取得后才具备清单声明的完整输入；附件名称不改变项目相对路径。恢复冻结实验时最后解压 `zz-frozen-code-originals.tar.gz`，保留原字节脚本与摘要合同，显式适配调用环境。
 
 ## 实验资料
 

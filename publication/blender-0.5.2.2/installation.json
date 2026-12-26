@@ -245,5 +245,5 @@
   "physical_input": "NOT_RUN",
   "performance": "NOT_RUN",
   "scientific_accuracy": "NOT_RUN",
-  "limits": "ZIP 未上传到 GitHub Release。窗口、键鼠、性能和科学精度未验证；重建几何精度状态为 NOT_ACCEPTED。"
+  "limits": "窗口、键鼠、性能和科学精度未验证；重建几何精度状态为 NOT_ACCEPTED。"
 }
