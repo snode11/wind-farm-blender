@@ -1,6 +1,6 @@
 ---
 name: windfarm-blender-dev
-description: Use when developing, debugging, testing, or documenting Wind Farm Blender's native frontend, cameras, replay, X100 radar, Blender bridge integration, or extension packaging and installation.
+description: Use when developing, debugging, testing, or documenting Wind Farm Blender's native frontend, cameras, replay, synthetic T1 Down views, blade reconstruction and its bundled assets, X100 radar, Blender bridge integration, or extension packaging and installation.
 ---
 
 # Windfarm Blender 开发
@@ -16,6 +16,8 @@ description: Use when developing, debugging, testing, or documenting Wind Farm B
 | 文案、操作说明、项目文档或 skill | 本文、[文档索引](../../../docs/README.md)及对应说明；[静态校验](references/verification.md#纯文档与-skill) | frontmatter、链接、路径及要求一致性 |
 | WFRL 首页、手动姿态、柔性运动、播放、场景资源或性能 | [场景、运动与回放](references/scene-playback.md) | 受影响的宿主／原生检查；完整播放或性能按任务另验 |
 | Down、机舱／三相机、预览采集、重建纹理或缺陷 | [相机、资源与重建](references/cameras-reconstruction.md) | 几何／状态、原生窗口和 GPU 采集分别判断 |
+| 独立的 T1 Down 合成画面、像素标注或录制导出 | [T1 Down 合成画面](references/cameras-reconstruction.md#t1-down-合成画面) | 轮廓／标注合同与 EEVEE 像素分别检查；合成标注不作为现场图像证据 |
+| `blade_recon` 求解器，或更新扩展内附的重建样本、纹理与示例场景 | [重建求解与内置资源](references/cameras-reconstruction.md#重建求解与内置资源) | 求解器测试、资源身份与场景重开；几何精度状态单独判定 |
 | X100 安装、点云、记录回放、本地实时输入或显示性能 | [X100 来源与采集](references/measurement-backend.md#x100-来源与采集) | 安装／来源／时钟、记录终态、场景归属及相机隔离；GPU、CPU 耗时、完整播放与实机分别验证 |
 | 理想激光／双束净空、曲线、单位、尾流、Bridge 或连接恢复 | [测量、后端与协议](references/measurement-backend.md) | 生产／消费合同、场景归属、有效性及生命周期 |
 | PNG 后台动画、手动 Down 视频、现场视频分屏、已有 MP4 或 RTSP | [视频与后台渲染](references/video-jobs.md) | 输出、最终状态、文件与进程归属、真实媒体及所需恢复范围 |

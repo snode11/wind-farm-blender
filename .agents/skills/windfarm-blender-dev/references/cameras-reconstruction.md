@@ -1,6 +1,6 @@
 # 相机、资源与重建
 
-用于 Down、机舱相机、C1/C2/C3、预览与采集、资源释放、重建纹理及合成缺陷任务。模块路径以 `blender_frontend/wfrl_blender/` 为基准，“仓库”路径从 Git 根目录解析。
+用于 Down、机舱相机、C1/C2/C3、预览与采集、T1 Down 合成画面、资源释放、重建求解与纹理及合成缺陷任务。模块路径以 `blender_frontend/wfrl_blender/` 为基准，“仓库”路径从 Git 根目录解析。
 
 ## 模块与合同入口
 
@@ -9,6 +9,8 @@
 | 重建对照与纹理 | `split_reconstruction*.py`、`split_turbine_context.py`、`blade_recon_*.py` | [操作说明](../../../../前端readme.md)、[Blade Recon](../../../../docs/blender/BladeRecon可视化使用说明.md) |
 | Down、机舱与三相机 | `cameras.py`、`nacelle_camera.py`、`stacked_camera_rig.py`、`custom_camera*.py` | [Down](../../../../docs/blender/T1Down机舱下视.md)、[机舱](../../../../docs/blender/NREL机舱相机.md)、[三相机](../../../../docs/blender/T1三相机使用说明.md) |
 | 手动 Down／侧视机位、标注与外形 | `manual_down_cameras.py`；入口 `manual_down.py`；`manual_down_ui.py` 只切换调用视口，运动与导出由对应模块管理 | [Down 实现结构](../../../../blender_frontend/README.md#手动-down-相机与导出)、[视频作业](video-jobs.md#手动-down-视频) |
+| T1 Down 合成画面 | `down_synth/` | [实现结构](../../../../blender_frontend/README.md#t1-down-合成画面)、[操作](../../../../docs/blender/T1Down机舱下视.md#独立-down-仿真画面) |
+| 重建求解与内置资源 | 仓库 `blade_recon/`、`scripts/reconstruction/`；资源 `assets/blade_recon_mappo_tex/`、`assets/examples/mappo_reconstruction_split.blend` | [求解器用法](../../../../blade_recon/README.md)、[算法与内置资源](../../../../docs/development/叶片三维重建算法.md) |
 | 缺陷编辑与分析 | `nrel_defects/`、`repair_marks.py` | [NREL 缺陷编辑器](../../../../docs/blender/NREL缺陷编辑器.md) |
 
 ## 光学、预览与资源生命周期
@@ -40,6 +42,29 @@
 
 [动态研究查看器](../../../../wfrl/nrel_reconstruction/README.md)可能使用冻结源码，不随工作区修改更新；[GW184](../../../../projects/gw184-single/README.md)使用独立模型与配置，不混用 NREL 身份。
 
+## T1 Down 合成画面
+
+- `down_synth/` 是独立的二维合成场景，不使用风机几何、回放运动或物理结果，与回放 Down、手动 Down 分别维护。
+- 渲染与标注共用 `geometry.exposure_outline()` 的轮廓。修改快门、卷帘、摆动或爬升时，同时核对画面与 `tip_px`、`blade_bbox_px`。
+- 结构不符的旧场景保留原样，只有显式重建才替换。Look 与 Lights 参数写入本场景材质实际绑定的节点组，共用同一节点组的场景会同时改变。
+- 导出以备份和回滚发布媒体与 JSON。PNG 帧号与标注不一致，或同名 JSON 属于另一种输出格式时拒绝发布，保留原文件。
+- 录制状态按 `Scene.session_uid` 归属，场景改名不影响快照。标注逐帧生成并流式写入，标注错误会在渲染后才报告。
+- 成像默认值是待现场影像或相机规格核对的假设，见[实现结构](../../../../blender_frontend/README.md#t1-down-合成画面)。
+
+## 重建求解与内置资源
+
+扩展只读取保存的 601 个样本、图集和示例场景，不含求解器。修改 `blade_recon/` 不会改变 Blender 中的显示，须依次更新资源并重建扩展：
+
+1. `scripts/reconstruction/solve_mappo_two_camera.py --output <新目录>` 求解两相机采集。内置资源使用 `--robust-hidden-flap`，该选项默认关闭，与 `--flap2-prior` 互斥。
+2. `scripts/reconstruction/prepare_mappo_same_source_texture.py --source <求解目录> --output <新目录>` 生成同源图集，并写入 `--asset` 指向的资源目录，默认为正式资源。目标中已有内容不同的文件时会拒绝发布，因此先用新的 `--asset` 目录生成，核对后再替换正式资源。
+3. 在 Blender 后台打开示例场景，以 `scripts/reconstruction/update_split_reconstruction_scene.py -- --recon <recon.json> --output <新场景>` 写出新场景，核对后替换示例。该脚本要求重建摘要与第 2 步更新的 manifest 一致。
+4. 更新脚本默认来源及原生测试中固定的来源目录和几何摘要，再构建扩展。`scripts/blender/build_extension.py` 核对 manifest、模型等价性及采集来源，不匹配时拒绝构建。
+
+- 默认输入和求解记录在本机 `outputs/`，不全部随 Git 提供，缺失时如实报告，不用其他采集代替。
+- `_vendor/blade_recon/model.py` 是显示用模型，与 `blade_recon/model.py` 字节不同，两者的网格等价性由 `model_compatibility.json` 记录。不要直接用求解器版本覆盖。
+- 误差与仿真参考比较得出。参与过设计选择的数据属于开发证据，`geometry_precision_status` 保持 `NOT_ACCEPTED`。
+- 已保存的 `.blend` 保留自身几何，更新扩展不会改写。
+
 ## 可观察的验收
 
 涉及取景、绑定或运动的修改，按相关用例选择多个关键姿态，记录场景／对象／相机槽位、时刻、FOV、画幅和观察结果，配合结构化状态与所需视觉证据。后台投影与几何检查、可见窗口、GPU 原图采集分别验证；发现显示或遮挡问题时保留输入及实际失败，不依据截图推定实体标定或图像识别效果。
@@ -51,6 +76,8 @@
 | 范围 | 宿主入口 | 原生入口 |
 | --- | --- | --- |
 | 重建、纹理与共享结构 | `test_split_reconstruction.py`、`test_split_mappo_texture.py`、`test_mappo_texture_package.py` | 后台 `split_turbine_context_regression.py`；窗口 `reconstruction_workflow_window.py`。 |
+| T1 Down 合成画面 | `test_down_synth_*.py` | 后台 `down_synth_regression.py`、`down_synth_ui_regression.py`、`down_synth_look_regression.py`、`down_synth_light_regression.py`、`down_synth_weather_regression.py`、`down_synth_shutter_regression.py`，按受影响的合同选择。 |
+| 重建求解与内置资源 | 仓库 `blade_recon/tests/`（需 OpenCV）、`tests/test_cy_mappo_texture_integrity.py`、`tests/test_update_split_reconstruction_scene.py` | 后台 `mappo_same_source_texture_regression.py`、`split_turbine_context_regression.py`；不证明几何精度或窗口显示。 |
 | 相机预览与宽／高画幅 | `test_camera_projection.py`、`test_custom_camera_preview.py` | 宿主检查场景播放归属、短边下限及 GPU 舍入边界；后台 `live_contracts_regression.py` 核对预览尺寸、FOV 与正式输出保持，不测 GPU 像素或 FPS。 |
 | 机舱相机与 Down | `test_camera_projection.py`、`test_nacelle_visibility.py` | 后台 `nacelle_camera_intrinsics_regression.py`、`farm_down_mount_regression.py`、`t1_down_mount_regression.py`、`nacelle_camera_regression.py`；仓库 `scripts/blender/check_nrel_nacelle_camera.py` 做投影、射线与渲染检查。 |
 | 三相机布局与绑定 | `test_stacked_camera_rig.py`、`test_custom_cameras.py`、`test_custom_camera_v3.py` | 后台 `three_camera_default_regression.py`、`custom_camera_edit_binding_regression.py`；按钮交互另验。 |
