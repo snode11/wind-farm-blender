@@ -11,7 +11,7 @@ import copy
 
 import numpy as np
 from scipy.optimize import least_squares
-from scipy.sparse import lil_matrix
+from scipy.sparse import block_diag, csr_matrix, diags, lil_matrix, vstack
 
 try:
     from . import recon
@@ -68,6 +68,12 @@ class WindowFitConfig:
     xtol: float = 1e-7
     gtol: float = 1e-7
     sensitivity_step: float = 1e-4
+    # Contour-only tracking uses recon's image and physical prior conventions.
+    full_state: bool = False
+
+    def __post_init__(self):
+        if self.full_state:
+            self.active_state_indices = list(range(N_STATE))
 
 
 @dataclass
@@ -144,10 +150,18 @@ class WindowSurfaceFitter:
                 raw = self.initial[:, idx].copy()
                 unwrapped = np.degrees(np.unwrap(np.radians(raw)))
                 self.initial[:, idx] = raw + 360. * np.rint((unwrapped - raw) / 360.)
-        lower, upper = np.asarray(self.config.state_lower), np.asarray(self.config.state_upper)
+        lower, upper = np.array(self.config.state_lower, float), np.array(self.config.state_upper, float)
+        if self.config.full_state:
+            if not np.array_equal(self.active, np.arange(N_STATE)) or not self.config.azimuth_unbounded:
+                raise ValueError('full_state requires all 13 directions and unbounded psi')
+            lower[0], upper[0] = -np.inf, np.inf
+            self.bounds = (np.tile(lower, self.F), np.tile(upper, self.F))
         self.initial[:, self.active] = np.clip(self.initial[:, self.active], lower[self.active], upper[self.active])
         self.A = len(self.active)
         self.n_state = self.F * self.A
+        if self.config.full_state:
+            self._prepare_full_state()
+            return
         self._model_support = []
         for f in range(self.F):
             masks = []
@@ -157,6 +171,107 @@ class WindowSurfaceFitter:
                          & (sil[:, 1] >= 0) & (sil[:, 1] <= cam.H - 1))
                 masks.append(valid & bool(obs.has))
             self._model_support.append(masks)
+
+    def _prepare_full_state(self):
+        self.x0 = self.initial.ravel().copy()
+        self.x0[::N_STATE] = 0.
+        # Keep a common turn offset for the unwrapped acceleration stencil.
+        # Remove roundoff from adding whole turns before the 1e-6 degree stencil.
+        turns = 360. * np.rint(self.initial[0, 0] / 360.)
+        self.phase = np.round(self.initial[:, 0] - turns, decimals=11)
+        self.frame_fitters = [recon.Fitter(self.rotor, cams) for cams in self.contour_cameras]
+        self.image_active = np.ones_like(self.initial, dtype=bool)
+        for f, fitter in enumerate(self.frame_fitters):
+            state = self.initial[f].copy()
+            state[0] = self.phase[f]
+            total, outer = fitter.in_frame(state)
+            self.image_active[f, 1:4] = total >= 3
+            self.image_active[f, 4:] = np.tile(outer >= 3, 3)
+        self.prior_jac, self.prior_offset = self._linear_priors()
+
+    def _linear_priors(self):
+        """Affine residual J @ x + b, with x[::13] measured from each frame's psi."""
+        cols = np.arange(self.n_state).reshape(self.F, N_STATE)
+        physical = cols[:, 1:].ravel()
+        absolute = np.tile(recon.EDGE_PX / recon.PRIOR_SIG[1:], self.F)
+        jac = [csr_matrix((absolute, (np.arange(len(physical)), physical)),
+                          shape=(len(physical), self.n_state))]
+        offset = [-absolute * np.tile(recon.PRIOR_MU[1:], self.F)]
+        temporal = 0.5 * recon.EDGE_PX
+        if self.F >= 2:
+            step = np.tile(temporal / recon.SIG_STEP[1:], self.F - 1)
+            rows = np.arange(len(step))
+            jac.append(csr_matrix((np.r_[-step, step],
+                                   (np.r_[rows, rows], np.r_[cols[:-1, 1:].ravel(), cols[1:, 1:].ravel()])),
+                                  shape=(len(step), self.n_state)))
+            offset.append(np.zeros(len(step)))
+        if self.F >= 3:
+            dt = np.diff(self.times)
+            scale = temporal / (self.config.acceleration_sigma[0] * (dt[:-1] + dt[1:]) * .5)
+            left, right = scale / dt[:-1], scale / dt[1:]
+            stencil = diags([left, -left - right, right], [0, 1, 2],
+                            shape=(self.F - 2, self.F), format='coo')
+            jac.append(csr_matrix((stencil.data, (stencil.row, cols[stencil.col, 0])),
+                                  shape=(self.F - 2, self.n_state)))
+            offset.append(scale * np.diff(np.diff(self.phase) / dt))
+        return vstack(jac, format='csr'), np.concatenate(offset)
+
+    def _image_rows(self, p, column=None):
+        # Gated coordinates stay at their initial values only in the image model.
+        # The priors and returned states use the complete optimization vector.
+        states = np.where(self.image_active, p.reshape(self.F, N_STATE), self.initial)
+        states[:, 0] += self.phase
+        rows = []
+        for f, (fitter, obs) in enumerate(zip(self.frame_fitters, self.observations)):
+            if column is not None and not self.image_active[f, column]:
+                continue
+            # Fitter appends two N_STATE prior blocks after all robust image rows.
+            if obs:
+                rows.append(fitter.residuals(states[f], obs, states[f], 0.)[:-2 * N_STATE])
+            else:
+                rows.append(np.empty(0))
+        return rows
+
+    def full_state_jacobian(self, p):
+        """Differentiate disjoint frame blocks in 13 pairs of grouped evaluations."""
+        h = 1e-6
+        blocks = []
+        for j in range(N_STATE):
+            plus, minus = p.copy(), p.copy()
+            plus[j::N_STATE] += h
+            minus[j::N_STATE] -= h
+            high = self._image_rows(plus, j)
+            low = self._image_rows(minus, j)
+            for f, a, b in zip(np.flatnonzero(self.image_active[:, j]), high, low, strict=True):
+                if j == 0:
+                    blocks.append(np.zeros((len(a), N_STATE)))
+                blocks[f][:, j] = (a - b) / (2 * h)
+        self.image_offsets = np.cumsum([0] + [len(block) for block in blocks])
+        image = block_diag([csr_matrix(block) for block in blocks], format='csr')
+        return vstack([image, self.prior_jac], format='csr')
+
+    def _solve_full_state(self, compute_sensitivity):
+        cc = self.config
+        # Near contour branch changes a single large image column can dominate
+        # the sparse trust-region step unless the columns are equilibrated.
+        res = least_squares(self.residuals, self.x0, jac=self.full_state_jacobian,
+                            bounds=self.bounds, x_scale='jac', loss='linear',
+                            max_nfev=cc.max_nfev, ftol=cc.ftol, xtol=cc.xtol, gtol=cc.gtol)
+        states = res.x.reshape(self.F, N_STATE).copy()
+        states[:, 0] += self.initial[:, 0]
+        solver = dict(status=int(res.status), success=bool(res.success), message=str(res.message),
+                      nfev=int(res.nfev), njev=int(res.njev), max_nfev=cc.max_nfev,
+                      cost=float(res.cost), optimality=float(res.optimality),
+                      bound_hit_count=int(np.count_nonzero(res.active_mask)),
+                      jacobian_absolute_step=1e-6, x_scale='jac', parameterization='frame_local_psi_increment')
+        diagnostics = dict(image_active=self.image_active.tolist(), temporal_weight=0.5)
+        if compute_sensitivity:
+            ranks = []
+            for f, (start, stop) in enumerate(zip(self.image_offsets, self.image_offsets[1:])):
+                block = res.jac[start:stop, f * N_STATE:(f + 1) * N_STATE].toarray()
+                ranks.append(recon.image_information(block, cc.state_scale, STATE_NAMES)['rank'])
+            diagnostics['observation_rank'] = ranks
+        return WindowFitResult(states, np.empty((0, 2)), [], solver, diagnostics, asdict(cc))
 
     def initialize_q(self, tracks):
         q, logs = [], []
@@ -306,6 +421,13 @@ class WindowSurfaceFitter:
         return blocks
 
     def residuals(self, p, data_only=False, raw=False):
+        if self.config.full_state:
+            if raw:
+                raise ValueError('full_state uses robust recon image rows only')
+            rows = self._image_rows(p)
+            if not data_only:
+                rows.append(self.prior_jac @ p + self.prior_offset)
+            return np.concatenate(rows)
         blocks = self._data_blocks(p, raw)
         if not data_only:
             blocks += self._prior_blocks(p)
@@ -361,6 +483,10 @@ class WindowSurfaceFitter:
                 'interpretation': 'local data sensitivity only; concentrated repair points do not establish global identifiability'}
 
     def solve(self, tracks=None, q_initial=None, compute_sensitivity=True):
+        if self.config.full_state:
+            if tracks or q_initial is not None:
+                raise ValueError('full_state is a contour-only window')
+            return self._solve_full_state(compute_sensitivity)
         self._prepare_tracks(tracks, q_initial)
         cc = self.config
         initial = np.r_[self.initial[:, self.active].reshape(-1), self.q0.reshape(-1)]
