@@ -84,7 +84,7 @@ python preview.py --recon out/new_synth20/recon.json --truth data/new_synth20/tr
 blender 场景.blend --background --python blender_export_cameras.py -- \
         --cams C1 C2 C3 --hub <轮毂对象名> --upwind <上风方向> --out <数据目录>/cameras.json
 #    数据目录放 C1.mp4 C2.mp4 C3.mp4（或 C1/ C2/ C3/ 帧目录）
-python recon.py --data <数据目录> --out <输出目录> [--masks <YOLO掩码根目录>] [--polarity bright] [--refine-edges] [--flap2-prior | --robust-hidden-flap]
+python recon.py --data <数据目录> --out <输出目录> [--masks <YOLO掩码根目录>] [--polarity bright] [--refine-edges] [--flap2-prior | --robust-hidden-flap] [--robust-hidden-edge]
 
 # 3) 表面纹理（位姿不变，只做纹理）
 python texture.py --data <数据目录> --recon <输出目录>/recon.json \
@@ -101,7 +101,41 @@ blender --python blender_view.py -- --recon <输出目录>/recon.json \
 静态轮廓输入的 YOLO 掩码按 `<masks>/C1/000000.png …` 存放，每帧一张与原图同尺寸的灰度 PNG。读入阈值为 127，二值图用 0 表示背景、255 表示叶片，可合并全部叶片。材料点对应另需核验固定 blade/face/bary 的可见性及同实例描述子支持。
 静态输入使用外部掩码时，重建与纹理命令都须用 `--masks` 指向同一组文件。使用自动分割时，两条命令采用相同极性，默认 `dark`，叶片比天空亮时均选 `--polarity bright`。动态包从清单读取逐帧掩码。
 
-`--refine-edges` 在每帧轮廓解之后，用原灰度图的亚像素边缘再求解一次，适用于固定外形与实际叶片吻合到约 1 px 的情况。外形不符时，该帧保留轮廓解，逐帧结果记录在 `edge_refinement`。`--flap2-prior` 让看不见的叶片按周期先验推算二阶挥舞，不启用时沿用最近观测值。`--robust-hidden-flap` 用可见叶片的叶尖总挥舞（一阶 + 二阶）推算看不见的叶片：可见数据稳定时按方位角规律推算，数据分散时退回平均挥舞，看不见的叶片二阶挥舞取 0；它与 `--flap2-prior` 不能同时使用。适用于叶片外段只在一小段方位角内可见的相机布置，见[算法说明 §8](docs/算法说明_三摄视频叶片三维重建_v0.2.md#8-周期物理先验)。三个开关默认关闭，精修做法见[算法说明 §7.1](docs/算法说明_三摄视频叶片三维重建_v0.2.md#71-亚像素边缘精修可选)，合成对照与限制见[§12.6](docs/算法说明_三摄视频叶片三维重建_v0.2.md#126-可选开关的合成对照)。
+### 轮廓与隐藏叶片选项
+
+以下选项默认关闭。`--flap2-prior` 与 `--robust-hidden-flap` 互斥，摆振约束可与任一挥舞选项组合。两种挥舞选项都关闭时，跟踪中外侧入画截面不足的叶片沿用最近观测的二阶挥舞。
+
+- `recon.py --refine-edges` 用灰度图的亚像素边缘精修轮廓解，适合固定外形与实际叶片吻合到约 1 px 的情况。未通过精修检查时保留轮廓解，逐帧记录见 `edge_refinement` 和[算法说明 §7.1](docs/算法说明_三摄视频叶片三维重建_v0.2.md#71-亚像素边缘精修可选)。
+- `--flap2-prior` 按周期先验推算二阶挥舞。`--robust-hidden-flap` 用可见叶片的叶尖总挥舞（一阶 + 二阶）外推，隐藏叶片的二阶挥舞置零。合成对照见[§12.6](docs/算法说明_三摄视频叶片三维重建_v0.2.md#126-可选开关的合成对照)。
+- `--robust-hidden-edge` 约束摆振的周期拟合，适用于叶片外段只在有限方位角内可见的情况。常数、正弦、余弦系数的高斯先验均值均为 0，标准差依次为 0.5、1.0、0.3 m。摆振更新超过 6 次后按各叶片方位角外推，此前使用最近观测值，隐藏叶片的取值限制在 ±2 m。关闭时使用递推最小二乘。参数见[算法说明 §8](docs/算法说明_三摄视频叶片三维重建_v0.2.md#8-周期物理先验)。
+- `--static-occluders <JSON>` 仅用于 [MAPPO 双相机驱动](../scripts/reconstruction/solve_mappo_two_camera.py)。它将固定机舱和缆线遮挡区写成逐帧未知轮廓标注，保留原图和掩码。省略时不生成标注。[配置示例](../configs/blade_recon/mappo_t1_static_occluders.json) 使用 960×540 原图坐标，按相机指定多边形或带宽度的线段，格式见[算法说明 §5.2](docs/算法说明_三摄视频叶片三维重建_v0.2.md#52-轮廓表示)。
+
+从仓库根目录运行 MAPPO 双相机驱动时，输出目录须不存在。该驱动支持上述挥舞和摆振选项，未启用亚像素精修。
+
+```bash
+blade_recon/.venv-trial/bin/python scripts/reconstruction/solve_mappo_two_camera.py \
+  --output outputs/mappo-t1-example --robust-hidden-flap --robust-hidden-edge \
+  --static-occluders configs/blade_recon/mappo_t1_static_occluders.json
+```
+
+### 多帧轮廓联合求解
+
+[refine_window.py](../scripts/reconstruction/refine_window.py) 以已有重建的逐帧 13 维状态为初值，读取配套输入中的相机、轮廓及可用的未知区域标注。窗口内联合拟合轮廓，使用桨距和形变的绝对先验、相邻帧差分以及方位角加速度约束。图像项按初值确定各方向是否参与，未参与图像项的状态仍受先验约束。
+
+在仓库根目录运行。以下示例使用上方双相机驱动的输出，`--output` 指向尚不存在的目录。
+
+```bash
+blade_recon/.venv-trial/bin/python scripts/reconstruction/refine_window.py \
+  --recon outputs/mappo-t1-example/reconstruction/recon.json \
+  --input outputs/mappo-t1-example/input \
+  --output outputs/mappo-t1-window-example/reconstruction
+```
+
+默认处理全部帧。`--frames FIRST LAST` 按源帧号选取闭区间，两端都须存在。帧号和时间须严格递增。每窗最多 80 帧，相邻窗口重叠 40 帧，重叠区前后各 20 帧分别取自前窗和后窗，每帧只输出一次。默认 `--workers 4`，单窗直接在主进程求解。`--max-nfev` 默认每窗 60 次函数评估。
+
+`solver_manifest.json` 记录各窗的求解和保留范围、耗时及收敛状态。`recon.json` 保存拼接后的状态，帧内的 `cost` 和 `nfev` 属于所在窗口。未收敛窗口的保留帧标为 `window_not_converged`，观测秩为零的帧也无效。无效帧仍输出，`observed_sections` 全为假。窗口求解不计算状态标准差，整体运行完成不保证每窗收敛。
+
+该求解未通过 MAPPO 双相机开发数据的精度判准：15 个窗口中 11 个收敛，观测充分叶片的叶尖 RMSE 高于逐帧求解，超出允许增幅。它只用于离线研究，不作为默认重建流程，数值见本地报告 `outputs/mappo-window-13state-20261227-a01/REPORT.md`。
 
 ### 评分模型与样本身份
 
@@ -148,7 +182,7 @@ blender --python blender_view.py -- --recon <输出目录>/recon.json \
 ## 6. 已知限制（位姿部分）
 
 - 静态 `cameras.json` 只适用于静态相机；动态输入使用 `input_bundle.json` 的逐帧 `T_cv_from_model`、真实 frame/t、RGB 与显式掩码。见[运行与输入验证](docs/接入与正确性验证.md)。
-- 当前 CLI 状态包含方位角、每片桨距、1 阶挥舞、1 阶摆振和 2 阶挥舞，共 13 维；没有独立弹性扭转自由度。跟踪阶段外侧可见支持不足时，三种挥舞／摆振方向由可观性门控冻结；2 阶挥舞保持最近观测值，不是全程固定为 0。图像不可辨识方向仍需按输出质量信息读取，13 维状态不代表每帧都可观。
+- 当前 CLI 状态包含方位角、每片桨距、1 阶挥舞、1 阶摆振和 2 阶挥舞，共 13 维；没有独立弹性扭转自由度。跟踪时预测入画的外侧截面少于 3 个，三种挥舞／摆振方向由可观性门控冻结，取值依上述选项而定。图像不可辨识方向仍需按输出质量信息读取，13 维状态不代表每帧都可观。
 - 叶片编号存在 120° 循环歧义：三片叶片外形相同时，"叶片 1"是相对编号。如果要和 SCADA 编号对应，需要一个可识别的标记，或已知某一时刻的方位角。
 - 外形取 NREL 5MW 公开弦长、扭角和翼型族近似，不是精确的制造外形；翼型截面用 NACA00xx 与圆的混合近似。
 - 第一圈内周期先验尚未建立，推断区误差较大，所以评分时跳过了第一圈。

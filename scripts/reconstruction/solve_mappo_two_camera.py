@@ -24,7 +24,53 @@ def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
 
 
-def prepare_input(source, target, calibration):
+def static_polygons(config, calibration):
+    import cv2
+    import numpy as np
+
+    cameras = config["cameras"]
+    if set(cameras) != set(CAMERAS):
+        raise ValueError(f"Static occluder camera names must match {CAMERAS}")
+    if config["image_size"] != [960, 540]:
+        raise ValueError("Static occluder image size must be 960x540")
+    w, h = config["image_size"]
+    for row in calibration["frames"]:
+        for camera in row["cameras"]:
+            if (camera["W"], camera["H"]) != (w, h):
+                raise ValueError(f'Static occluder size mismatch for {camera["name"]} at frame {row["frame"]}')
+
+    bounds = np.array([[0, 0], [w-1, 0], [w-1, h-1], [0, h-1]], np.float32)
+    polygons = {}
+    for name, shapes in cameras.items():
+        regions = list(shapes.get("polygons_xy", []))
+        for band in shapes.get("bands", []):
+            start, end = np.asarray([band["start_xy"], band["end_xy"]], dtype=float)
+            dx, dy = end - start
+            length = np.hypot(dx, dy)
+            width = float(band["width_px"])
+            if not (0 < length < np.inf and 0 < width < np.inf):
+                raise ValueError(f"Invalid static occluder band for {name}")
+            offset = np.array([dy, -dx]) * (width / (2 * length))
+            corners = np.array([start-offset, start+offset, end+offset, end-offset], np.float32)
+            # Clip the rectangle before rounding so its edges reach the last pixel row.
+            area, clipped = cv2.intersectConvexConvex(corners, bounds)
+            if area <= 0:
+                raise ValueError(f"Static occluder band outside image for {name}")
+            regions.append(clipped.reshape(-1, 2).tolist())
+        if not regions:
+            raise ValueError(f"Missing static occluders for {name}")
+        for polygon in regions:
+            points = np.asarray(polygon, dtype=float)
+            if (points.ndim != 2 or points.shape[1] != 2 or len(points) < 3
+                    or not ((points >= 0) & (points <= [w-1, h-1])).all()):
+                raise ValueError(f"Invalid static occluder polygon for {name}")
+        polygons[name] = regions
+    return polygons
+
+
+def prepare_input(source, target, calibration, static_occluders=None):
+    polygons = static_polygons(static_occluders, calibration) if static_occluders is not None else None
+    regions = []
     target.mkdir()
     for name in ("calibration.json", "capture_report.json"):
         (target / name).symlink_to(source / name)
@@ -42,18 +88,34 @@ def prepare_input(source, target, calibration):
                 (target / path).parent.mkdir(parents=True, exist_ok=True)
                 (target / path).hardlink_to(source / path)
                 item[key] = path
+            if polygons is not None:
+                digest = identity(target / rgb)["sha256"]
+                for polygon in polygons[camera["name"]]:
+                    regions.append({
+                        "kind": "unknown_contour", "frame": k, "t": row["t"], "camera": camera["name"],
+                        "polygon_xy": polygon, "source_rgb": rgb, "source_rgb_sha256": digest,
+                        "reason": "Static foreground occlusion by nacelle or cable"})
             cameras.append(item)
         frames.append({"frame": k, "t": row["t"], "cameras": cameras})
-    write_json(target / "input_bundle.json", {
+    bundle = {
         "schema": "blade-surface-input.v1", "extrinsic_from_frame": "model",
         "pixel_coordinates": "original_image_pixel_centers", "color_order": "RGB",
-        "turbine": calibration["turbine"], "frames": frames})
+        "turbine": calibration["turbine"], "frames": frames}
+    if polygons is not None:
+        bundle["annotations"] = "annotations.json"
+        write_json(target / bundle["annotations"], {
+            "schema": "blade-surface-annotations.v1", "author": "MAPPO T1",
+            "method": "Static image-space polygons and cable bands", "source": "RGB and masks",
+            "pixel_coordinates": bundle["pixel_coordinates"], "tracks": [], "regions": regions})
+    write_json(target / "input_bundle.json", bundle)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--static-occluders", type=Path, metavar="JSON")
+    parser.add_argument("--robust-hidden-edge", action="store_true")
     flap_options = parser.add_mutually_exclusive_group()
     flap_options.add_argument("--flap2-prior", action="store_true")
     flap_options.add_argument("--robust-hidden-flap", action="store_true")
@@ -66,14 +128,21 @@ def main():
     calibration = json.loads(cal_path.read_text(encoding="utf-8"))
     if len(calibration["frames"]) != 601:
         parser.error("expected the complete 601-frame capture")
+    occluders = None
+    if args.static_occluders is not None:
+        occluders = json.loads(args.static_occluders.read_text(encoding="utf-8"))
+        if not isinstance(occluders, dict):
+            parser.error("--static-occluders requires a JSON object")
     output.mkdir(parents=True)
-    prepare_input(cal_path.parent, inp, calibration)
+    prepare_input(cal_path.parent, inp, calibration, occluders)
     dest.mkdir()
     cmd = [sys.executable, "-B", "-u", str(ENGINE / "recon.py"), "--data", str(inp), "--out", str(dest)]
     if args.flap2_prior:
         cmd.append("--flap2-prior")
     if args.robust_hidden_flap:
         cmd.append("--robust-hidden-flap")
+    if args.robust_hidden_edge:
+        cmd.append("--robust-hidden-edge")
     modules = ("recon", "model", "camera", "input_adapter", "input_bundle", "contour_support",
                "contour_refine", "texture_geometry", "raster")
     sources = {p.name: identity(p) for p in (ENGINE / (m + ".py") for m in modules)}
@@ -100,14 +169,18 @@ def main():
                    "coordinate_frame": calibration["coordinate_frame"], "fit_scale": 1.0}
     result.update(source=source_info, run_status="COMPLETED")
     write_json(path, result)
-    write_json(dest / "solver_manifest.json", {
+    manifest = {
         **source_info, "status": "COMPLETED", "source_run": str(source), "argv": cmd,
         "algorithm_root": str(ENGINE), "algorithm_sources": sources, "wrapper": identity(Path(__file__).resolve()),
         "input_bundle_sha256": accesses["input_bundle.json"], "input_contract": result["input_contract"],
         "options": {**result["params"], "fit_scale": 1.0, "rpm_max": 20.0, "refine_edges": False,
-                    "flap2_prior": args.flap2_prior, "texture_observations": None, "max_frames": 0},
+                    "flap2_prior": args.flap2_prior, "robust_hidden_edge": args.robust_hidden_edge,
+                    "texture_observations": None, "max_frames": 0},
         "expected_frames": len(calibration["frames"]), "completed_frames": len(result["frames"]),
-        "elapsed_s": elapsed})
+        "elapsed_s": elapsed}
+    if occluders is not None:
+        manifest["static_occluders"] = {"path": str(args.static_occluders.resolve()), "config": occluders}
+    write_json(dest / "solver_manifest.json", manifest)
     print(f'{len(result["frames"])} frames in {elapsed:.2f} s -> {path}')
 
 
