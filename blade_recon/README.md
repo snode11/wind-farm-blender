@@ -108,7 +108,7 @@ blender --python blender_view.py -- --recon <输出目录>/recon.json \
 - `recon.py --refine-edges` 用灰度图的亚像素边缘精修轮廓解，适合固定外形与实际叶片吻合到约 1 px 的情况。未通过精修检查时保留轮廓解，逐帧记录见 `edge_refinement` 和[算法说明 §7.1](docs/算法说明_三摄视频叶片三维重建_v0.2.md#71-亚像素边缘精修可选)。
 - `--flap2-prior` 按周期先验推算二阶挥舞。`--robust-hidden-flap` 用可见叶片的叶尖总挥舞（一阶 + 二阶）外推，隐藏叶片的二阶挥舞置零。合成对照见[§12.6](docs/算法说明_三摄视频叶片三维重建_v0.2.md#126-可选开关的合成对照)。
 - `--robust-hidden-edge` 约束摆振的周期拟合，适用于叶片外段只在有限方位角内可见的情况。常数、正弦、余弦系数的高斯先验均值均为 0，标准差依次为 0.5、1.0、0.3 m。摆振更新超过 6 次后按各叶片方位角外推，此前使用最近观测值，隐藏叶片的取值限制在 ±2 m。关闭时使用递推最小二乘。参数见[算法说明 §8](docs/算法说明_三摄视频叶片三维重建_v0.2.md#8-周期物理先验)。
-- `--static-occluders <JSON>` 仅用于 [MAPPO 双相机驱动](../scripts/reconstruction/solve_mappo_two_camera.py)。它将固定机舱和缆线遮挡区写成逐帧未知轮廓标注，保留原图和掩码。省略时不生成标注。[配置示例](../configs/blade_recon/mappo_t1_static_occluders.json) 使用 960×540 原图坐标，按相机指定多边形或带宽度的线段，格式见[算法说明 §5.2](docs/算法说明_三摄视频叶片三维重建_v0.2.md#52-轮廓表示)。
+- `--static-occluders <JSON>` 仅用于 [MAPPO 双相机驱动](../scripts/reconstruction/solve_mappo_two_camera.py)。它将固定机舱和雷达光束显示的遮挡区写成逐帧未知轮廓标注，保留原图和掩码。省略时不生成标注。[配置示例](../configs/blade_recon/mappo_t1_static_occluders.json) 使用 960×540 原图坐标，按相机指定多边形或带宽度的线段，格式见[算法说明 §5.2](docs/算法说明_三摄视频叶片三维重建_v0.2.md#52-轮廓表示)。
 
 从仓库根目录运行 MAPPO 双相机驱动时，输出目录须不存在。该驱动支持上述挥舞和摆振选项，未启用亚像素精修。
 

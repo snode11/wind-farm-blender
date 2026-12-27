@@ -94,7 +94,7 @@ def prepare_input(source, target, calibration, static_occluders=None):
                     regions.append({
                         "kind": "unknown_contour", "frame": k, "t": row["t"], "camera": camera["name"],
                         "polygon_xy": polygon, "source_rgb": rgb, "source_rgb_sha256": digest,
-                        "reason": "Static foreground occlusion by nacelle or cable"})
+                        "reason": "Static foreground occlusion by nacelle or radar beam overlay"})
             cameras.append(item)
         frames.append({"frame": k, "t": row["t"], "cameras": cameras})
     bundle = {
@@ -105,7 +105,7 @@ def prepare_input(source, target, calibration, static_occluders=None):
         bundle["annotations"] = "annotations.json"
         write_json(target / bundle["annotations"], {
             "schema": "blade-surface-annotations.v1", "author": "MAPPO T1",
-            "method": "Static image-space polygons and cable bands", "source": "RGB and masks",
+            "method": "Static image-space polygons and radar beam bands", "source": "RGB and masks",
             "pixel_coordinates": bundle["pixel_coordinates"], "tracks": [], "regions": regions})
     write_json(target / "input_bundle.json", bundle)
 
