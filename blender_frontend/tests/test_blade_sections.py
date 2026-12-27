@@ -2,6 +2,11 @@
 import math
 import unittest
 from collections import Counter
+from pathlib import Path
+
+import numpy as np
+
+from wfrl_blender import turbine_geometry
 from wfrl_blender.turbine_geometry import _resample_ring, blade_mesh, geometry_data
 
 
@@ -44,9 +49,31 @@ class SmoothPresentationTests(unittest.TestCase):
             beta = math.radians(twist)
             for j, (x, y) in enumerate(_resample_ring(profile['coordinates'], 96)):
                 u, v = (x-profile['reference'][0])*chord, (y-profile['reference'][1])*chord
-                expected = (curve-u*math.sin(beta)+v*math.cos(beta),
-                            sweep+u*math.cos(beta)+v*math.sin(beta), span+1.5)
+                expected = (curve+u*math.sin(beta)+v*math.cos(beta),
+                            sweep+u*math.cos(beta)-v*math.sin(beta), span+1.5)
                 self.assertLess(math.dist(vertices[i*8*96+j], expected), 1e-10)
+
+    def test_sections_match_native_fast_farm_surface(self):
+        # The native zero-load surface is independent of blade_mesh(), so a
+        # mirrored twist cannot pass here. Sections are compared after centring
+        # each outline, in the axes of blade 1 at 2.5 deg upwind precone.
+        assets = Path(turbine_geometry.__file__).parent / 'assets/mappo'
+        with np.load(assets / 'reference-surfaces.npz', allow_pickle=False) as archive:
+            native = archive['blades'][0].reshape(19, -1, 3).astype(float)
+        cone = math.radians(2.5)
+        axes = np.array([[math.cos(cone), 0, -math.sin(cone)], [0, 1, 0]])
+
+        def outline(points):
+            points = points - (points.max(axis=0) + points.min(axis=0)) / 2
+            step = np.roll(points, -1, axis=0) - points
+            return np.concatenate([points + step * t for t in np.arange(8) / 8])
+
+        vertices = np.array(blade_mesh()[0])
+        for station in range(18):
+            shown = outline(vertices[station*8*96:(station*8+1)*96, :2])
+            source = outline(native[station] @ axes.T)
+            distance = np.linalg.norm(shown[:, None] - source[None], axis=2).min(axis=1)
+            self.assertLess(math.sqrt((distance**2).mean()), 0.005, f'station {station}')
 
     def test_tip_contracts_to_one_vertex_without_flat_cap(self):
         vertices, faces = blade_mesh()

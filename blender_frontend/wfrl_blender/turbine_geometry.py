@@ -129,8 +129,8 @@ def blade_mesh(subdiv=8, ring_points=96, model=DEFAULT_MODEL):
         ring = []
         for x, y in _resample_ring(airfoil["coordinates"], ring_points):
             u, v = (x - ref[0]) * chord, (y - ref[1]) * chord
-            tangent = u * math.cos(beta) + v * math.sin(beta)
-            axial = -u * math.sin(beta) + v * math.cos(beta)
+            tangent = u * math.cos(beta) - v * math.sin(beta)
+            axial = u * math.sin(beta) + v * math.cos(beta)
             ring.append((curve + axial, sweep + tangent, data["scalars"]["HubRad"] + span))
         sections.append(ring)
     spans = [ring[0][2] for ring in sections]

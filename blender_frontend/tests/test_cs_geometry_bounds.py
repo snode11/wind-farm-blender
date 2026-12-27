@@ -30,12 +30,12 @@ def test_tower_rejects_degenerate_ring_count(count):
 
 
 @pytest.mark.parametrize('model,subdiv,count,expected', [
-    ('nrel5mw', 4, 48, 'ee0d62859df45bdbb01e5865f68e157c39404e4decf2715d7e17f96d1eaecaa8'),
-    ('nrel5mw', 6, 64, 'd7a918993a9adc73acf0ad64bc7beae8cdb06f3ee9eca985bf878e2fef5a49c3'),
-    ('nrel5mw', 8, 96, '84f4afb01f758f3177dc6e8ef37d35ea78a2bf138673521a1ccd20aa68df49af'),
-    ('rootkink', 4, 48, 'b75260eba5cd94c59759ab54f52975fb81010ed31bbf2945e2801d7d5404d07f'),
-    ('rootkink', 6, 64, 'f966c9db0e9587b3ea88932d983227afaca26cb452b0ae8676661052ff238a81'),
-    ('rootkink', 8, 96, 'cb127f8cfaa6654348053babf9ad5c7fb344dae99bf37a2d700b4b243af05085'),
+    ('nrel5mw', 4, 48, 'e1314defd06f22984f651410b0c669109fe65356fcb29c5528b70321147556a3'),
+    ('nrel5mw', 6, 64, 'ac7b3fa517a9031092063f3b8041a5594ecc64716621e6d89388962e99bbec81'),
+    ('nrel5mw', 8, 96, '49366ea7731c1a90e015d6951d1db9eb2d0dc52908a7de6bcfb848bf5f795137'),
+    ('rootkink', 4, 48, '63e2a5784452ebdd528a111d47a51eea011cec8ee56c4e7a864ca565bdceb1da'),
+    ('rootkink', 6, 64, '916d8a90ded5c615d1facd51ed615063ff61b626565a5e1559b166e0c5817bed'),
+    ('rootkink', 8, 96, '520f24f6421326be217f192065b8d54d6e3f1ec5ba8642f2345fcf1ad3026eda'),
 ])
 def test_packaged_blade_loft_hash(model, subdiv, count, expected):
     assert mesh_digest(geometry.blade_mesh(subdiv, count, model)) == expected
