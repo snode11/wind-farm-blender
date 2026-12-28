@@ -191,17 +191,40 @@ def test_saved_surface_valid_binding_restores(saved_surface):
     assert saved_surface.scene.as_pointer() in saved_surface.module.SESSIONS
 
 
-def test_review_restore_rejects_duplicate_blade_identity(runtime, monkeypatch):
+def test_embedded_surface_json_preserves_original_source_binding(saved_surface, runtime):
+    surface, scene = runtime.load('blade_recon_surface'), saved_surface.scene
+    texts = {}
+
+    def new_text(name):
+        text = texts[name] = Block(name=name)
+        text.write = lambda raw: setattr(text, 'raw', raw)
+        text.as_string = lambda: text.raw
+        return text
+
+    runtime.bpy.data.texts = NS(new=new_text, get=texts.get)
+    surface._embed(scene, 'recon', json.dumps(uniform_sample_data()), 'sample')
+    surface._embed(scene, 'sidecar', json.dumps(saved_surface.metadata), 'sample')
+    surface.restore(scene)
+    assert surface.SESSIONS[scene.as_pointer()]['sequence'].source_frames.tolist() == [2, 7]
+
+
+@pytest.mark.parametrize('estimates, ghosts', [((0, 0, 2), ()), ((0, 1, 2), (0, 2))])
+def test_review_restore_rejects_duplicate_or_missing_blades(runtime, monkeypatch, estimates, ghosts):
     review = runtime.load('blade_recon_review')
     scene = Scene('blade_recon')
     raw = json.dumps(uniform_sample_data())
     scene['blade_recon_sha256'] = hashlib.sha256(raw.encode('utf-8')).hexdigest()
     scene['blade_recon_model_sha256'] = MODEL_SHA256
-    monkeypatch.setattr(review, '_read_embedded', lambda scene, key: raw if key == 'recon' else None)
-    for blade in (0, 0, 2):
-        obj = Block(data=NS(vertices=[None] * 32))
-        obj.update(blade_recon_role='estimate', blade_recon_blade=blade)
-        scene.objects.append(obj)
+    embedded = {'recon': raw}
+    if ghosts:
+        embedded['truth'] = raw
+        scene['blade_recon_truth_sha256'] = scene['blade_recon_sha256']
+    monkeypatch.setattr(review, '_read_embedded', lambda scene, key: embedded.get(key))
+    for role, ids in (('estimate', estimates), ('truth', ghosts)):
+        for blade in ids:
+            obj = Block(data=NS(vertices=[None] * 32))
+            obj.update(blade_recon_role=role, blade_recon_blade=blade)
+            scene.objects.append(obj)
     with pytest.raises(ValueError, match='叶片'):
         review._restore(scene)
     assert not review.SESSIONS

@@ -64,3 +64,27 @@ def test_failure_while_pausing_still_keeps_the_timer(manual_timer, monkeypatch):
     monkeypatch.setattr(control, 'pause_all', fail)
     assert control._timer() == control.IDLE_SECONDS
     assert 'invalid pose' in scenes[0]['wfrl_manual_error']
+
+
+def test_invalidated_scene_and_failed_pause_keep_timer_alive(manual_timer, monkeypatch):
+    control, scenes, _ = manual_timer
+
+    def invalidated():
+        raise ReferenceError('scene removed')
+
+    def fail_pause():
+        raise RuntimeError('cannot pause')
+
+    monkeypatch.setattr(control, 'tick', invalidated)
+    monkeypatch.setattr(control, 'pause_all', fail_pause)
+    assert control._timer() == control.IDLE_SECONDS
+    assert 'cannot pause' in scenes[0]['wfrl_manual_error']
+
+
+def test_tick_releases_deleted_pitch_clock_but_preserves_export(manual_timer, monkeypatch):
+    control, scenes, _ = manual_timer
+    deleted, exporting = scenes[0], scenes[2]
+    monkeypatch.setattr(control, '_PITCH_TIMES', {id(deleted): 1., id(exporting): 2.})
+    control.bpy.data.scenes = [exporting]
+    control.tick(now=3.)
+    assert control._PITCH_TIMES == {id(exporting): 2.}

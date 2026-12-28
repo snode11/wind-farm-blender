@@ -172,6 +172,15 @@ def _ensure_structure(scene, *, cached=False):
         offset=OFFSET, names_key='split_mappo_texture_structure_names')
 
 
+def _saved_objects(scene):
+    objects = blades(scene)
+    cam = scene.objects.get(scene.get('split_mappo_texture_camera_name', CAMERA))
+    if cam is None or len(objects) != 3 or any(obj is None or obj.type != 'MESH' for obj in objects):
+        raise ValueError('保存的同源纹理网格或相机缺失')
+    _validate_blade_tags(objects, 'split_mappo_texture_blade')
+    return objects, cam
+
+
 def _runtime_signature(scene):
     """Cheap saved identity and ID checks, without parsing embedded samples.
 
@@ -180,10 +189,7 @@ def _runtime_signature(scene):
     File load and undo/redo explicitly discard these RNA references.
     """
     import bpy
-    objects = blades(scene)
-    cam = scene.objects.get(scene.get('split_mappo_texture_camera_name', CAMERA))
-    if cam is None or len(objects) != 3 or any(obj is None or obj.type != 'MESH' for obj in objects):
-        raise ValueError('保存的同源纹理网格或相机缺失')
+    objects, cam = _saved_objects(scene)
     texts = []
     for key in ('recon', 'provenance', 'texture', 'texture_source'):
         name = scene.get('split_mappo_texture_' + key + '_text')
@@ -203,13 +209,18 @@ def _runtime_signature(scene):
 
 def _runtime(scene):
     """Refresh changed IDs without activating display settings on every tick."""
-    value = _SESSIONS.get(scene.as_pointer())
+    key = scene.as_pointer()
+    value = _SESSIONS.get(key)
     if value is not None:
         try:
             current = _runtime_signature(scene)
         except ReferenceError:
             current = None
+        except ValueError:
+            _SESSIONS.pop(key, None)
+            raise
         if current != value.get('binding'):
+            _SESSIONS.pop(key, None)
             value = None
     if value is None:
         value = _restore(scene)
@@ -292,8 +303,20 @@ def _read(scene, key):
     return raw
 
 
+def _validate_blade_tags(objects, blade_key):
+    for index, obj in enumerate(objects):
+        tag = obj.get(blade_key)
+        if type(tag) is not int or tag != index:
+            raise ValueError('保存的纹理叶片编号、对象顺序或图像记录不匹配')
+
+
 def _validate_saved_texture_blades(objects, manifest, blade_key):
     """Keep saved object order, zero-based blade IDs and atlas files aligned."""
+    _validate_blade_tags(objects, blade_key)
+    _validate_saved_texture_records(objects, manifest)
+
+
+def _validate_saved_texture_records(objects, manifest):
     if (not isinstance(manifest, dict) or not isinstance(manifest.get('atlas'), dict) or
             not isinstance(manifest.get('files'), list) or len(manifest['files']) != 3 or
             any(type(manifest['atlas'].get(key)) is not int or manifest['atlas'][key] < minimum
@@ -301,11 +324,10 @@ def _validate_saved_texture_blades(objects, manifest, blade_key):
         raise ValueError('保存的表面纹理元数据不完整')
     if len(objects) != 3 or len({obj.as_pointer() for obj in objects}) != 3:
         raise ValueError('保存的纹理叶片对象必须是三个独立对象')
-    for index, (obj, record) in enumerate(zip(objects, manifest['files'])):
+    for index, record in enumerate(manifest['files']):
         if (not isinstance(record, dict) or type(record.get('blade')) is not int or
                 record['blade'] != index or record.get('name') != f'blade{index + 1}_tex.png' or
-                not isinstance(record.get('sha256'), str) or not record['sha256'] or
-                type(obj.get(blade_key)) is not int or obj[blade_key] != index):
+                not isinstance(record.get('sha256'), str) or not record['sha256']):
             raise ValueError('保存的纹理叶片编号、对象顺序或图像记录不匹配')
 
 
@@ -381,6 +403,7 @@ def _validate_source(scene, provenance, *, check_files=True):
 def _restore(scene):
     from .blade_recon_data import ReconSequence
     from .blade_recon_template import validate_mappo_atlas
+    saved_blades, _ = _saved_objects(scene)
     raw = _read(scene, 'recon')
     provenance = json.loads(_read(scene, 'provenance'))
     source_root = _validate_source(scene, provenance)
@@ -394,12 +417,8 @@ def _restore(scene):
     _validate_clock(sequence)
     if sequence.model_sha256 != scene.get('split_mappo_texture_model_sha256'):
         raise ValueError('同源纹理前向模型与保存结果不一致')
-    saved_blades = blades(scene)
-    saved_camera = scene.objects.get(scene.get('split_mappo_texture_camera_name', CAMERA))
-    if saved_camera is None or len(saved_blades) != 3 or any(obj is None or obj.type != 'MESH' for obj in saved_blades):
-        raise ValueError('保存的同源纹理网格或相机缺失')
     manifest = json.loads(_read(scene, 'texture'))
-    _validate_saved_texture_blades(saved_blades, manifest, 'split_mappo_texture_blade')
+    _validate_saved_texture_records(saved_blades, manifest)
     validate_mappo_atlas(sequence.rotor, manifest['atlas'])
     if manifest['atlas'] != json.loads(texture_source)['atlas']:
         raise ValueError('保存的同源纹理图集合同不一致')
@@ -612,6 +631,8 @@ def information(scene):
         return None
     timing = timing_for_frame(scene.frame_current+scene.frame_subframe)
     sequence, index = value['sequence'], value['index']
+    if timing.in_range and index != timing.index:
+        return None
     return dict(index=index, samples=601, time_s=float(sequence.times[index]),
                 sample_time_s=117.+float(sequence.times[index]),
                 timeline_time_s=timing.timeline_time_s, age_ms=timing.age_ms,

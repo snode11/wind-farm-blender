@@ -125,6 +125,13 @@ class SameSourceTextureTests(unittest.TestCase):
         finally:
             texture._SESSIONS.pop(900, None)
 
+    def test_seek_does_not_report_a_previous_sample_as_synchronized(self):
+        scene = NS(as_pointer=lambda: 900, frame_current=55, frame_subframe=0.)
+        with patch.dict(texture._SESSIONS, {900: dict(sequence=self.sequence, index=8)}):
+            self.assertIsNone(texture.information(scene))
+            texture._SESSIONS[900]['index'] = 9
+            self.assertEqual(texture.information(scene)['age_ms'], 0.)
+
     def test_separate_markers_keep_independent_synthetic_identity(self):
         from wfrl_blender import split_reconstruction as split, split_surface_texture as synthetic
         scene = {texture.MARKER: True, synthetic.MARKER: True, 'split_texture_current_source': 'MAPPO'}
@@ -317,6 +324,9 @@ class CachedTextureRuntimeTests(unittest.TestCase):
         def as_pointer(self):
             return id(self)
 
+        def get(self, key, default=None):
+            return getattr(self, key, default)
+
     class Scene(dict):
         def as_pointer(self):
             return id(self)
@@ -332,7 +342,7 @@ class CachedTextureRuntimeTests(unittest.TestCase):
             name = texture.PREFIX + f'B{bid}'
             names.append(name)
             mesh = self.ID(shape_keys=self.ID(key_blocks=[None]*601), vertices=[None]*(40*32))
-            self.scene.objects[name] = self.ID(name=name, type='MESH', data=mesh)
+            self.scene.objects[name] = self.ID(name=name, type='MESH', data=mesh, split_mappo_texture_blade=bid-1)
         self.scene['split_mappo_texture_blade_names'] = names
         self.scene.objects[texture.CAMERA] = self.ID(name=texture.CAMERA, type='CAMERA')
         self.blocks = {}
@@ -369,6 +379,7 @@ class CachedTextureRuntimeTests(unittest.TestCase):
 
     def test_mesh_keys_text_or_source_changes_require_full_restore(self):
         for change in ('mesh', 'keys', 'sample_count', 'saved_hash', 'source_path', 'text_id'):
+            texture._SESSIONS[self.scene.as_pointer()] = self.value
             original = texture._runtime_signature(self.scene)
             name = self.scene['split_mappo_texture_blade_names'][0]
             blade = self.scene.objects[name]
@@ -403,12 +414,14 @@ class CachedTextureRuntimeTests(unittest.TestCase):
                 self.scene.update(saved)
                 self.assertEqual(texture._runtime_signature(self.scene), original)
 
-    def test_deleted_blade_and_mutated_embedded_source_are_reported(self):
+    def test_deleted_blade_is_reported(self):
         name = self.scene['split_mappo_texture_blade_names'][0]
         blade = self.scene.objects.pop(name)
         with self.assertRaisesRegex(ValueError, '网格或相机缺失'):
             texture._runtime(self.scene)
         self.scene.objects[name] = blade
+
+    def test_mutated_embedded_source_is_reported(self):
         self.blocks[self.scene['split_mappo_texture_provenance_text']].raw = '{}'
         with patch.object(texture, '_ensure_structure', return_value=[]):
             with self.assertRaisesRegex(ValueError, 'provenance 数据校验失败'):

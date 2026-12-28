@@ -3,6 +3,7 @@ import copy
 import hashlib
 import json
 from types import SimpleNamespace as NS
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -154,6 +155,46 @@ def test_constant_atlas_and_empty_observation_mask_are_preserved(saved_texture, 
     assert value['blades'] == f.blades
     for image, expected in zip(images, before):
         np.testing.assert_array_equal(image.pixels.values, expected)
+
+
+@pytest.mark.parametrize('damage', ['deleted', 'replaced', 'tag'])
+@pytest.mark.parametrize('saved_texture', [pytest.param(same, id='mappo')], indirect=True)
+def test_rejected_binding_releases_committed_texture_sample(saved_texture, damage):
+    f = saved_texture
+    same._restore(f.scene)['index'] = 0
+    if damage == 'deleted':
+        del f.scene.objects[f.blades[0].name]
+    elif damage == 'replaced':
+        f.blades[0].data = ID(vertices=[], shape_keys=None)
+    else:
+        f.blades[0]['split_mappo_texture_blade'] = 2
+    with pytest.raises(ValueError):
+        same._runtime(f.scene)
+    assert same.information(f.scene) is None
+    assert f.scene.as_pointer() not in same._SESSIONS
+
+
+@pytest.mark.parametrize('damage', ['deleted', 'camera', 'tag', 'float_tag'])
+@pytest.mark.parametrize('saved_texture', [pytest.param(same, id='mappo')], indirect=True)
+def test_invalid_bindings_skip_embedded_data_on_every_frame(saved_texture, monkeypatch, damage):
+    from wfrl_blender.blade_recon_data import ReconSequence
+
+    f = saved_texture
+    same._restore(f.scene)['index'] = 0
+    monkeypatch.setattr(ReconSequence, 'from_data', Mock(wraps=ReconSequence.from_data))
+    monkeypatch.setattr(same, '_read', Mock(wraps=same._read))
+    if damage in ('deleted', 'camera'):
+        del f.scene.objects[f.blades[0].name if damage == 'deleted' else same.CAMERA]
+        message = '保存的同源纹理网格或相机缺失'
+    else:
+        f.blades[0]['split_mappo_texture_blade'] = 2 if damage == 'tag' else 0.0
+        message = '保存的纹理叶片编号、对象顺序或图像记录不匹配'
+    for _ in range(3):
+        with pytest.raises(ValueError, match=message):
+            same._runtime(f.scene)
+        assert f.scene.as_pointer() not in same._SESSIONS
+    ReconSequence.from_data.assert_not_called()
+    same._read.assert_not_called()
 
 
 @pytest.mark.parametrize('change', ['object', 'mesh', 'text', 'scene_uid'])

@@ -292,9 +292,9 @@ def _cameras(data, transform_field='T_cv_from_world') -> list[dict]:
             raise ValueError(f'{prefix}.{transform_field} must have shape (3, 4) or (4, 4)')
         T = _array(transform, transform_shape, f'{prefix}.{transform_field}')
         if transform_shape == (4, 4) and not np.allclose(T[3], [0, 0, 0, 1], atol=1e-12, rtol=0):
-            raise ValueError(f'{prefix}.T_cv_from_world has an invalid homogeneous row')
+            raise ValueError(f'{prefix}.{transform_field} has an invalid homogeneous row')
         if np.linalg.matrix_rank(T[:3, :3]) != 3:
-            raise ValueError(f'{prefix}.T_cv_from_world must be invertible')
+            raise ValueError(f'{prefix}.{transform_field} must be invertible')
         normal = copy.deepcopy(camera)
         normal.update(W=W, H=H, K=K.tolist(), T_cv_from_world=T[:3].tolist())
         result.append(normal)

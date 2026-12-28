@@ -497,10 +497,12 @@ def _restore(scene):
                      key=lambda o:o['blade_recon_blade'])
     ghosts = sorted((o for o in scene.objects if o.get('blade_recon_role') == 'truth'),
                     key=lambda o:o['blade_recon_blade'])
-    if ([o.get('blade_recon_blade') for o in objects] != [0, 1, 2]
-            or any(type(o.get('blade_recon_blade')) is not int for o in objects)
-            or any(len(o.data.vertices) != sequence.rotor.cfg.n_sections*sequence.rotor.cfg.n_ring for o in objects)):
-        raise ValueError('保存的叶片网格不匹配')
+    groups = (objects, ghosts) if sequence.truth_states is not None else (objects,)
+    for group in groups:
+        if ([o.get('blade_recon_blade') for o in group] != [0, 1, 2]
+                or any(type(o.get('blade_recon_blade')) is not int for o in group)
+                or any(len(o.data.vertices) != sequence.rotor.cfg.n_sections*sequence.rotor.cfg.n_ring for o in group)):
+            raise ValueError('保存的叶片网格不匹配')
     texture_raw = _read_embedded(scene, 'texture')
     if texture_raw is not None:
         require_analytic_atlas(sequence.rotor)

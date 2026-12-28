@@ -83,6 +83,15 @@ class TextureDataTests(unittest.TestCase):
         self.assertEqual(sequence.cameras,sequence.camera_frames[0])
         self.assertEqual(len(data['frames'][0]['cameras'][0]['T_cv_from_model']),4)
 
+    def test_invalid_dynamic_transform_reports_the_input_field(self):
+        for row in (0, 3):
+            data=saved_data()
+            for frame in data['frames']:
+                frame['cameras']=[camera(0)]
+            data['frames'][1]['cameras'][0]['T_cv_from_model'][row][row]=0
+            with self.subTest(row=row), self.assertRaisesRegex(ValueError,'T_cv_from_model'):
+                ReconSequence.from_data(data)
+
     def test_incomplete_or_reordered_dynamic_cameras_rejected(self):
         data=saved_data()
         data['frames'][0]['cameras']=[camera(0)]

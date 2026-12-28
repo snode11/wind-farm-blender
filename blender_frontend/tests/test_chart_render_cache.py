@@ -259,6 +259,20 @@ def test_window_scene_eviction_and_lifecycle_release(plot):
     assert all(not getattr(plot.bpy.app.handlers, name) for name in ('load_pre', 'undo_pre', 'redo_pre'))
 
 
+def test_timer_releases_deleted_scene_history_and_plot_data(plot, monkeypatch):
+    monkeypatch.setattr(charts, '_scene_histories', {})
+    monkeypatch.setattr(charts, '_registered', True)
+    scene = plot.context.scene
+    _record_snapshot(plot, snapshot(1))
+    charts.draw_plot()
+    history = weakref.ref(charts.history_for(scene))
+    plot.context.window_manager.windows.clear()
+    scene.as_pointer = lambda: 0
+    charts._cache_maintenance()
+    assert not charts._scene_histories and not charts._data_cache
+    assert history() is None
+
+
 def test_hidden_small_view_and_gpu_failure_release(plot):
     _record_snapshot(plot, snapshot(1))
     charts.draw_plot()

@@ -457,18 +457,22 @@ def tick(now=None):
     now = time.monotonic() if now is None else now
     visible = visible_scenes()
     active_keys = set()
+    expired_pitch = set(_PITCH_TIMES)
     moving = False
     for scene in bpy.data.scenes:
-        if not is_manual(scene) or scene.get('wfrl_manual_exporting'):
+        if not is_manual(scene):
+            continue
+        scene_key = _scene_key(scene)
+        expired_pitch.discard(scene_key)
+        if scene.get('wfrl_manual_exporting'):
             continue
         valid, _reason = validate_scene(scene)
-        if not valid or _scene_key(scene) not in visible:
+        if not valid or scene_key not in visible:
             pause_scene(scene, now=now)
-            _PITCH_TIMES.pop(_scene_key(scene), None)
+            _PITCH_TIMES.pop(scene_key, None)
             _stop_hooks(scene)
             continue
         changed = False
-        scene_key = _scene_key(scene)
         last = _PITCH_TIMES.pop(scene_key, now)
         for entry in scene.wfrl_manual_turbines:
             if pitch_ramping(entry):
@@ -500,6 +504,8 @@ def tick(now=None):
     for key in tuple(_CLOCKS):
         if key not in active_keys:
             _CLOCKS.pop(key, None)
+    for key in expired_pitch:
+        _PITCH_TIMES.pop(key, None)
     return TICK_SECONDS if moving else IDLE_SECONDS
 
 
@@ -547,7 +553,10 @@ def _timer():
         return interval
     except (AttributeError, ReferenceError):
         # Undo, redo and scene removal invalidate Blender data between ticks.
-        pause_all()
+        try:
+            pause_all()
+        except Exception as exc:
+            _motion_failed(exc)
     except Exception as exc:
         _motion_failed(exc)
     return IDLE_SECONDS

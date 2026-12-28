@@ -277,3 +277,19 @@ def test_file_load_still_closes_the_owned_render(running_job, ui_runtime):
     for handler in ui_runtime.handlers.load_pre:
         handler(None)
     assert not running_job.active and running_job.state == 'CANCELLED'
+
+
+def test_deleted_source_before_undo_does_not_orphan_worker(running_job, ui_runtime, monkeypatch):
+    class DeletedScene:
+        @property
+        def session_uid(self):
+            raise ReferenceError('scene removed')
+
+    monkeypatch.setattr(ui, '_SOURCE_SCENE', DeletedScene())
+    ui_runtime.bpy.data.scenes.clear()
+    ui._history_pre()
+    ui._history_post()
+    assert ui._poll() == .25
+    running_job.process.terminate.assert_called_once_with()
+    running_job.process.wait.assert_not_called()
+    assert ui._SOURCE_SCENE is None

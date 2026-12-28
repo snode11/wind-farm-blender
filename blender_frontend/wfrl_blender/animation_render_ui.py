@@ -192,7 +192,9 @@ def _history_pre(_unused=None):
         _HISTORY_SCENE_UID = _SOURCE_SCENE.session_uid
     except ReferenceError:
         _HISTORY_SCENE_UID = None
-    _SOURCE_SCENE = None
+        service.job.cancel()
+    finally:
+        _SOURCE_SCENE = None
 
 
 def _history_post(_unused=None):

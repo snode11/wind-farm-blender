@@ -216,13 +216,21 @@ class _SceneHistory:
         self.sequence = 0
 
 
-def _scene_history(scene):
+def _prune_scene_histories():
     for key, state in tuple(_scene_histories.items()):
         try:
-            if hasattr(state.scene, 'as_pointer') and not state.scene.as_pointer():
-                _scene_histories.pop(key, None)
+            if not hasattr(state.scene, 'as_pointer') or state.scene.as_pointer():
+                continue
         except ReferenceError:
-            _scene_histories.pop(key, None)
+            pass
+        _scene_histories.pop(key, None)
+        for cached in tuple(_data_cache):
+            if cached[0][0] is state.history:
+                _data_cache.pop(cached)
+
+
+def _scene_history(scene):
+    _prune_scene_histories()
     key = scene.as_pointer() if hasattr(scene, 'as_pointer') else id(scene)
     state = _scene_histories.get(key)
     if state is None or state.scene != scene:
@@ -302,9 +310,10 @@ def record_curve(message, *, scene=None):
     if not samples and validity != 'valid':
         samples = [(p['timestamp']['value'], None)]
     episode = p['episode'] if 'episode' in p else p.get('context', {}).get('episode')
-    for stamp, value in samples:
+    # Only the tail can survive the bounded plot window. Raw history keeps the full record.
+    for stamp, value in samples[-values.maxlen:]:
         values.append(Point(p['step'], stamp, value if validity == 'valid' else None,
-                            record['unit'], record['fidelity'], validity, deepcopy(record['provenance']),
+                            record['unit'], record['fidelity'], validity, _copy_metadata(record['provenance']),
                             episode, p['timestamp']['timebase']))
 
 
@@ -622,6 +631,7 @@ def _cache_maintenance():
     if not _registered:
         return None
     import bpy
+    _prune_scene_histories()
     _prune_plot_resources(bpy.context)
     return .5
 

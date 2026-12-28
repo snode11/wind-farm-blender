@@ -48,7 +48,9 @@ def _embed(scene,key,raw,prefix,*,register=None):
     text.write(raw)
     text.use_fake_user=True
     scene['surface_'+key+'_text']=text.name
-    scene['surface_'+key+'_sha256']=hashlib.sha256(raw.encode()).hexdigest()
+    # Embedded JSON formatting can differ from the source package.
+    field='surface_recon_text_sha256' if key=='recon' else 'surface_'+key+'_sha256'
+    scene[field]=hashlib.sha256(raw.encode()).hexdigest()
 
 
 def _embedded(scene,key):
@@ -56,7 +58,8 @@ def _embedded(scene,key):
     if block is None:
         raise ValueError('missing embedded '+key)
     raw=block.as_string()
-    if hashlib.sha256(raw.encode()).hexdigest()!=scene.get('surface_'+key+'_sha256'):
+    expected=scene.get('surface_'+key+'_text_sha256', scene.get('surface_'+key+'_sha256'))
+    if hashlib.sha256(raw.encode()).hexdigest()!=expected:
         raise ValueError('embedded '+key+' hash mismatch')
     return json.loads(raw)
 
