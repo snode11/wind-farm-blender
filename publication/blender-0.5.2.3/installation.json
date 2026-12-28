@@ -4,7 +4,7 @@
   "version": "0.5.2.3",
   "extension_version": "0.5.2+3",
   "installation_kind": "LOCAL_WORKSPACE_BUILD",
-  "source_archive": "/Users/eason/Desktop/wfcrl/wind farm RL/outputs/local-install-0.5.2.3/wfrl_blender-0.5.2+3.zip",
+  "source_archive": "/Users/eason/Desktop/wfcrl/wind farm RL/publication/blender-0.5.2.3/package/wfrl_blender-0.5.2+3.zip",
   "archive_sha256": "440a6cd163f13164765b6c8d5c99368cf6933f6f9d5f6ce355c5cd3ae2620f00",
   "installed_files_checked": 257,
   "file_mismatches": 0,
@@ -12,8 +12,8 @@
   "startup_file_preserved": true,
   "user_preferences_preserved": true,
   "configuration_files_preserved": 6,
-  "public_release": false,
-  "same_as_public_archive": false,
+  "public_release": true,
+  "same_as_public_archive": true,
   "matches_source_archive": true,
   "fresh_process_import": "PASS",
   "native_background_status": "PASS_REGISTRATION_AND_RECONSTRUCTION",
@@ -21,19 +21,19 @@
   "physical_input_status": "NOT_RUN",
   "local_source_archive_available": true,
   "evidence": {
-    "installation": "outputs/local-install-0.5.2.3/installation.json"
+    "installation": "publication/blender-0.5.2.3/installation.json"
   },
   "backups": {
     "previous_extension_and_config": "/Users/eason/Library/Application Support/WFRL/Backups/pre-install-0.5.2.3.svsyq97v"
   },
-  "limits": "安装清单核对及新进程后台验证覆盖模块来源、面板、示例、三张图集与用户设置。配置文件核对路径、文件号、大小和修改时间。未验证窗口、实体输入、性能或科学精度。",
+  "limits": "安装清单核对及新进程后台验证覆盖模块来源、面板、示例、三张图集、同源重建回归、分屏整机参考与用户设置。未验证窗口、实体输入、性能或科学精度。",
   "module": "bl_ext.user_default.wfrl_blender",
   "module_file": "/Users/eason/Library/Application Support/Blender/5.2/extensions/user_default/wfrl_blender/__init__.py",
   "blender": "5.2.1 LTS",
   "loaded_module_files_checked": 179,
   "enablement_persisted": true,
   "preference_fields_preserved": 11,
-  "inventory": "/Users/eason/Desktop/wfcrl/wind farm RL/outputs/local-install-0.5.2.3/wfrl_blender-0.5.2+3.inventory.json",
+  "inventory": "publication/blender-0.5.2.3/package/wfrl_blender-0.5.2+3.inventory.json",
   "runtime": {
     "status": "PASS",
     "module": "bl_ext.user_default.wfrl_blender",
@@ -278,5 +278,13 @@
       1798205826058403016
     ]
   },
-  "installation_method": "Blender extension install-file --repo user_default --enable --no-prefs"
+  "installation_method": "Blender extension install-file --repo user_default --enable --no-prefs",
+  "functional_regression": {
+    "status": "PASS",
+    "scope": "安装版后台检查：同源纹理数据、播放、保存与重开，以及分屏整机参考",
+    "scripts": [
+      "blender_frontend/tests/blender/mappo_same_source_texture_regression.py",
+      "blender_frontend/tests/blender/split_turbine_context_regression.py"
+    ]
+  }
 }

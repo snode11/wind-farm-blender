@@ -1,0 +1,34 @@
+{
+  "schema": "wfrl.release-verification.v1",
+  "version": "0.5.2.3",
+  "extension_version": "0.5.2+3",
+  "archive_sha256": "440a6cd163f13164765b6c8d5c99368cf6933f6f9d5f6ce355c5cd3ae2620f00",
+  "build": {
+    "status": "PASS",
+    "archive": "publication/blender-0.5.2.3/package/wfrl_blender-0.5.2+3.zip",
+    "bytes": 93197564,
+    "file_count": 257,
+    "inventory": "publication/blender-0.5.2.3/package/wfrl_blender-0.5.2+3.inventory.json",
+    "checksum": "publication/blender-0.5.2.3/package/wfrl_blender-0.5.2+3.zip.sha256"
+  },
+  "scope": "核对发布版本、扩展 manifest 和下载入口。安装包由项目构建脚本生成，随附文件清单和 SHA-256。安装版后台检查覆盖同源重建纹理与分屏整机参考。隔离安装后台检查覆盖默认三相机、原生投影、X100 检测模式和净空。",
+  "daily_installation_of_this_release": "PASS",
+  "tests": "PARTIAL",
+  "installed_background_regression": {
+    "status": "PASS",
+    "scope": "安装版后台检查：同源纹理数据、播放、保存与重开，以及分屏整机参考",
+    "scripts": [
+      "blender_frontend/tests/blender/mappo_same_source_texture_regression.py",
+      "blender_frontend/tests/blender/split_turbine_context_regression.py"
+    ]
+  },
+  "isolated_installation": "PASS",
+  "isolated_background_regression": {
+    "status": "PASS",
+    "scope": "隔离配置中安装后的后台检查：默认三相机、原生投影、X100 检测模式和净空",
+    "tool": "scripts/blender/validate_frontend_package.py"
+  },
+  "window_gpu": "NOT_RUN",
+  "performance": "NOT_RUN",
+  "scientific_accuracy": "NOT_RUN"
+}
