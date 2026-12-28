@@ -97,3 +97,37 @@ def test_saved_evidence_atlas_cannot_bind_to_design(runtime, design, monkeypatch
     monkeypatch.setattr(surface, '_embedded', lambda scene, key: design if key == 'recon' else metadata)
     with pytest.raises(ValueError, match='analytic.*healthy_template'):
         surface.restore(scene)
+
+
+@pytest.mark.parametrize('use_design', [False, True])
+def test_mappo_section_mapping_and_display_uv(design, tmp_path, use_design):
+    from blade_recon.atlas import Atlas
+    from blender_frontend.tests.test_blade_recon_texture_data import png
+    from wfrl_blender.blade_recon_template import corner_uv, validate_mappo_atlas
+
+    if not use_design:
+        del design['turbine']['healthy_template'], design['turbine']['healthy_template_sha256']
+    rotor = ReconSequence.from_data(design).rotor
+    solver = model.Rotor(model.TurbineConfig.from_dict(design['turbine']))
+    atlas = Atlas(solver.tpl, dr=1., n_cols=12)
+    meta = dict(atlas=atlas.meta(), n_sections=rotor.cfg.n_sections, n_ring=rotor.cfg.n_ring)
+    path = tmp_path / 'texture.json'
+    path.write_text(json.dumps(meta), encoding='utf-8')
+    for blade in (1, 2, 3):
+        (tmp_path / f'blade{blade}_tex.png').write_bytes(png(atlas.W, atlas.H))
+    package = TexturePackage(tmp_path, rotor, mappo=True)
+    validate_mappo_atlas(rotor, package.manifest['atlas'])
+    assert np.array_equal(corner_uv(rotor, rotor.tpl.faces()),
+                          atlas.corner_uv(solver.tpl.faces()).astype(np.float32))
+    for key in ('radii_m', 'perimeter_m', 'tau_le'):
+        bad = copy.deepcopy(meta)
+        bad['atlas'][key][2] += 1e-6
+        path.write_text(json.dumps(bad), encoding='utf-8')
+        with pytest.raises(ValueError, match=key):
+            TexturePackage(tmp_path, rotor, mappo=True)
+        del bad['atlas'][key]
+        with pytest.raises(ValueError, match=key):
+            validate_mappo_atlas(rotor, bad['atlas'])
+    if use_design:
+        with pytest.raises(ValueError, match='radii_m'):
+            validate_mappo_atlas(rotor, {})

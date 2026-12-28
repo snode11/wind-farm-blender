@@ -104,3 +104,40 @@ class DesignRotor(model.Rotor):
 def require_analytic_atlas(rotor):
     if getattr(rotor.cfg, 'healthy_template', None) is not None:
         raise ValueError('Texture and RGB evidence atlases require analytic sections and cannot be used with healthy_template')
+
+
+def _section_arcs(rotor):
+    tpl, N, S = rotor.tpl, rotor.cfg.n_ring, rotor.cfg.n_sections
+    pts = tpl.foils * tpl.chord[:, None, None]
+    closed = np.concatenate([pts, pts[:, :1]], axis=1)
+    cumulative = np.concatenate([np.zeros((S, 1)),
+        np.cumsum(np.linalg.norm(np.diff(closed, axis=1), axis=-1), axis=1)], axis=1)
+    return cumulative[:, -1], cumulative[:, :N] / cumulative[:, -1, None]
+
+
+def validate_mappo_atlas(rotor, atlas):
+    """Bind the MAPPO atlas to the section coordinates used for display."""
+    fields = ('radii_m', 'perimeter_m', 'tau_le')
+    if not isinstance(rotor, DesignRotor) and not any(key in atlas for key in fields):
+        return  # Analytic scenes may carry only the span and resolution.
+    perimeter, tau = _section_arcs(rotor)
+    for key, values in zip(fields, (rotor.tpl.r, perimeter, tau[:, rotor.cfg.n_ring // 2])):
+        actual = atlas.get(key)
+        if (not isinstance(actual, list) or any(type(x) not in (int, float) for x in actual)
+                or not np.array_equal(actual, values)):
+            raise ValueError('MAPPO atlas does not match reconstruction sections: ' + key)
+
+
+def corner_uv(rotor, faces):
+    """Blender loop coordinates with a closed trailing edge and a constant tip cap."""
+    tpl, N, S = rotor.tpl, rotor.cfg.n_ring, rotor.cfg.n_sections
+    _, tau = _section_arcs(rotor)
+    v = 1 - (tpl.r-tpl.r[0]) / (tpl.r[-1]-tpl.r[0])
+    u = tau.reshape(-1)[faces]
+    rows = np.repeat(v[:, None], N, axis=1).reshape(-1)[faces]
+    j = faces % N
+    side = (np.arange(len(faces)) < (S-1)*N*2)[:, None]
+    seam = (j == N-1).any(axis=1, keepdims=True) & (j == 0)
+    u = np.where(seam & side, 1., u)
+    u = np.where(side, u, u[:, :1])
+    return np.stack([u, rows], axis=-1).astype(np.float32)

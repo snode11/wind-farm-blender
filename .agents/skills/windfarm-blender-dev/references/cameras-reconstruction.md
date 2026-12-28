@@ -70,17 +70,17 @@ blade_recon/.venv-trial/bin/python scripts/reconstruction/solve_mappo_two_camera
   --robust-hidden-flap --robust-hidden-edge
 ```
 
-`blade_recon_data.py` 和 `blade_recon_template.py` 校验内嵌设计、尺寸和哈希，按随桨距转动的预弯恢复网格和轴线。真值和相机附带的机型须连同模板一致。设计截面仅用于几何显示，不能搭配解析截面的纹理包或 RGB 证据图集。宿主验证见 `test_blade_recon_template.py`、`test_blade_recon_data.py` 和 `test_blade_recon_texture_data.py`。
+`blade_recon_data.py` 和 `blade_recon_template.py` 校验内嵌设计、尺寸和哈希，按随桨距转动的预弯恢复网格和轴线。真值和相机附带的机型须连同模板一致。同源分屏载入及重开时核对 `radii_m`、`perimeter_m` 和 `tau_le`。设计截面只接受匹配图集，独立 RGB 证据和解析截面贴图不能与之混用。宿主验证见 `test_blade_recon_template.py`、`test_blade_recon_data.py` 和 `test_blade_recon_texture_data.py`。
 
-内置 MAPPO 同源纹理使用解析截面。独立求解不会自动更新内置样本、图集和示例场景。交付内置资源时按以下依赖处理：
+工作区内置 MAPPO 同源纹理使用三相机与固定设计截面。采集时逐帧隐藏 `WFRL.Deflection.T1.*` 和雷达光束并核对 `hide_render`，记录实际来源文件摘要。示例来源为 `outputs/mappo-bundled-20261228-a01/solve/`。独立求解不会自动更新内置样本、图集和示例场景。
 
-1. `scripts/reconstruction/solve_mappo_two_camera.py --output <新目录>` 求解两相机采集。内置资源使用 `--robust-hidden-flap`，该选项默认关闭，与 `--flap2-prior` 互斥。
+1. 按上方三相机命令求解。求解目录须含 `REPORT.md`、`input/`、`reconstruction/`。保留 `template.json`、`annotations.json` 和原始 RGB、遮罩，核对机舱遮挡区没有正权重插值取样。
 2. `scripts/reconstruction/prepare_mappo_same_source_texture.py --source <求解目录> --output <新目录>` 生成同源图集，并写入 `--asset` 指向的资源目录，默认为正式资源。目标中已有内容不同的文件时会拒绝发布，因此先用新的 `--asset` 目录生成，核对后再替换正式资源。
 3. 在 Blender 后台打开示例场景，以 `scripts/reconstruction/update_split_reconstruction_scene.py -- --recon <recon.json> --output <新场景>` 写出新场景，核对后替换示例。该脚本要求重建摘要与第 2 步更新的 manifest 一致。
 4. 更新脚本默认来源及原生测试中固定的来源目录和几何摘要，再构建扩展。`scripts/blender/build_extension.py` 核对 manifest、模型等价性及采集来源，不匹配时拒绝构建。
 
 - 默认输入和求解记录在本机 `outputs/`，不全部随 Git 提供，缺失时如实报告，不用其他采集代替。
-- `_vendor/blade_recon/model.py` 是显示用模型，与 `blade_recon/model.py` 字节不同，两者的网格等价性由 `model_compatibility.json` 记录。不要直接用求解器版本覆盖。
+- `model_compatibility.json` 记录全部状态的实际比较结果。解析模型要求逐位一致。设计截面需要调用扩展的 `DesignRotor`，半径、截面、弦长、扭角、面和 float32 逐面角 UV 逐位一致，顶点与轴线最大分量差各不超过 1e-9 m。打包按重建中的 `healthy_template` 选择规则，不覆盖 `_vendor`。
 - 误差与仿真参考比较得出。参与过设计选择的数据属于开发证据，`geometry_precision_status` 保持 `NOT_ACCEPTED`。
 - 已保存的 `.blend` 保留自身几何，更新扩展不会改写。
 

@@ -1,0 +1,566 @@
+{
+  "status": "PASS",
+  "scope": "NATIVE_BACKGROUND_DATA_AND_SAVE_REOPEN; NO_VISIBLE_WINDOW_OR_FPS_CLAIM",
+  "addon_module": "wfrl_blender",
+  "addon_file": "/Users/eason/Desktop/wfcrl/wind farm RL/blender_frontend/wfrl_blender/__init__.py",
+  "blender": "5.2.1 LTS",
+  "opened_blend": "/Users/eason/Desktop/wfcrl/wind farm RL/blender_frontend/wfrl_blender/assets/examples/mappo_reconstruction_split.blend",
+  "canonical_geometry_sha256": "4648fee547b510fa5f7c288885f3108de2bd097b2c733af007c87691418bce51",
+  "provenance": {
+    "samples": 601,
+    "cameras": [
+      "T1Down",
+      "NacelleT1",
+      "RoofUp"
+    ],
+    "dynamic_calibrations": 1803,
+    "original_states_times_observations_preserved": true,
+    "source_model_coordinates_preserved": true,
+    "relative_interval_s": [
+      0,
+      60
+    ],
+    "simulation_interval_s": [
+      117,
+      177
+    ],
+    "source_fps": 10,
+    "timeline_fps": 60
+  },
+  "saved_geometry": {
+    "samples": 601,
+    "blades": 3,
+    "original_and_new_native_keys_bit_identical": true,
+    "original_and_current_model_float32_geometry_bit_identical": true,
+    "max_geometry_difference_m": 0.0
+  },
+  "frames": [
+    {
+      "frame": 1,
+      "index": 0,
+      "relative_time_s": 0.0,
+      "timeline_time_s": 117.0,
+      "held_sample_time_s": 117.0,
+      "age_ms": 0.0,
+      "original_and_texture_evaluated_geometry_bit_identical": true,
+      "max_saved_model_to_native_evaluation_difference_m": 7.602635321291018e-06,
+      "native_evaluation": [
+        {
+          "blade": 1,
+          "same_source_eval_time": 0.0,
+          "original_eval_time": 0.0,
+          "same_source_key_time": 0.0,
+          "original_key_time": 0.0,
+          "model_to_original_native_difference_m": 7.602635321291018e-06
+        },
+        {
+          "blade": 2,
+          "same_source_eval_time": 0.0,
+          "original_eval_time": 0.0,
+          "same_source_key_time": 0.0,
+          "original_key_time": 0.0,
+          "model_to_original_native_difference_m": 3.802950118370063e-06
+        },
+        {
+          "blade": 3,
+          "same_source_eval_time": 0.0,
+          "original_eval_time": 0.0,
+          "same_source_key_time": 0.0,
+          "original_key_time": 0.0,
+          "model_to_original_native_difference_m": 3.814629863541086e-06
+        }
+      ],
+      "max_left_bound_package_error_m": 1.1349693863849097e-05
+    },
+    {
+      "frame": 6,
+      "index": 0,
+      "relative_time_s": 0.0,
+      "timeline_time_s": 117.08333333333333,
+      "held_sample_time_s": 117.0,
+      "age_ms": 83.33333333333333,
+      "original_and_texture_evaluated_geometry_bit_identical": true,
+      "max_saved_model_to_native_evaluation_difference_m": 7.602635321291018e-06,
+      "native_evaluation": [
+        {
+          "blade": 1,
+          "same_source_eval_time": 0.0,
+          "original_eval_time": 0.0,
+          "same_source_key_time": 0.0,
+          "original_key_time": 0.0,
+          "model_to_original_native_difference_m": 7.602635321291018e-06
+        },
+        {
+          "blade": 2,
+          "same_source_eval_time": 0.0,
+          "original_eval_time": 0.0,
+          "same_source_key_time": 0.0,
+          "original_key_time": 0.0,
+          "model_to_original_native_difference_m": 3.802950118370063e-06
+        },
+        {
+          "blade": 3,
+          "same_source_eval_time": 0.0,
+          "original_eval_time": 0.0,
+          "same_source_key_time": 0.0,
+          "original_key_time": 0.0,
+          "model_to_original_native_difference_m": 3.814629863541086e-06
+        }
+      ],
+      "max_left_bound_package_error_m": 9.551060060175587e-06
+    },
+    {
+      "frame": 7,
+      "index": 1,
+      "relative_time_s": 0.1,
+      "timeline_time_s": 117.1,
+      "held_sample_time_s": 117.1,
+      "age_ms": 0.0,
+      "original_and_texture_evaluated_geometry_bit_identical": true,
+      "max_saved_model_to_native_evaluation_difference_m": 7.59084781520869e-06,
+      "native_evaluation": [
+        {
+          "blade": 1,
+          "same_source_eval_time": 10.0,
+          "original_eval_time": 10.0,
+          "same_source_key_time": 10.0,
+          "original_key_time": 10.0,
+          "model_to_original_native_difference_m": 7.59084781520869e-06
+        },
+        {
+          "blade": 2,
+          "same_source_eval_time": 10.0,
+          "original_eval_time": 10.0,
+          "same_source_key_time": 10.0,
+          "original_key_time": 10.0,
+          "model_to_original_native_difference_m": 3.8098837649158668e-06
+        },
+        {
+          "blade": 3,
+          "same_source_eval_time": 10.0,
+          "original_eval_time": 10.0,
+          "same_source_key_time": 10.0,
+          "original_key_time": 10.0,
+          "model_to_original_native_difference_m": 3.8135941906602966e-06
+        }
+      ],
+      "max_left_bound_package_error_m": 1.2340728737569862e-05
+    },
+    {
+      "frame": 49,
+      "index": 8,
+      "relative_time_s": 0.8,
+      "timeline_time_s": 117.8,
+      "held_sample_time_s": 117.8,
+      "age_ms": 0.0,
+      "original_and_texture_evaluated_geometry_bit_identical": true,
+      "max_saved_model_to_native_evaluation_difference_m": 3.8113338689527154e-06,
+      "native_evaluation": [
+        {
+          "blade": 1,
+          "same_source_eval_time": 80.00000762939453,
+          "original_eval_time": 80.00000762939453,
+          "same_source_key_time": 80.00000762939453,
+          "original_key_time": 80.00000762939453,
+          "model_to_original_native_difference_m": 3.8113338689527154e-06
+        },
+        {
+          "blade": 2,
+          "same_source_eval_time": 80.00000762939453,
+          "original_eval_time": 80.00000762939453,
+          "same_source_key_time": 80.00000762939453,
+          "original_key_time": 80.00000762939453,
+          "model_to_original_native_difference_m": 3.8111534195195418e-06
+        },
+        {
+          "blade": 3,
+          "same_source_eval_time": 80.00000762939453,
+          "original_eval_time": 80.00000762939453,
+          "same_source_key_time": 80.00000762939453,
+          "original_key_time": 80.00000762939453,
+          "model_to_original_native_difference_m": 3.808692980555861e-06
+        }
+      ],
+      "max_left_bound_package_error_m": 1.082848598343844e-05
+    },
+    {
+      "frame": 52,
+      "index": 8,
+      "relative_time_s": 0.8,
+      "timeline_time_s": 117.85,
+      "held_sample_time_s": 117.8,
+      "age_ms": 50.0,
+      "original_and_texture_evaluated_geometry_bit_identical": true,
+      "max_saved_model_to_native_evaluation_difference_m": 3.8113338689527154e-06,
+      "native_evaluation": [
+        {
+          "blade": 1,
+          "same_source_eval_time": 80.00000762939453,
+          "original_eval_time": 80.00000762939453,
+          "same_source_key_time": 80.00000762939453,
+          "original_key_time": 80.00000762939453,
+          "model_to_original_native_difference_m": 3.8113338689527154e-06
+        },
+        {
+          "blade": 2,
+          "same_source_eval_time": 80.00000762939453,
+          "original_eval_time": 80.00000762939453,
+          "same_source_key_time": 80.00000762939453,
+          "original_key_time": 80.00000762939453,
+          "model_to_original_native_difference_m": 3.8111534195195418e-06
+        },
+        {
+          "blade": 3,
+          "same_source_eval_time": 80.00000762939453,
+          "original_eval_time": 80.00000762939453,
+          "same_source_key_time": 80.00000762939453,
+          "original_key_time": 80.00000762939453,
+          "model_to_original_native_difference_m": 3.808692980555861e-06
+        }
+      ],
+      "max_left_bound_package_error_m": 1.0935859855010222e-05
+    },
+    {
+      "frame": 54,
+      "index": 8,
+      "relative_time_s": 0.8,
+      "timeline_time_s": 117.88333333333334,
+      "held_sample_time_s": 117.8,
+      "age_ms": 83.33333333333333,
+      "original_and_texture_evaluated_geometry_bit_identical": true,
+      "max_saved_model_to_native_evaluation_difference_m": 3.8113338689527154e-06,
+      "native_evaluation": [
+        {
+          "blade": 1,
+          "same_source_eval_time": 80.00000762939453,
+          "original_eval_time": 80.00000762939453,
+          "same_source_key_time": 80.00000762939453,
+          "original_key_time": 80.00000762939453,
+          "model_to_original_native_difference_m": 3.8113338689527154e-06
+        },
+        {
+          "blade": 2,
+          "same_source_eval_time": 80.00000762939453,
+          "original_eval_time": 80.00000762939453,
+          "same_source_key_time": 80.00000762939453,
+          "original_key_time": 80.00000762939453,
+          "model_to_original_native_difference_m": 3.8111534195195418e-06
+        },
+        {
+          "blade": 3,
+          "same_source_eval_time": 80.00000762939453,
+          "original_eval_time": 80.00000762939453,
+          "same_source_key_time": 80.00000762939453,
+          "original_key_time": 80.00000762939453,
+          "model_to_original_native_difference_m": 3.808692980555861e-06
+        }
+      ],
+      "max_left_bound_package_error_m": 1.452113522759646e-05
+    },
+    {
+      "frame": 55,
+      "index": 9,
+      "relative_time_s": 0.9,
+      "timeline_time_s": 117.9,
+      "held_sample_time_s": 117.9,
+      "age_ms": 0.0,
+      "original_and_texture_evaluated_geometry_bit_identical": true,
+      "max_saved_model_to_native_evaluation_difference_m": 7.360756143270919e-06,
+      "native_evaluation": [
+        {
+          "blade": 1,
+          "same_source_eval_time": 90.00000762939453,
+          "original_eval_time": 90.00000762939453,
+          "same_source_key_time": 90.00000762939453,
+          "original_key_time": 90.00000762939453,
+          "model_to_original_native_difference_m": 3.8134820812274484e-06
+        },
+        {
+          "blade": 2,
+          "same_source_eval_time": 90.00000762939453,
+          "original_eval_time": 90.00000762939453,
+          "same_source_key_time": 90.00000762939453,
+          "original_key_time": 90.00000762939453,
+          "model_to_original_native_difference_m": 3.814128234580494e-06
+        },
+        {
+          "blade": 3,
+          "same_source_eval_time": 90.00000762939453,
+          "original_eval_time": 90.00000762939453,
+          "same_source_key_time": 90.00000762939453,
+          "original_key_time": 90.00000762939453,
+          "model_to_original_native_difference_m": 7.360756143270919e-06
+        }
+      ],
+      "max_left_bound_package_error_m": 1.5111911189080729e-05
+    },
+    {
+      "frame": 901,
+      "index": 150,
+      "relative_time_s": 15.0,
+      "timeline_time_s": 132.0,
+      "held_sample_time_s": 132.0,
+      "age_ms": 0.0,
+      "original_and_texture_evaluated_geometry_bit_identical": true,
+      "max_saved_model_to_native_evaluation_difference_m": 3.8130114461409903e-06,
+      "native_evaluation": [
+        {
+          "blade": 1,
+          "same_source_eval_time": 1500.0020751953125,
+          "original_eval_time": 1500.0020751953125,
+          "same_source_key_time": 1500.0020751953125,
+          "original_key_time": 1500.0020751953125,
+          "model_to_original_native_difference_m": 3.812852341411599e-06
+        },
+        {
+          "blade": 2,
+          "same_source_eval_time": 1500.0020751953125,
+          "original_eval_time": 1500.0020751953125,
+          "same_source_key_time": 1500.0020751953125,
+          "original_key_time": 1500.0020751953125,
+          "model_to_original_native_difference_m": 3.81058816856239e-06
+        },
+        {
+          "blade": 3,
+          "same_source_eval_time": 1500.0020751953125,
+          "original_eval_time": 1500.0020751953125,
+          "same_source_key_time": 1500.0020751953125,
+          "original_key_time": 1500.0020751953125,
+          "model_to_original_native_difference_m": 3.8130114461409903e-06
+        }
+      ],
+      "max_left_bound_package_error_m": 8.513041235502783e-06
+    },
+    {
+      "frame": 1801,
+      "index": 300,
+      "relative_time_s": 30.0,
+      "timeline_time_s": 147.0,
+      "held_sample_time_s": 147.0,
+      "age_ms": 0.0,
+      "original_and_texture_evaluated_geometry_bit_identical": true,
+      "max_saved_model_to_native_evaluation_difference_m": 7.598294786248516e-06,
+      "native_evaluation": [
+        {
+          "blade": 1,
+          "same_source_eval_time": 3000.0078125,
+          "original_eval_time": 3000.0078125,
+          "same_source_key_time": 3000.0078125,
+          "original_key_time": 3000.0078125,
+          "model_to_original_native_difference_m": 3.813254124906962e-06
+        },
+        {
+          "blade": 2,
+          "same_source_eval_time": 3000.0078125,
+          "original_eval_time": 3000.0078125,
+          "same_source_key_time": 3000.0078125,
+          "original_key_time": 3000.0078125,
+          "model_to_original_native_difference_m": 7.598294786248516e-06
+        },
+        {
+          "blade": 3,
+          "same_source_eval_time": 3000.0078125,
+          "original_eval_time": 3000.0078125,
+          "same_source_key_time": 3000.0078125,
+          "original_key_time": 3000.0078125,
+          "model_to_original_native_difference_m": 3.8142109985983552e-06
+        }
+      ],
+      "max_left_bound_package_error_m": 9.37790353816581e-06
+    },
+    {
+      "frame": 2701,
+      "index": 450,
+      "relative_time_s": 45.0,
+      "timeline_time_s": 162.0,
+      "held_sample_time_s": 162.0,
+      "age_ms": 0.0,
+      "original_and_texture_evaluated_geometry_bit_identical": true,
+      "max_saved_model_to_native_evaluation_difference_m": 0.00026934639436149155,
+      "native_evaluation": [
+        {
+          "blade": 1,
+          "same_source_eval_time": 4499.98876953125,
+          "original_eval_time": 4499.98876953125,
+          "same_source_key_time": 4499.98876953125,
+          "original_key_time": 4499.98876953125,
+          "model_to_original_native_difference_m": 0.000263200770504568
+        },
+        {
+          "blade": 2,
+          "same_source_eval_time": 4499.98876953125,
+          "original_eval_time": 4499.98876953125,
+          "same_source_key_time": 4499.98876953125,
+          "original_key_time": 4499.98876953125,
+          "model_to_original_native_difference_m": 0.00020007117984732758
+        },
+        {
+          "blade": 3,
+          "same_source_eval_time": 4499.98876953125,
+          "original_eval_time": 4499.98876953125,
+          "same_source_key_time": 4499.98876953125,
+          "original_key_time": 4499.98876953125,
+          "model_to_original_native_difference_m": 0.00026934639436149155
+        }
+      ],
+      "max_left_bound_package_error_m": 7.374070477794703e-06
+    },
+    {
+      "frame": 3598,
+      "index": 599,
+      "relative_time_s": 59.9,
+      "timeline_time_s": 176.95,
+      "held_sample_time_s": 176.9,
+      "age_ms": 50.0,
+      "original_and_texture_evaluated_geometry_bit_identical": true,
+      "max_saved_model_to_native_evaluation_difference_m": 7.61186137765435e-06,
+      "native_evaluation": [
+        {
+          "blade": 1,
+          "same_source_eval_time": 5989.9658203125,
+          "original_eval_time": 5989.9658203125,
+          "same_source_key_time": 5989.9658203125,
+          "original_key_time": 5989.9658203125,
+          "model_to_original_native_difference_m": 7.61186137765435e-06
+        },
+        {
+          "blade": 2,
+          "same_source_eval_time": 5989.9658203125,
+          "original_eval_time": 5989.9658203125,
+          "same_source_key_time": 5989.9658203125,
+          "original_key_time": 5989.9658203125,
+          "model_to_original_native_difference_m": 3.8121398233670334e-06
+        },
+        {
+          "blade": 3,
+          "same_source_eval_time": 5989.9658203125,
+          "original_eval_time": 5989.9658203125,
+          "same_source_key_time": 5989.9658203125,
+          "original_key_time": 5989.9658203125,
+          "model_to_original_native_difference_m": 3.8130955601900496e-06
+        }
+      ],
+      "max_left_bound_package_error_m": 7.208337123643105e-06
+    },
+    {
+      "frame": 3601,
+      "index": 600,
+      "relative_time_s": 60.0,
+      "timeline_time_s": 177.0,
+      "held_sample_time_s": 177.0,
+      "age_ms": 0.0,
+      "original_and_texture_evaluated_geometry_bit_identical": true,
+      "max_saved_model_to_native_evaluation_difference_m": 7.626903823165776e-06,
+      "native_evaluation": [
+        {
+          "blade": 1,
+          "same_source_eval_time": 5999.9658203125,
+          "original_eval_time": 5999.9658203125,
+          "same_source_key_time": 5999.9658203125,
+          "original_key_time": 5999.9658203125,
+          "model_to_original_native_difference_m": 7.626903823165776e-06
+        },
+        {
+          "blade": 2,
+          "same_source_eval_time": 5999.9658203125,
+          "original_eval_time": 5999.9658203125,
+          "same_source_key_time": 5999.9658203125,
+          "original_key_time": 5999.9658203125,
+          "model_to_original_native_difference_m": 3.813329968238577e-06
+        },
+        {
+          "blade": 3,
+          "same_source_eval_time": 5999.9658203125,
+          "original_eval_time": 5999.9658203125,
+          "same_source_key_time": 5999.9658203125,
+          "original_key_time": 5999.9658203125,
+          "model_to_original_native_difference_m": 3.814398766621707e-06
+        }
+      ],
+      "max_left_bound_package_error_m": 1.0927242925617975e-05
+    },
+    {
+      "frame": 52,
+      "index": 8,
+      "relative_time_s": 0.8,
+      "timeline_time_s": 117.85,
+      "held_sample_time_s": 117.8,
+      "age_ms": 50.0,
+      "original_and_texture_evaluated_geometry_bit_identical": true,
+      "max_saved_model_to_native_evaluation_difference_m": 3.8113338689527154e-06,
+      "native_evaluation": [
+        {
+          "blade": 1,
+          "same_source_eval_time": 80.00000762939453,
+          "original_eval_time": 80.00000762939453,
+          "same_source_key_time": 80.00000762939453,
+          "original_key_time": 80.00000762939453,
+          "model_to_original_native_difference_m": 3.8113338689527154e-06
+        },
+        {
+          "blade": 2,
+          "same_source_eval_time": 80.00000762939453,
+          "original_eval_time": 80.00000762939453,
+          "same_source_key_time": 80.00000762939453,
+          "original_key_time": 80.00000762939453,
+          "model_to_original_native_difference_m": 3.8111534195195418e-06
+        },
+        {
+          "blade": 3,
+          "same_source_eval_time": 80.00000762939453,
+          "original_eval_time": 80.00000762939453,
+          "same_source_key_time": 80.00000762939453,
+          "original_key_time": 80.00000762939453,
+          "model_to_original_native_difference_m": 3.808692980555861e-06
+        }
+      ],
+      "max_left_bound_package_error_m": 1.0935859855010222e-05
+    }
+  ],
+  "existing_native_evaluation_baseline": {
+    "maximum_difference_m_among_tested_frames": 0.00026934639436149155,
+    "original_and_new_native_evaluation_bit_identical": true,
+    "interpretation": "Original absolute-key floating-point time accumulation and native evaluation; saved sample coordinates remain bit-identical to float32 forward-model output",
+    "original_model_precision_acceptance": false,
+    "original_data_or_key_times_modified": false
+  },
+  "immutable_texture": [
+    {
+      "object": "SplitMappoTexture.B1",
+      "vertices_sha256": "8aab28cafa8deeb1331ada6a05b4c8bdea226d45d913a38998fd5c120e280b04",
+      "uv_sha256": "843d9f5426eda9cb8073e2c58454d0d7b53df8e7698bc371d2711e89f8664ad5",
+      "packed_texture_sha256": "57030611e3d90344857511d8eac8ce43c296928e1b624ebcbd96ca2c8b2de18f",
+      "image_size": [
+        384,
+        1230
+      ]
+    },
+    {
+      "object": "SplitMappoTexture.B2",
+      "vertices_sha256": "d0d5845bafac9f46539224062651be3f2dfd15858bc6f99fb623b2b13ad93835",
+      "uv_sha256": "843d9f5426eda9cb8073e2c58454d0d7b53df8e7698bc371d2711e89f8664ad5",
+      "packed_texture_sha256": "739a869787504a118bfc9ea937d566eacdd9a666cb75089f37be6a7b9497d0b2",
+      "image_size": [
+        384,
+        1230
+      ]
+    },
+    {
+      "object": "SplitMappoTexture.B3",
+      "vertices_sha256": "659284f2bf7551adb1342939f0072c83c02c409d5193659bbc62792fdc1de694",
+      "uv_sha256": "843d9f5426eda9cb8073e2c58454d0d7b53df8e7698bc371d2711e89f8664ad5",
+      "packed_texture_sha256": "95603a7425070d7491c5cc6c77a59c5f751b1307358c5ea133c8419e27e01c77",
+      "image_size": [
+        384,
+        1230
+      ]
+    }
+  ],
+  "sample_steps_and_endpoint_clamps": true,
+  "original_geometry_identity_preserved": true,
+  "independent_synthetic_identity_preserved": true,
+  "saved": "/Users/eason/Desktop/wfcrl/wind farm RL/outputs/mappo-bundled-20261228-a01/native/same-source-saved.blend",
+  "save_reopen_restored": true,
+  "software_sync_acceptance_only": true,
+  "reconstruction_accuracy_accepted": false
+}

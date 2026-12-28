@@ -19,6 +19,7 @@ class SameSourcePackageTests(unittest.TestCase):
         cls.payloads = {p.relative_to(source).as_posix(): p.read_bytes()
                         for folder in (source / PREFIX, source / 'assets/mappo')
                         for p in folder.rglob('*') if p.is_file()}
+        cls.payloads['blade_recon_template.py'] = (source / 'blade_recon_template.py').read_bytes()
         cls.payloads['_vendor/blade_recon/model.py'] = (source / '_vendor/blade_recon/model.py').read_bytes()
 
     def validate(self, payloads):
@@ -44,6 +45,27 @@ class SameSourcePackageTests(unittest.TestCase):
 
     def test_actual_delivery_matches_saved_source(self):
         self.validate(self.payloads)
+
+    def test_design_tolerance_requires_explicit_truthful_measurements(self):
+        import copy
+        evidence = json.loads(self.payloads[PREFIX + 'model_compatibility.json'])
+        for axis, flag in (('vertex', 'vertices'), ('axis', 'axes')):
+            measured = copy.deepcopy(evidence)
+            row = measured['models'][1]
+            key, exact = 'maximum_' + axis + '_difference_m', flag + '_bit_identical'
+            row.update({key: 1e-9, exact: False})
+            self.assertTrue(self.builder._valid_mappo_models(measured, True))
+            self.assertFalse(self.builder._valid_mappo_models(measured, False))
+            for field, invalid in ((key, 1.01e-9), (key, -1.), (key, float('nan')),
+                                   (key, False), (exact, True), ('faces_bit_identical', False)):
+                bad = copy.deepcopy(measured)
+                bad['models'][1][field] = invalid
+                self.assertFalse(self.builder._valid_mappo_models(bad, True), field)
+            for field in (key, exact, 'r_bit_identical', 'foils_bit_identical',
+                          'chord_bit_identical', 'twist_bit_identical', 'faces_bit_identical'):
+                bad = copy.deepcopy(measured)
+                del bad['models'][1][field]
+                self.assertFalse(self.builder._valid_mappo_models(bad, True), field)
 
     def test_texture_corruption_is_rejected(self):
         changed = dict(self.payloads)

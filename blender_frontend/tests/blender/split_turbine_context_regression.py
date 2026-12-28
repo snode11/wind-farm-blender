@@ -21,7 +21,7 @@ import numpy as np
 from mathutils import Matrix
 
 ROOT = Path(__file__).resolve().parents[3]
-GEOMETRY_SHA256 = '51fb253e223b1da77cac2c2c6641a078e2196d32d8fefb4446901ce30810f586'
+GEOMETRY_SHA256 = '4648fee547b510fa5f7c288885f3108de2bd097b2c733af007c87691418bce51'
 SOURCE = 'WFRL.Turbine.T1.'
 GEOMETRY = dict(prefix='SplitRecon.Reference.', offset=(0., 10000., 0.),
                 names_key='split_reconstruction_structure_names')

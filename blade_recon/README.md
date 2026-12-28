@@ -4,7 +4,7 @@
 
 当前局部材料点候选在固定独立协议下为 **Patch 2/8、Crack 7/8（87.5%，低于90%门槛）**，跨相机 RGB 对应 **0/264**。`same_material_error_m = null`、`primary_gains = null`，科学状态为 **`FAILED_GATE / NOT_ACCEPTED`**。完整比较、拒绝原因、软件检查和证据限制见[材料点对应实验报告](docs/材料点对应实验报告_2026-10-11.md)。软件运行、原生显示和合成回归不能替代该科学门槛。
 
-前端内置的601样本资源由本目录的13维轮廓求解生成，启用 `--robust-hidden-flap`，驱动为 [solve_mappo_two_camera.py](../scripts/reconstruction/solve_mappo_two_camera.py)，几何精度状态为 `NOT_ACCEPTED`。F/G 原始运行输入与冻结产物不在当前工作区或公开分发中，报告只支持所列测量，不能据此声称完整复现；正式结果、安装扩展和独立合成样例须分别核对来源。
+工作区[内置示例](../blender_frontend/wfrl_blender/assets/blade_recon_mappo_tex/manifest.json)采用 T1 的三路 960×540 仿真图像和固定设计截面。13 维轮廓求解保存 117–177 s 的 601 个 10 Hz 状态，启用下方三相机命令中的遮挡处理与挥舞、摆振稳健先验，驱动为 [solve_mappo_two_camera.py](../scripts/reconstruction/solve_mappo_two_camera.py)，几何精度状态为 `NOT_ACCEPTED`。F/G 原始运行输入与冻结产物不在当前工作区或公开分发中，报告只支持所列测量，不能据此声称完整复现；正式结果、安装扩展和独立合成样例须分别核对来源。
 
 ## 1. 思路
 
@@ -137,7 +137,9 @@ blade_recon/.venv-trial/bin/python scripts/reconstruction/solve_mappo_two_camera
   --robust-hidden-flap --robust-hidden-edge
 ```
 
-`--design-sections` 在 `input/input_bundle.json` 中以 `healthy_template` 声明 `input/template.json`，轮毂与叶尖半径须匹配封装几何。结果 `reconstruction/recon.json` 内嵌截面。扩展可读取并恢复几何，预弯随桨距转动。配套真值或相机文件如含 `turbine`，须与重建的机型和模板一致。设计截面不能搭配解析截面的纹理包或 RGB 证据图集。
+`--design-sections` 在 `input/input_bundle.json` 中以 `healthy_template` 声明 `input/template.json`，轮毂与叶尖半径须匹配封装几何。结果 `reconstruction/recon.json` 内嵌截面。扩展可读取并恢复几何，预弯随桨距转动。配套真值或相机文件如含 `turbine`，须与重建的机型和模板一致。同源分屏按设计截面的半径、周长和前缘弧长比例校验图集。解析截面图集与独立 RGB 证据图集不能绑定到设计截面。
+
+[同源贴图脚本](../scripts/reconstruction/prepare_mappo_same_source_texture.py)从求解目录读取 `REPORT.md`、输入包及保存结果，支持上述两种相机顺序。工作区示例来源为 `outputs/mappo-bundled-20261228-a01/solve/`。准备时保留显式模板和遮挡标注，拒绝在机舱遮挡区有正权重的 RGB 取样。使用新目录指定 `--output` 和 `--asset`，派生贴图不执行几何求解。
 
 以下双相机示例使用已有掩码，画面中有雷达光束显示。
 

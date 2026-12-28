@@ -12,7 +12,9 @@ def test_bundled_states_use_solver_identity_and_six_frame_holds(tmp_path):
     manifest = json.loads(scene.MANIFEST.read_bytes())
     assert sequence.source_sha256 == manifest["source_hashes"]["reconstruction/recon.json"]["sha256"]
     assert sequence.states.shape == (601, 13)
-    assert [f["frame"] for f in sequence.frames if not f["reconstruction_valid"]] == [116, 412]
+    assert [f["frame"] for f in sequence.frames if not f["reconstruction_valid"]] == []
+    assert sequence.rotor.cfg.healthy_template
+    assert [cam["name"] for cam in sequence.cameras] == ["T1Down", "NacelleT1", "RoofUp"]
     assert [scene.timing_for_frame(f).index for f in scene.CHECK_FRAMES] == [0, 0, 1, 17, 150, 600]
     assert np.array_equal(scene.TIMELINE, np.arange(1, 3602, 6))
     assert sequence.geometry(600)[0].shape == (3, 40, 32, 3)

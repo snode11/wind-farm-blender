@@ -9,12 +9,12 @@
 | 对象 | 身份与范围 |
 | --- | --- |
 | 公开安装包 | [NREL 0.5.2.2](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.2.2)；载荷见[交付身份](../publication/blender-0.5.2.2.json)；WFRL 主入口、录制安全收尾、视口隔离、可取消后台 PNG 渲染、叶片外形选择、T1/T2/T3 Down 及独立风机手动控制、姿态预设、相对微调、三机概览、姿态 JSON、完整风机几何／同源纹理切换、三机柔性回放、默认三相机复位、六类合成缺陷，以及相机清理、稳定刷新、采集与播放保护。 |
-| 本地工作区 | manifest **0.5.2+2**，按实际检出提交和改动识别。扩展包含 X100 工程检测、安装报告导入及叶片估计，以及限速变桨、单路／三路 Down 视频、示意性叶片摆动与塔架运动和现场视频分屏。配套源码提供离线雷达研究工具、Bridge、训练与启动器。 |
+| 本地工作区 | manifest **0.5.2+3**，按实际检出提交和改动识别。扩展包含 X100 工程检测、安装报告导入及叶片估计，以及限速变桨、单路／三路 Down 视频、示意性叶片摆动与塔架运动和现场视频分屏。配套源码提供离线雷达研究工具、Bridge、训练与启动器。 |
 | 项目源码 | [`main`](https://github.com/snode11/wind-farm-blender/tree/main)；包含当前实现、测试与研究工具。公开扩展的匹配源码使用 `v0.5.2.2` 标签；当前分支、公开 ZIP 和日常安装分别识别。 |
 | 本地日常安装 | `bl_ext.user_default.wfrl_blender` 从开发机的用户扩展目录加载。文件核对、新进程模块来源、持久启用及配置保留见[身份摘要](../README.md#当前身份与安装来源)和[安装核对](../publication/daily-installation.json)。 |
 | GW184 | [0.4.0 独立运行包](../docs/blender/GW184三相机与缺陷编辑器.md)；184 m 尺寸合成刚性模型、固定三相机和六类缺陷。模型与配置不能直接替代 NREL。 |
 
-公开 ZIP 的验证范围见[发布验证记录](../publication/blender-0.5.2.2/verification.json)。日常安装使用同一载荷，后台检查覆盖同源纹理数据、播放、保存重开与分屏整机参考。其他回归、隔离安装和窗口／GPU 检查未运行。
+公开 ZIP 的验证范围见[发布验证记录](../publication/blender-0.5.2.2/verification.json)。日常安装为本地构建 **0.5.2+3**，与公开 ZIP 分开记录。[安装核对](../publication/daily-installation.json)覆盖安装清单、新进程模块来源、面板、示例、三张图集与用户配置，不涵盖可见窗口、性能或科学精度。
 
 公开包 SHA-256 和匹配验证见[发布状态](../docs/blender/发布状态与验证范围.md)。工作区源码、构建 ZIP、已安装扩展与公开附件按安装记录核对，不能依据版本号推定文件相同。日常启动器加载安装版；发布不会自动升级日常安装，更新安装后需要完全重启 Blender。
 
@@ -52,7 +52,7 @@
 
 工作区源码的 `display.CanvasCache` 为每个观察窗口保留背景／按钮、网格／边框、色带和机舱参考四个当前辅助层。`output.OutputWindow` 按实际尺寸、UI scale、视图、bounds、缩放／平移和色带依赖重建，GPU 引用限于所属绘制上下文；上下文归属改变或绘制异常清除缓存，关闭及加载／历史／卸载生命周期释放引用。动态点云、未知状态和文字独立更新；点云裁剪缓存也包含实际画布矩形和 UI scale。该缓存和配置提示包含于公开扩展，本机载荷按安装记录识别。
 
-源码和 0.5.2.2 公开包均包含几何采样、文件回放与本地通道基础能力，本机日常安装使用同一载荷。真实 PLY 对照、厂家 UDP／SDK 解码、实机标定、航迹与相机投影仍待外部资料及独立验证；不提供现场精度或安全保护结论。操作见 [X100 雷达](../docs/blender/X100雷达.md)，合同与采集入口见[规范数据核心](../wfrl/radar_x100/README.md)。
+源码和 0.5.2.2 公开包均包含几何采样、文件回放与本地通道基础能力，本机日常安装身份单列。真实 PLY 对照、厂家 UDP／SDK 解码、实机标定、航迹与相机投影仍待外部资料及独立验证；不提供现场精度或安全保护结论。操作见 [X100 雷达](../docs/blender/X100雷达.md)，合同与采集入口见[规范数据核心](../wfrl/radar_x100/README.md)。
 
 工作区源码的 `wfrl/radar_x100/analysis.py` 保持纯 NumPy 数学边界；`SceneSampler.analysis_context()` 只提取中心取样的塔面及允许的变换，`SideWallQuery` 使用共同锚点后的专用 BVH 选面，再以 float64 Voronoi 区域计算精化最近点。`Session` 以运行代、会话、来源、帧、时钟、回放索引及标定身份配对上下文；分析、原始帧、显示和记录分层失效。`output.tick()` 登记当前窗口需求并派生，`draw()/consume()` 不采样、不建立或查询 BVH。核心导入和构建 vendor 清单包含 analysis，不手改生成副本。在线接口不读取真实材料、叶片身份或变形叶尖。侧壁区域由 `tower_side_polygon_ids()` 核对构造语义，按 loop triangle 的 polygon_index 映射，排除封口；保持 tower_mesh 二元组和 FarmFlex 塔五元组，覆盖刚塔回退。原始／有限／投影／像素裁剪索引逐层保留，不按塔距删点。分析上下文和结果不进入原始记录，旧记录无上下文时不借当前Scene补历史。
 
@@ -81,7 +81,7 @@
 - `blade_root_display.py`：回放外形对应的叶根展示附件事务，`mesh_fingerprint()` 为叶根附件计算网格几何指纹。叶片切换失败时恢复接头，保留原材质及用户数据；不改写运动、载荷或测量资源。
 - `panels/farm_replay.py` 提供共享播放、单步、复位及功能页。普通三机回放提供进度定位，统一重建对照隐藏进度滑块。净空页提供各机 Down 和机舱相机，工具页的「机组、视角与云台」提供完整视角控制。切换视角保留回放时刻。T1 左右分屏在切换机组前保存相机及可见性。若异步取景失败，布局任务按原分区还原视口，并在发起窗口恢复场景相机及机组的视口和渲染可见性。
 - `split_reconstruction.py`、`split_reconstruction_timing.py`、`split_reconstruction_ui.py`：保存分屏生命周期、完整风机显示、独立视口、固定采样映射、统一入口、模式切换及左下角状态说明；底层样本步进工具保留，统一侧栏使用单帧步进。规范资源为 `assets/examples/mappo_reconstruction_split.blend`。
-- `split_mappo_texture.py` 与 `assets/blade_recon_mappo_tex/`：同源纹理同步回放，使用原两相机实验的 601 个保存状态与动态标定生成固定 RGBA 图集，共用 MAPPO 的 60 Hz 时间轴。`split_texture_settings.py` 保存同源纹理的显示选择并在失败切换时回滚状态。来源、模型等价和安装边界见[发布状态与验证范围](../docs/blender/发布状态与验证范围.md)。
+- `split_mappo_texture.py` 与 `assets/blade_recon_mappo_tex/`：同源纹理同步回放，使用 T1Down、NacelleT1、RoofUp 的 601 个保存状态及动态标定生成三张固定 RGBA 图集，共用 MAPPO 的 60 Hz 时间轴。`split_texture_settings.py` 保存同源纹理的显示选择并在失败切换时回滚状态。来源、模型等价和安装边界见[发布状态与验证范围](../docs/blender/发布状态与验证范围.md)。
 - `deflection.py`：T1 三叶片独立未受载参考、实际结构叶尖及根系 xyz 分量。参考随同刻塔顶与转子运动；源通道对照按实际可用性显示。
 - `tower_motion.py`：读取并校验 v2 塔架截面与机舱变换，插值运动；`farm_flex.py` 同步塔筒网格、叶片、机舱及雷达挂载。
 - `assets/mappo/`：包含默认预弯 v3 离线记录，无需求解器、Bridge 或项目路径；数据格式代次与扩展版本号分开管理。
@@ -801,6 +801,8 @@ ZIP 包括 MAPPO 源、旧法和 TLS 结果层、规范示例、NREL 缺陷编�
 整机取景使用塔筒、机舱与三叶片的完整范围；退出右侧相机后，绕转枢轴位于对应显示坐标系中的源 T1 转子中心。两侧可用画布宽度计入侧栏占用，手动近景不因播放或侧栏展开而重新对准运动中的材料点。
 
 `split_reconstruction.py` 管理布局生命周期，`split_reconstruction_timing.py` 定义固定映射，`split_reconstruction_ui.py` 提供统一控制与左下角 HUD。601 个保存状态来自 10 Hz 重建，使用固定 60 Hz 时间轴，每个样本保持 6 帧；MAPPO 源为 40 Hz。两侧同步播放、暂停和步进，在末帧停止。点击“重新播放”从起点同步播放。
+
+工作区内附的[同源包](wfrl_blender/assets/blade_recon_mappo_tex/manifest.json)用 `DesignRotor` 还原封装设计截面及随桨距旋转的预弯。贴图输入保留机舱遮挡标注，载入与重开按截面核对半径、周长和前缘弧长比例。解析截面保存场景仍可恢复。求解器和显示端的[几何比较](wfrl_blender/assets/blade_recon_mappo_tex/model_compatibility.json)要求截面参数、面、float32 UV 逐位一致，设计截面允许顶点及轴线最大分量差不超过 1e-9 m。解析截面仍要求逐位一致。
 
 当前源码的 `split_mappo_texture.refresh()` 复用已校验的对象与结构绑定；来源对象、网格、保存清单或摘要变化时完整校验，文件加载、撤销与重做清缓存。只在矩阵、网格或全局可见性变化时写入，不重复激活显示设置或扫描全部场景。研究用 `split_surface_texture.py` 只存在于工作区，不进入安装包；它已被导入时，`split_reconstruction` 的文件加载与撤销／重做处理同样清除其运行时会话，使其从恢复后的 ID 重新读取，未导入时不加载该模块。
 

@@ -15,7 +15,7 @@ import struct
 import numpy as np
 
 from ._vendor.blade_recon import model
-from .blade_recon_template import DesignConfig, DesignRotor, require_analytic_atlas
+from .blade_recon_template import DesignConfig, DesignRotor, require_analytic_atlas, validate_mappo_atlas
 
 
 EXTERNAL_SOURCE_LABEL = 'External reconstruction; provenance not supplied'
@@ -72,13 +72,16 @@ class TexturePackage:
     incomplete package is an error, rather than a silent evidence-only import.
     """
 
-    def __init__(self, directory, rotor):
-        require_analytic_atlas(rotor)
+    def __init__(self, directory, rotor, *, mappo=False):
+        if not mappo:
+            require_analytic_atlas(rotor)
         self.path = Path(directory).expanduser().resolve()
         self.data = _read_json(self.path / 'texture.json')
         if not isinstance(self.data, dict) or not isinstance(self.data.get('atlas'), dict):
             raise ValueError('texture.json must contain atlas metadata')
         atlas = self.data['atlas']
+        if mappo:
+            validate_mappo_atlas(rotor, atlas)
         H = _integer(atlas.get('H'), 'texture.atlas.H', 1)
         W = _integer(atlas.get('W'), 'texture.atlas.W', 2)
         r0 = _number(atlas.get('r0'), 'texture.atlas.r0')

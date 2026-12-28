@@ -27,8 +27,8 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.append(str(Path(__file__).resolve().parent))
 import _native
 
-ORIGINAL = ROOT / 'outputs' / 'mappo-two-camera-13state-20261225-a03'
-GEOMETRY_SHA256 = '51fb253e223b1da77cac2c2c6641a078e2196d32d8fefb4446901ce30810f586'
+ORIGINAL = ROOT / 'outputs' / 'mappo-bundled-20261228-a01' / 'solve'
+GEOMETRY_SHA256 = '4648fee547b510fa5f7c288885f3108de2bd097b2c733af007c87691418bce51'
 
 
 def sha256(path):
@@ -144,18 +144,20 @@ class Validation:
         assert (sequence.rotor.cfg.n_sections, sequence.rotor.cfg.n_ring) == (40, 32)
         assert (sequence.rotor.cfg.hub_radius_m, sequence.rotor.cfg.tip_radius_m) == (1.5, 63.)
         assert sequence.fps == 10 and len(sequence.camera_frames) == 601
+        assert sequence.rotor.cfg.healthy_template == self.original['turbine']['healthy_template']
+        assert sequence.rotor.cfg.healthy_template_sha256 == self.original['turbine']['healthy_template_sha256']
         assert np.array_equal(sequence.source_frames, np.arange(601))
         assert np.allclose(sequence.times, np.arange(601) / 10, atol=1e-9, rtol=0)
         assert len(self.original['frames']) == len(self.calibration['frames']) == 601
         for index, (original, saved, calibrated) in enumerate(zip(
                 self.original['frames'], sequence.frames, self.calibration['frames'])):
-            for key in ('state', 'observed_sections', 't', 'sim_t', 'blender_frame', 'T_world_from_model'):
+            for key in ('state', 'observed_sections', 'reconstruction_valid', 't', 'sim_t', 'blender_frame', 'T_world_from_model'):
                 assert saved[key] == original[key], (index, key, 'original result changed')
             assert original['blender_frame'] == 1 + 6 * index
             assert abs(original['sim_t'] - (117. + index / 10)) < 1e-9
             cameras = sequence.camera_frames[index]
-            assert [row['name'] for row in cameras] == ['T1Down', 'NacelleT1']
-            assert len(calibrated['cameras']) == 2
+            assert [row['name'] for row in cameras] == ['T1Down', 'NacelleT1', 'RoofUp']
+            assert len(calibrated['cameras']) == 3
             for current, source in zip(cameras, calibrated['cameras']):
                 assert current['name'] == source['name']
                 assert (current['W'], current['H']) == (source['W'], source['H']) == (960, 540)
@@ -164,7 +166,7 @@ class Validation:
                 # despite the legacy field spelling T_cv_from_world.
                 assert np.array_equal(np.asarray(current['T_cv_from_world']),
                                       np.asarray(source['T_cv_from_world'])[:3])
-        return dict(samples=601, cameras=['T1Down', 'NacelleT1'], dynamic_calibrations=1202,
+        return dict(samples=601, cameras=['T1Down', 'NacelleT1', 'RoofUp'], dynamic_calibrations=1803,
                     original_states_times_observations_preserved=True,
                     source_model_coordinates_preserved=True, relative_interval_s=[0, 60],
                     simulation_interval_s=[117, 177], source_fps=10, timeline_fps=60)
@@ -342,8 +344,7 @@ def main():
                 row['max_saved_model_to_native_evaluation_difference_m'] for row in report['frames']),
             original_and_new_native_evaluation_bit_identical=True,
             interpretation='Original absolute-key floating-point time accumulation and native evaluation; saved sample coordinates remain bit-identical to float32 forward-model output',
-            original_model_precision_acceptance=False, original_data_or_key_times_modified=False,
-            original_failure_evidence='source-native/attempt02/native-validation.json; source-native/evaluation-probe/probe2.json')
+            original_model_precision_acceptance=False, original_data_or_key_times_modified=False)
         before = validation.motion_signature()
         mode = scene.wfrl_recon_texture_mode
         validation.same.toggle(scene)

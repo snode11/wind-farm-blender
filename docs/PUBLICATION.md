@@ -23,7 +23,7 @@
 | 0.5.2.2 扩展与源码 | [v0.5.2.2 Release](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.2.2) 提供 [wfrl_blender-0.5.2+2.zip](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.2/wfrl_blender-0.5.2%2B2.zip)、inventory、SHA-256、标签源码归档及交付清单；大小、文件数及归档摘要见[交付身份](../publication/blender-0.5.2.2.json)。安装版后台检查覆盖同源重建与分屏整机参考，其他回归、隔离安装与窗口检查未运行，范围见[发布验证记录](../publication/blender-0.5.2.2/verification.json)；真实输入、完整媒体、FPS 和科学精度分别验证。日常安装按其独立身份使用 |
 | 软件验证与展示 | Git 保留小型判定、来源与测试输入；`frontend-evidence` 资源包提供所选可见窗口证据。演示视频和两份正式演示文稿独立提供 |
 
-开发机安装记录对应 0.5.2.2 发布 ZIP。安装核对覆盖 ZIP 文件清单、后台面板注册、同源重建后台回归和六个配置文件。其他功能回归、窗口／GPU、性能和科学精度待验证。安装包路径、SHA-256 和备份位置见[日常安装记录](../publication/daily-installation.json)。
+开发机安装使用本地构建 0.5.2+3，与 0.5.2.2 发布 ZIP 是不同载荷。安装核对覆盖文件清单、新进程模块来源、面板注册、重建示例与三张图集的加载、六个配置文件和 11 项扩展设置。其他功能回归、窗口／GPU、性能和科学精度待验证。安装包路径、SHA-256 和备份位置见[日常安装记录](../publication/daily-installation.json)。
 
 公开 0.5.2.2 扩展包含 X100 机舱 XZ、同帧侧壁距离和零载荷参考。离线覆盖与安装搜索工具通过源码归档提供。当前本地证据保留在`outputs/x100-analysis/`，关键源码摘要、几何基准、当前GPU／RGB、窗口合同／生命周期、场景历史和覆盖报告的适用范围见[源码验证](blender/发布状态与验证范围.md#x100-工作区源码验证)。该目录按本地输出规则忽略，不能据本地存在推定已进入Git或资源Release；临时测试场景、探针、重复报告和可再生缓存不属于运行依赖。
 

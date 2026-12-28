@@ -238,6 +238,29 @@ def _bundle_dual(payloads, package, asset_dir, expected_method):
     return payloads
 
 
+def _valid_mappo_models(equivalence, design):
+    if not isinstance(equivalence, dict) or equivalence.get('uv_float32_bit_identical') is not True:
+        return False
+    checks = equivalence.get('models')
+    if (not isinstance(checks, list) or len(checks) != 2
+            or not all(isinstance(row, dict) for row in checks)
+            or not all(isinstance(row.get('model'), str) for row in checks)
+            or {row['model'] for row in checks} != {'texture', 'vendor'}):
+        return False
+    for row in checks:
+        if (row.get('samples_checked') != 601 or any(row.get(key + '_bit_identical') is not True
+                for key in ('r', 'foils', 'chord', 'twist', 'faces'))):
+            return False
+        for key, label in (('vertices', 'vertex'), ('axes', 'axis')):
+            exact = row.get(key + '_bit_identical')
+            delta = row.get('maximum_' + label + '_difference_m')
+            if (type(exact) is not bool or type(delta) not in (int, float)
+                    or not 0 <= delta <= (1e-9 if design else 0)
+                    or (exact and delta != 0) or (not design and not exact)):
+                return False
+    return True
+
+
 def _validate_mappo_texture_payloads(payloads, *, required=True):
     """Keep the same-source entry bound to its saved geometry and atlas."""
     bundled = dict(payloads)
@@ -263,17 +286,26 @@ def _validate_mappo_texture_payloads(payloads, *, required=True):
     display_model = hashlib.sha256(bundled['_vendor/blade_recon/model.py']).hexdigest()
     if manifest.get('model', {}).get('sha256') != display_model:
         raise ValueError('MAPPO texture display model identity mismatch')
-    equivalence = manifest['model_compatibility']
-    checks = equivalence['models']
-    if (len(checks) != 2 or {row['model'] for row in checks} != {'texture', 'vendor'}
-            or not equivalence['uv_float32_bit_identical']
-            or any(row['samples_checked'] != 601
-                   or row['maximum_vertex_difference_m'] != 0
-                   or row['maximum_axis_difference_m'] != 0
-                   or not all(row[key] for key in ('r_bit_identical', 'foils_bit_identical',
-                       'chord_bit_identical', 'twist_bit_identical', 'faces_bit_identical',
-                       'vertices_bit_identical', 'axes_bit_identical')) for row in checks)):
+    recon = json.loads(bundled[prefix + 'recon.json'])
+    turbine = recon.get('turbine')
+    if not isinstance(turbine, dict):
+        raise ValueError('MAPPO texture turbine is missing')
+    design = 'healthy_template' in turbine
+    if design != ('healthy_template_sha256' in turbine) or (design and (
+            not isinstance(turbine['healthy_template'], dict) or not turbine['healthy_template']
+            or not isinstance(turbine['healthy_template_sha256'], str)
+            or len(turbine['healthy_template_sha256']) != 64)):
+        raise ValueError('MAPPO texture healthy template is incomplete')
+    equivalence = manifest.get('model_compatibility')
+    if (equivalence != json.loads(bundled[prefix + 'model_compatibility.json'])
+            or not _valid_mappo_models(equivalence, design)):
         raise ValueError('MAPPO texture model equivalence is incomplete')
+    if design:
+        adapter = bundled.get('blade_recon_template.py')
+        identity = equivalence.get('design_adapter')
+        if (not adapter or not isinstance(identity, dict)
+                or identity.get('sha256') != hashlib.sha256(adapter).hexdigest()):
+            raise ValueError('MAPPO texture DesignRotor identity mismatch')
     if manifest.get('geometry_precision_status') != 'NOT_ACCEPTED':
         raise ValueError('MAPPO texture must preserve the original geometry acceptance status')
     source_assets = {name: digest for name, digest in manifest['source_package_hashes'].items()
@@ -297,7 +329,6 @@ def _validate_mappo_texture_payloads(payloads, *, required=True):
     def integer(value, expected):
         return type(value) is int and value == expected
 
-    recon = json.loads(bundled[prefix + 'recon.json'])
     frames = recon.get('frames')
     if (not real(recon.get('fps')) or recon['fps'] != 10
             or not isinstance(frames, list) or len(frames) != 601
@@ -324,7 +355,12 @@ def _validate_mappo_texture_payloads(payloads, *, required=True):
             for name, expected in expected_clock.items())):
         raise ValueError('MAPPO texture clock does not match saved samples')
     texture = json.loads(bundled[prefix + 'texture/texture.json'])
-    turbine = recon['turbine']
+    atlas = texture.get('atlas')
+    if design and (not isinstance(atlas, dict) or atlas != equivalence.get('atlas')
+                   or atlas.get('radii_m') != turbine['healthy_template'].get('radii_m')
+                   or any(not isinstance(atlas.get(key), list) or len(atlas[key]) != turbine.get('n_sections')
+                          for key in ('radii_m', 'perimeter_m', 'tau_le'))):
+        raise ValueError('MAPPO texture atlas does not match design')
     if (turbine['n_ring'] != 32 or turbine['n_sections'] != 40
             or texture['n_ring'] != turbine['n_ring']
             or texture['n_sections'] != turbine['n_sections']

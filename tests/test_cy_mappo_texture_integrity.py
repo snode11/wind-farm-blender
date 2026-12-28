@@ -108,7 +108,7 @@ def test_failed_diagnostic_write_preserves_existing_report(tmp_path, monkeypatch
     code = runner.read_text()
     output = tmp_path / 'sampling_diagnostics.json'
     output.write_bytes(b'prior complete diagnostic')
-    fake = NS(validate_saved_cameras=lambda *a: None, sample_view=lambda *a: None,
+    fake = NS(input_sequence_for_texture=lambda *a: None, validate_saved_cameras=lambda *a: None, sample_view=lambda *a: None,
               frame_views=lambda *a, **kw: [], main=lambda: None)
     monkeypatch.setitem(sys.modules, 'texture', fake)
     monkeypatch.setattr(sys, 'argv', ['runner', '--recon', str(tmp_path / 'recon.json'),
@@ -117,6 +117,9 @@ def test_failed_diagnostic_write_preserves_existing_report(tmp_path, monkeypatch
     with pytest.raises(OSError, match='short write'):
         exec(compile(code, str(runner), 'exec'), {'__file__': str(runner)})
     assert output.read_bytes() == b'prior complete diagnostic'
+
+
+TWO_CAMERAS = ["T1Down", "NacelleT1"]
 
 
 def write_engine(out, folder):
@@ -129,8 +132,8 @@ def write_engine(out, folder):
 @pytest.fixture
 def package_data(tmp_path):
     out = tmp_path / 'output'
-    identities = [dict(frame=k, t=k/10, cameras=texture.CAMERA_NAMES, saved_calibration_checked=True) for k in range(601)]
-    frames = [dict(frame=k, t=k/10, cameras=[{'name': name} for name in texture.CAMERA_NAMES]) for k in range(601)]
+    identities = [dict(frame=k, t=k/10, cameras=TWO_CAMERAS, saved_calibration_checked=True) for k in range(601)]
+    frames = [dict(frame=k, t=k/10, cameras=[{'name': name} for name in TWO_CAMERAS]) for k in range(601)]
     texture.write_json(out / 'texture/texture.json', {'atlas': {'H': 4, 'W': 8, 'dr': 1., 'r0': 0},
         'params': {}, 'input_contract': {'frames': identities,
                                       'reconstruction_input_provenance_checked': True}})
@@ -278,7 +281,7 @@ def prepared_source(tmp_path, monkeypatch):
         fields = dict(frame=k, t=k/10, sim_t=117+k/10, blender_frame=1+6*k,
                       T_world_from_model=np.eye(4).tolist())
         saved, cameras, inputs = [], [], []
-        for name in texture.CAMERA_NAMES:
+        for name in TWO_CAMERAS:
             common = dict(name=name, W=8, H=4, K=np.eye(3).tolist())
             cameras.append(dict(common, T_cv_from_world=np.eye(4).tolist()))
             model = dict(common, T_cv_from_model=np.eye(4).tolist())
@@ -481,7 +484,7 @@ def test_diagnostic_runner_counts_checked_calibrations_and_follows_arguments(tmp
     def main():
         for k in (0, 1, 2):
             fake.validate_saved_cameras({'frame': k, 't': k / 10}, [])
-    fake = NS(validate_saved_cameras=lambda *a: None, sample_view=lambda *a: None,
+    fake = NS(input_sequence_for_texture=lambda *a: None, validate_saved_cameras=lambda *a: None, sample_view=lambda *a: None,
               frame_views=lambda *a, **kw: [], main=main)
     monkeypatch.setitem(sys.modules, 'texture', fake)
     monkeypatch.setattr(sys, 'argv', ['runner', '--recon', str(tmp_path / 'recon.json'),
@@ -491,3 +494,56 @@ def test_diagnostic_runner_counts_checked_calibrations_and_follows_arguments(tmp
     diagnostics = json.loads((staged / 'sampling_diagnostics.json').read_text())
     assert diagnostics['frames_checked_by_texture_input_contract'] == 3
     assert not (tmp_path / 'sampling_diagnostics.json').exists()
+
+
+@pytest.mark.parametrize('names', [
+    ['T1Down', 'NacelleT1'], ['T1Down', 'NacelleT1', 'RoofUp'],
+    ['NacelleT1', 'T1Down'], ['T1Down', 'NacelleT1', 'unknown']])
+def test_texture_package_camera_contract(package_data, names):
+    out, asset = package_data
+    for relative in ('recon.json', 'input/input_bundle.json', 'texture/texture.json'):
+        path = out / relative
+        data = texture.read_json(path)
+        for frame in data.get('input_contract', data)['frames']:
+            frame['cameras'] = names if 'input_contract' in data else [{'name': name} for name in names]
+        texture.write_json(path, data)
+    if names[0] != 'T1Down' or 'unknown' in names:
+        with pytest.raises(ValueError, match='camera order'):
+            texture.package(NS(asset=asset), out)
+        assert not asset.exists()
+    else:
+        texture.package(NS(asset=asset), out)
+        manifest = texture.read_json(asset / 'manifest.json')
+        assert f'{len(names)}-camera' in manifest['description']
+
+
+def test_design_compatibility_measures_display_rotor_and_rejects_drift(monkeypatch):
+    from blade_recon import model
+    from blade_recon.healthy_template import build_template
+    from wfrl_blender.blade_recon_template import DesignRotor
+
+    cfg = model.TurbineConfig(prebend_tip_m=1.)
+    cfg.healthy_template = build_template(cfg.to_dict())
+    cfg.healthy_template_sha256 = model.healthy_template_sha256(cfg.healthy_template)
+    recon = dict(turbine=cfg.to_dict(), state_names=model.STATE_NAMES,
+                 frames=[dict(state=[18.] + [3.] * 12)])
+    engine = texture.ROOT / 'blade_recon'
+    vendor = texture.ROOT / 'blender_frontend/wfrl_blender/_vendor/blade_recon/model.py'
+    forward = DesignRotor.forward
+
+    def compare(offset):
+        def displaced(rotor, state):
+            v, a = forward(rotor, state)
+            return v + offset, a - offset
+        monkeypatch.setattr(DesignRotor, 'forward', displaced)
+        return texture.compatibility(recon, engine / 'model.py', engine / 'model.py',
+                                     vendor, engine / 'atlas.py', 1., 12)
+
+    evidence = compare(1e-11)
+    assert evidence['uv_float32_bit_identical']
+    row = evidence['models'][1]
+    assert not row['vertices_bit_identical'] and not row['axes_bit_identical']
+    assert 0 < row['maximum_vertex_difference_m'] <= 1e-9
+    assert 0 < row['maximum_axis_difference_m'] <= 1e-9
+    with pytest.raises(ValueError, match='vendor model differs'):
+        compare(2e-9)

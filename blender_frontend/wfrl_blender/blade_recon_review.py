@@ -16,7 +16,7 @@ from mathutils import Matrix, Vector
 import numpy as np
 
 from .blade_recon_data import ReconSequence, TexturePackage, default_recon_path, require_uniform_times
-from .blade_recon_template import require_analytic_atlas
+from .blade_recon_template import corner_uv, require_analytic_atlas
 
 GREEN = (0.15, 0.75, 0.25, 1.0)
 ORANGE = (1.0, 0.55, 0.10, 1.0)
@@ -239,22 +239,8 @@ def _texture_material(name, png, atlas, *, register=None):
 
 def _add_uv(obj, rotor, faces):
     """Template arc-length coordinates; no resolution-dependent atlas allocation."""
-    tpl, N, S = rotor.tpl, rotor.cfg.n_ring, rotor.cfg.n_sections
-    pts = tpl.foils * tpl.chord[:, None, None]
-    closed = np.concatenate([pts, pts[:, :1]], axis=1)
-    cumulative = np.concatenate([np.zeros((S, 1)),
-        np.cumsum(np.linalg.norm(np.diff(closed, axis=1), axis=-1), axis=1)], axis=1)
-    tau = cumulative[:, :N] / cumulative[:, -1, None]
-    v = 1 - (tpl.r-tpl.r[0]) / (tpl.r[-1]-tpl.r[0])
-    u = tau.reshape(-1)[faces]
-    rows = np.repeat(v[:, None], N, axis=1).reshape(-1)[faces]
-    j = faces % N
-    side = (np.arange(len(faces)) < (S-1)*N*2)[:, None]
-    seam = (j == N-1).any(axis=1, keepdims=True) & (j == 0)
-    u = np.where(seam & side, 1., u)
-    u = np.where(side, u, u[:, :1])
     layer = obj.data.uv_layers.new(name='atlas')
-    layer.data.foreach_set('uv', np.stack([u, rows], axis=-1).astype(np.float32).reshape(-1))
+    layer.data.foreach_set('uv', corner_uv(rotor, faces).reshape(-1))
 
 
 def bake_portable(scene):

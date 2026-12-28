@@ -25,10 +25,11 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'blender_frontend'), str(ROOT)]
-DEFAULT_SOURCE = ROOT / "outputs/mappo-two-camera-13state-20261225-a03"
-DEFAULT_OUTPUT = ROOT / "outputs/mappo-same-source-texture-20261225-a01/data"
+from scripts.reconstruction.solve_mappo_two_camera import camera_names
+
+DEFAULT_SOURCE = ROOT / "outputs/mappo-bundled-20261228-a01/solve"
+DEFAULT_OUTPUT = ROOT / "outputs/mappo-bundled-20261228-a01/data"
 DEFAULT_ASSET = ROOT / "blender_frontend/wfrl_blender/assets/blade_recon_mappo_tex"
-CAMERA_NAMES = ["T1Down", "NacelleT1"]
 
 
 def digest(path):
@@ -151,9 +152,19 @@ def bit_identical(left, right):
 def compatibility(source_recon, source_model, texture_model, vendor_model, atlas_path, dr, cols):
     modules = [load_module("_mappo_model_" + name, path) for name, path in
                (("source", source_model), ("texture", texture_model), ("vendor", vendor_model))]
-    rotors = [m.Rotor(m.TurbineConfig.from_dict(source_recon["turbine"])) for m in modules]
+    turbine = source_recon["turbine"]
+    design = "healthy_template" in turbine
+    rotors = [m.Rotor(m.TurbineConfig.from_dict(turbine)) for m in modules[:2]]
+    if design:
+        from wfrl_blender import blade_recon_template as display
+        if Path(display.model.__file__).resolve() != vendor_model.resolve():
+            raise ValueError("DesignRotor uses a different vendor model")
+        rotors.append(display.DesignRotor(display.DesignConfig(**turbine)))
+    else:
+        vendor = modules[2]
+        rotors.append(vendor.Rotor(vendor.TurbineConfig.from_dict(turbine)))
     if any(r.cfg.to_dict() != source_recon["turbine"] for r in rotors):
-        raise ValueError("model configuration differs from saved analytic model")
+        raise ValueError("model configuration differs from saved rotor model")
     if any(m.STATE_NAMES != source_recon["state_names"] for m in modules):
         raise ValueError("state order differs between source/texture/vendor")
     details = []
@@ -169,20 +180,27 @@ def compatibility(source_recon, source_model, texture_model, vendor_model, atlas
             actual_v, actual_a = rotor.forward(state)
             vertices_equal &= bit_identical(vertices, actual_v)
             axes_equal &= bit_identical(axes, actual_a)
+            if any(not np.isfinite(a).all() for a in (vertices, axes, actual_v, actual_a)):
+                raise ValueError(label + " model produced nonfinite coordinates")
             vmax = max(vmax, float(np.max(np.abs(vertices - actual_v))))
             amax = max(amax, float(np.max(np.abs(axes - actual_a))))
         checks.update(vertices_bit_identical=bool(vertices_equal), axes_bit_identical=bool(axes_equal),
                       maximum_vertex_difference_m=vmax, maximum_axis_difference_m=amax,
                       samples_checked=len(source_recon["frames"]), compared_to="solver model")
-        if not all(v for k, v in checks.items() if k.endswith("_bit_identical")):
+        if (not all(checks[key + "_bit_identical"] for key in ("r", "foils", "chord", "twist", "faces"))
+                or (max(vmax, amax) > 1e-9 if design else not (vertices_equal and axes_equal))):
             raise ValueError(label + " model differs numerically from saved geometry")
         details.append({"model": label, **checks})
     atlas_module = load_module("_mappo_atlas", atlas_path)
     atlases = [atlas_module.Atlas(r.tpl, dr=dr, n_cols=cols) for r in rotors]
     uv = [a.corner_uv(r.tpl.faces()).astype(np.float32) for a, r in zip(atlases, rotors)]
+    if design:
+        uv[2] = display.corner_uv(rotors[2], rotors[2].tpl.faces())
+        display.validate_mappo_atlas(rotors[2], atlases[0].meta())
     if not all(bit_identical(uv[0], u) for u in uv[1:]):
         raise ValueError("texture and vendor corner UV contracts differ")
-    return {"configuration": "analytic rotor model",
+    return {"configuration": "DesignRotor" if design else "analytic rotor model",
+            **({"design_adapter": record(display.__file__)} if design else {}),
             "source_model": modules[0]._source_identity, "texture_model": modules[1]._source_identity,
             "vendor_model": modules[2]._source_identity, "models": details,
             "uv_float32_bit_identical": True, "atlas": atlases[0].meta()}
@@ -198,7 +216,11 @@ def _prepare(args, final_output):
     capture = read_json(inp / "capture_report.json", identities=identities)
     if len(original["frames"]) != 601 or len(calibration["frames"]) != 601:
         raise ValueError("this delivery requires the complete 601-frame source")
-    if original["turbine"] != calibration["turbine"] or capture["model_config"] != original["turbine"]:
+    names = camera_names(calibration)
+    base = dict(original["turbine"])
+    design = base.pop("healthy_template", None)
+    design_hash = base.pop("healthy_template_sha256", None)
+    if base != calibration["turbine"] or capture["model_config"] != base:
         raise ValueError("source model configuration differs across source records")
     if identities[inp / "calibration.json"]['sha256'] != solver["calibration_sha256"]:
         raise ValueError(f'{inp / "calibration.json"}: dynamic calibration identity changed')
@@ -219,12 +241,39 @@ def _prepare(args, final_output):
     bundle_path = inp / "input_bundle.json"
     bundle = read_json(bundle_path, identities=identities)
     if (identities[bundle_path]["sha256"] != solver["input_bundle_sha256"]
-            or bundle["turbine"] != original["turbine"] or len(bundle["frames"]) != 601):
+            or bundle["turbine"] != base or len(bundle["frames"]) != 601):
         raise ValueError(f"{bundle_path}: solver input identity mismatch")
     preserve_copy(bundle_path, input_root / bundle_path.name, expected_sha256=solver["input_bundle_sha256"])
+    # The solver embeds the validated design in recon.json. Its input bundle
+    # references that same design and any unknown contours as separate files.
+    if (design is not None) != ("healthy_template" in bundle):
+        raise ValueError("solver input design declaration mismatch")
+    accesses = {row["path"]: row["sha256"] for row in original["input_access_log"]}
+    for field, filename in (("healthy_template", "template.json"), ("annotations", "annotations.json")):
+        if field not in bundle:
+            continue
+        declaration = bundle[field]
+        relative = declaration["path"] if field == "healthy_template" else declaration
+        if relative != filename:
+            raise ValueError("unexpected MAPPO input path: " + field)
+        path = inp / relative
+        value = read_json(path, identities=identities)
+        digest_value = identities[path]["sha256"]
+        if digest_value != accesses.get(relative):
+            raise ValueError("solver sidecar identity mismatch: " + relative)
+        if field == "healthy_template":
+            from wfrl_blender.blade_recon_template import healthy_template_sha256
+            if (value != design or healthy_template_sha256(value) != design_hash
+                    or declaration["sha256"] != digest_value):
+                raise ValueError("solver input template mismatch")
+        preserve_copy(path, input_root / relative, expected_sha256=digest_value)
     source_files = {}
     orthogonal_max = 0.0
     copy_modes = set()
+    for evidence in (solver, original.get("source", {})):
+        if (evidence.get("camera_names", names) != names
+                or evidence.get("input_camera_count", len(names)) != len(names)):
+            raise ValueError("solver camera declaration differs from calibration")
     for k, (saved, cal, row) in enumerate(zip(original["frames"], calibration["frames"], bundle["frames"])):
         for frame in (saved, cal, row):
             if (type(frame["frame"]) is not int or frame["frame"] != k
@@ -236,7 +285,7 @@ def _prepare(args, final_output):
                 raise ValueError(f"source timeline mismatch at {k}")
         if saved["T_world_from_model"] != cal["T_world_from_model"]:
             raise ValueError("source model transform mismatch")
-        if any([c["name"] for c in f["cameras"]] != CAMERA_NAMES for f in (saved, cal, row)):
+        if any([c["name"] for c in f["cameras"]] != names for f in (saved, cal, row)):
             raise ValueError(f"source camera identities/order mismatch at {k}")
         for camera, calibration_camera, declared in zip(saved["cameras"], cal["cameras"], row["cameras"]):
             name = camera["name"]
@@ -276,7 +325,7 @@ def _prepare(args, final_output):
         "input_files": source_files, "input_file_count": len(source_files), "input_copy_modes": sorted(copy_modes),
         "solver_model_sha256_verified": True, "playback_fps": 10.0,
         "original_states_and_observed_sections_preserved": True, "original_time_and_model_transforms_preserved": True,
-        "cameras": CAMERA_NAMES, "samples": 601, "dynamic_camera_matrices": 1202,
+        "cameras": names, "samples": 601, "dynamic_camera_matrices": len(names) * len(original["frames"]),
         "dynamic_transform_values_preserved": True, "rotation_orthogonality_max_absolute_error": orthogonal_max,
         "model_compatibility": checks, "geometry_precision_status": "NOT_ACCEPTED",
         "source_capture": capture, "solver_rerun": False, "fastfarm_rerun": False}
@@ -350,10 +399,15 @@ def _package(args, out, report_output):
         raise ValueError("texture did not validate all saved per-frame calibrations")
     if len(reconstruction['frames']) != 601 or len(input_bundle['frames']) != 601:
         raise ValueError(f'{out}: incomplete reconstruction/input frame correspondence')
+    names = camera_names(input_bundle)
+    if integrity.get("cameras", names) != names:
+        raise ValueError("camera names differ from prepared bundle")
+    if contributions is not None and set(contributions["views_by_camera"]) != set(names):
+        raise ValueError("camera names differ from sampling diagnostics")
     for k, (identity, saved, source) in enumerate(zip(identity_frames, reconstruction['frames'], input_bundle['frames'])):
         if (any(row.get('frame') != k or row.get('t') != k / 10 for row in (identity, saved, source))
-                or identity.get('cameras') != CAMERA_NAMES
-                or any([camera.get('name') for camera in row['cameras']] != CAMERA_NAMES for row in (saved, source))):
+                or identity.get('cameras') != names
+                or any([camera.get('name') for camera in row['cameras']] != names for row in (saved, source))):
             raise ValueError(f'{out}: texture/input/reconstruction frame or clock mismatch at {k}')
     if not texture["input_contract"]["reconstruction_input_provenance_checked"]:
         raise ValueError("texture input hashes were not checked")
@@ -411,12 +465,15 @@ def _package(args, out, report_output):
         preserve_copy(source, asset / name)
         files.append(name)
         file_sources[name] = out / name
+    design = "healthy_template" in reconstruction.get("turbine", {})
+    camera_label = {2: "两", 3: "三"}[len(names)]
     manifest = {"schema": "wfrl.blade-recon-provenance.v1", "source_classification": "SAME_SOURCE_SIMULATION",
-        "source_label": "MAPPO同源模拟图像纹理 · T1两相机 · 601样本 · 精度NOT_ACCEPTED",
-        "description": "MAPPO two-camera appearance fusion uses eligible observations from the 601 saved samples. All states and validity flags are retained.",
+        "source_label": f"MAPPO同源模拟图像纹理 · T1{camera_label}相机 · 601样本 · 精度NOT_ACCEPTED",
+        "description": f"MAPPO {len(names)}-camera appearance fusion uses eligible observations from the 601 saved samples. All states and validity flags are retained.",
         "files": {name: {**record(asset / name), "source_path": str(file_sources[name])} for name in files},
         "model": {"bundled_path": "../../_vendor/blade_recon/model.py", "sha256": integrity["model_compatibility"]["vendor_model"]["sha256"],
-                  "policy": "bit-identical to solver and texture forward models on every saved state"},
+                  "policy": ("DesignRotor: exact sections, faces and float32 UV; vertex and axis errors <= 1e-9 m"
+                             if design else "bit-identical to solver and texture forward models on every saved state")},
         "source_model": integrity["model_compatibility"]["source_model"], "texture_model": integrity["model_compatibility"]["texture_model"],
         "model_compatibility": integrity["model_compatibility"], "source_hashes": integrity["source_files"],
         "source_package_hashes": integrity["source_capture"]["source_hashes"],
@@ -448,8 +505,7 @@ def package(args, out):
 
 
 def write_diagnostic_runner(out, engine):
-    """Record participation and reject invalid projected samples, without edits
-    to the pinned texture algorithm or any change to its returned arrays.
+    """Reject occluded RGB footprints and audit projected samples.
 
     The runner locates the engine beside ``--recon`` and writes
     ``sampling_diagnostics.json`` beside ``--out``, so the same script works in
@@ -475,11 +531,15 @@ checks = {"sample_view_calls": 0, "nonfinite_projected_texels": 0,
           "nonfinite_projected_texels_with_positive_weight": 0,
           "returned_gray_and_weights_finite": True}
 calibrations_checked = []
+names = []
+checks.update(occluded_texels_with_positive_weight=0, masked_views=0)
+
 validate = T.validate_saved_cameras
 sample = T.sample_view
 frame_views = T.frame_views
 def checked_calibration(frame, cameras):
     validate(frame, cameras)
+    names[:] = [camera.name for camera in cameras]
     calibrations_checked.append(frame["frame"])
     current.update(frame=frame["frame"], t=frame["t"])
 def checked_sample(cam, img, obs_mask, R, V, nrm, b, atlas, rows, row_ok, omega, exposure):
@@ -487,11 +547,21 @@ def checked_sample(cam, img, obs_mask, R, V, nrm, b, atlas, rows, row_ok, omega,
     invalid = ~np.isfinite(uv).all(-1) | ~np.isfinite(z)
     checks["sample_view_calls"] += 1
     checks["nonfinite_projected_texels"] += int(invalid.sum())
+    support = current.get("support", {}).get(cam.name)
+    if support is not None and obs_mask[~support].any():
+        raise ValueError("observation mask includes an unknown contour")
     result = sample(cam, img, obs_mask, R, V, nrm, b, atlas, rows, row_ok, omega, exposure)
     if result is not None:
         g, w, rs, rc = result
         if not np.isfinite(g).all() or not np.isfinite(w).all() or (w < 0).any():
             raise ValueError("sample_view returned nonfinite gray/weight or negative weight")
+        if support is not None:
+            # Check the entire bilinear footprint, including neighbouring pixels.
+            x, y = np.floor(uv[w > 0]).astype(int).T
+            blocked = ~(support[y, x] & support[y+1, x] & support[y, x+1] & support[y+1, x+1])
+            checks["occluded_texels_with_positive_weight"] += int(blocked.sum())
+            if blocked.any():
+                raise ValueError("occluded RGB contributes to texture")
         bad = int((invalid & (w > 0)).sum())
         checks["nonfinite_projected_texels_with_positive_weight"] += bad
         if bad:
@@ -499,9 +569,22 @@ def checked_sample(cam, img, obs_mask, R, V, nrm, b, atlas, rows, row_ok, omega,
     return result
 def checked_views(*args, **kwargs):
     result = frame_views(*args, **kwargs)
-    frames.append({**current, "views": [{"camera": v[0], "blade": v[1] + 1,
+    frames.append({"frame": current["frame"], "t": current["t"], "views": [{"camera": v[0], "blade": v[1] + 1,
         "span_rows": [v[2].start, v[2].stop], "accepted_texels": int((v[4] > 0).sum())} for v in result]})
     return result
+def checked_sequence(*args, **kwargs):
+    sequence = input_sequence(*args, **kwargs)
+    read_frame = sequence.read_frame
+    def checked_frame(*args, **kwargs):
+        record = read_frame(*args, **kwargs)
+        current["support"] = {c.name: known for c, known in zip(record.cameras, record.known_contours)
+                              if not known.all()}
+        checks["masked_views"] += len(current["support"])
+        return record
+    sequence.read_frame = checked_frame
+    return sequence
+input_sequence = T.input_sequence_for_texture
+T.input_sequence_for_texture = checked_sequence
 T.validate_saved_cameras = checked_calibration
 T.sample_view = checked_sample
 T.frame_views = checked_views
@@ -511,7 +594,7 @@ diagnostics = {"frames_checked_by_texture_input_contract": len(set(calibrations_
     "frames_attempted_for_appearance": len(frames),
     "frames_contributing_appearance": sum(bool(f["views"]) for f in frames),
     "total_contributing_views": len(views), "frames": frames,
-    "views_by_camera": {c: sum(v["camera"] == c for v in views) for c in ("T1Down", "NacelleT1")},
+    "views_by_camera": {c: sum(v["camera"] == c for v in views) for c in names},
     "views_by_blade": {str(b): sum(v["blade"] == b for v in views) for b in (1, 2, 3)},
     "projection_checks": checks,
     "warning_explanation": "sample_view rounds UV before masking. Nonfinite projections must have zero weight."}

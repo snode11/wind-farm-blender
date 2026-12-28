@@ -133,7 +133,7 @@ class WFRL_OT_SplitReconEnter(bpy.types.Operator):
 class WFRL_OT_SplitReconSameSource(bpy.types.Operator):
     bl_idname = 'wfrl.split_recon_same_source'
     bl_label = '同源纹理同步对照'
-    bl_description = '左侧 MAPPO 与右侧同源保存重建按117–177秒共享播放、暂停和跳转；纹理由两路原图离线融合'
+    bl_description = '左侧 MAPPO 与右侧同源保存重建按117–177秒共享播放、暂停和跳转；内置纹理由三路原图离线融合'
     bl_options = {'REGISTER'}
 
     @classmethod

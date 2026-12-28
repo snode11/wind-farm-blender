@@ -19,7 +19,7 @@
 
 ## main 分支的 FAST.Farm 源码
 
-公开 **0.5.2.2** 扩展对应 `v0.5.2.2` 标签，本机日常安装使用同一载荷。[公开交付](publication/blender-0.5.2.2.json) · [本机安装](publication/daily-installation.json)
+公开 **0.5.2.2** 扩展对应 `v0.5.2.2` 标签，本机日常安装使用独立构建 **0.5.2+3**。[公开交付](publication/blender-0.5.2.2.json) · [本机安装](publication/daily-installation.json)
 
 | 功能 | 主分支提供什么 |
 | --- | --- |
@@ -45,7 +45,7 @@
 
 GitHub 默认分支为 [`merge/0.3.42.8`](https://github.com/snode11/wind-farm-blender/tree/merge/0.3.42.8)。默认分支与 [`main`](https://github.com/snode11/wind-farm-blender/tree/main) 均提供本版前端、后端、研究工具和文档。NREL 的 [v0.5.2.2 Release](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.2.2) 提供专用扩展 ZIP；安装使用 `wfrl_blender-0.5.2+2.zip`，发布源码使用 `v0.5.2.2` 标签。源码提交、构建 ZIP 与本机安装分别识别，GitHub 自动 Source code 用于源码查看与构建。
 
-开发机日常扩展模块为 `bl_ext.user_default.wfrl_blender`。Blender 5.2.1 LTS 已加载 0.5.2.2 发布包（扩展版本 `0.5.2+2`），内附 MAPPO 重建为 13 维求解结果。公开包、日常安装的版本与载荷分别取自下列身份记录；源码工作区的模块职责见[实现与维护](blender_frontend/README.md)。项目启动器、重建求解器和构建工具使用项目源码。
+开发机日常扩展模块为 `bl_ext.user_default.wfrl_blender`。Blender 5.2.1 LTS 加载本地扩展 `0.5.2+3`。工作区与本机[内附示例](blender_frontend/wfrl_blender/assets/blade_recon_mappo_tex/manifest.json)采用 T1Down、NacelleT1、RoofUp 和封装叶片设计截面，保存 13 维轮廓求解结果。公开 0.5.2.2 使用两相机解析截面。公开包、日常安装的版本与载荷分别取自下列身份记录；源码工作区的模块职责见[实现与维护](blender_frontend/README.md)。项目启动器、重建求解器和构建工具使用项目源码。
 
 公开扩展与本机安装的 X100 入口为 **N → X100**，支持同一台雷达的原安装位／机舱侧面切换、固定动静颜色与可切换速度色标、窄窗口显示和记录终态提示。安装对象或父级的约束、动画使标定失效时撤回观测；采样优化保留相同材料点与差分定义。操作见[X100 说明](docs/blender/X100雷达.md)，本机文件身份、后台注册与配置保留范围见[安装记录](publication/daily-installation.json)。
 
@@ -55,7 +55,7 @@ GitHub 默认分支为 [`merge/0.3.42.8`](https://github.com/snode11/wind-farm-b
 | 对象 | 版本 | 身份依据 |
 | --- | --- | --- |
 | NREL 公开安装包 | **0.5.2.2** | [wfrl_blender-0.5.2+2.zip](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.2/wfrl_blender-0.5.2%2B2.zip)；256 个文件；[交付身份](publication/blender-0.5.2.2.json) |
-| 开发机日常安装 | **0.5.2.2** | 与公开包同一载荷；256 个文件、165 个新进程模块已核对；[安装身份](publication/daily-installation.json) |
+| 开发机日常安装 | **0.5.2.3** | 独立载荷，按安装记录核对；257 个文件、179 个新进程模块已核对；[安装身份](publication/daily-installation.json) |
 <!-- release-identity:end -->
 
 身份、[发布核对](docs/blender/发布状态与验证范围.md#软件验证的适用对象)与[当前安装核对](publication/daily-installation.json)的适用范围见[发布状态与验证范围](docs/blender/发布状态与验证范围.md)。同一版本号不证明内容相同；升级后完全重启 Blender。
@@ -138,11 +138,11 @@ GW184 使用[独立包操作说明](docs/blender/GW184三相机与缺陷编辑�
 
 源码检查的命令、依赖、跳过条件与记录范围见[分发说明](docs/PUBLICATION.md#证据身份与限制)及其对应源码快照；各项结果只适用于记录的源码与输入，不作为当前公开 ZIP 或日常安装的重复验收。
 
-公开 ZIP 的文件、源码标签、SHA-256 和下载地址见[交付身份](publication/blender-0.5.2.2.json)。安装版后台检查覆盖同源纹理数据、播放、保存重开与分屏整机参考；其他宿主／原生回归、隔离安装、窗口／GPU、性能及科学精度检查未运行，范围见[发布验证记录](publication/blender-0.5.2.2/verification.json)。本机日常安装按[安装记录](publication/daily-installation.json)识别。
+公开 ZIP 的文件、源码标签、SHA-256 和下载地址见[交付身份](publication/blender-0.5.2.2.json)。公开包后台检查覆盖同源纹理数据、播放、保存重开与分屏整机参考；其他宿主／原生回归、隔离安装、窗口／GPU、性能及科学精度检查未运行，范围见[发布验证记录](publication/blender-0.5.2.2/verification.json)。本机日常安装按[安装记录](publication/daily-installation.json)识别。
 
-同源纹理是 **SAME_SOURCE_SIMULATION**：601 个 10 Hz 保存样本对应 117–177 s，60 Hz 时间轴每 6 帧保持一个样本。放大与增强不会补出未观测表面。几何／纹理仍为 **NOT_ACCEPTED**，图集模糊、条带、接缝和叶尖错贴限制保留。
+同源纹理是 **SAME_SOURCE_SIMULATION**：601 个 10 Hz 保存样本对应 117–177 s，60 Hz 时间轴每 6 帧保持一个样本。工作区与本机示例使用三路图像，公开 0.5.2.2 使用两路。放大与增强不会补出未观测表面。几何／纹理仍为 **NOT_ACCEPTED**，图集模糊、条带、接缝和叶尖错贴限制保留。
 
-外部材料点研究候选为 Patch **2/8**、Crack **7/8**、跨相机接受 **0/264**，仍为 **FAILED_GATE / NOT_ACCEPTED**，`same_material_error_m` 与 `primary_gains` 为 `null`；正式 601 样本和图集未替换。材料点 F/G 的原始输入、冻结脚本和完整运行产物未分发，报告不能支持完整精确复现。叶尖显示精度按[工作区源码与安装载荷](docs/blender/发布状态与验证范围.md#研究与物理边界)分别判定；工作区保存数据对照通过 0.2 mm／5 mm 显示门槛，本地 0.3.36 安装版另有 45 帧抽样记录；发布独立复验为 NOT_RUN，抽样不代表完整时间轴或科学精度验收。雷达仍为 **REVIEW_ONLY / PENDING_ACCEPTANCE**。
+外部材料点研究候选为 Patch **2/8**、Crack **7/8**、跨相机接受 **0/264**，仍为 **FAILED_GATE / NOT_ACCEPTED**，`same_material_error_m` 与 `primary_gains` 为 `null`；该研究候选未用于内置图集或几何求解。材料点 F/G 的原始输入、冻结脚本和完整运行产物未分发，报告不能支持完整精确复现。叶尖显示精度按[工作区源码与安装载荷](docs/blender/发布状态与验证范围.md#研究与物理边界)分别判定；工作区保存数据对照通过 0.2 mm／5 mm 显示门槛，本地 0.3.36 安装版另有 45 帧抽样记录；发布独立复验为 NOT_RUN，抽样不代表完整时间轴或科学精度验收。雷达仍为 **REVIEW_ONLY / PENDING_ACCEPTANCE**。
 
 Windows/Linux、稳定 30／60 FPS、长期运行、实物相机标定、自动缺陷检测、现场精度及安全保护均未验收。三相机参考姿态的重叠不等于全周期无遮挡或拼接成功；合成缺陷几何可见不证明图片可辨识。
 
