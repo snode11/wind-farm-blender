@@ -128,34 +128,38 @@ def main():
             im = cv2.imread('%s/blade%d_tex.png' % (args.texture, b + 1), cv2.IMREAD_UNCHANGED)
             tex.append(im[..., 0].astype(np.float32)); alpha.append(im[..., 3].astype(np.float32) / 255)
     w = cv2.VideoWriter(args.out, cv2.VideoWriter_fourcc(*'mp4v'), R.get('fps', 10), (cam.W, cam.H))
-    frames = R['frames'][slice(*args.frames)] if args.frames else R['frames']
-    for f in frames:
-        st = np.array(f['state'])
-        if args.follow_blade:
-            _, A = rotor.forward(st)
-            i = int(np.argmin(abs(rotor.tpl.r - 55)))
-            cam = viewer(rotor, az=args.az, el=args.el, dist=args.dist, target=A[args.follow_blade - 1, i])
-        tr = None
-        if truth is not None:
-            # 叶片编号按方位角对齐到重建(三片叶片外形相同，编号可循环)
-            t0 = truth[f['frame']]
-            m = int(np.argmin([abs((st[0] - t0[0] - 120 * k + 180) % 360 - 180) for k in range(3)]))
-            tr = t0.copy(); tr[0] = t0[0] + 120 * m
-            for g in range(4):
-                tr[1 + 3 * g:4 + 3 * g] = np.roll(t0[1 + 3 * g:4 + 3 * g], -m)
-        seen = np.array(f['observed_sections'], bool)
-        if tex is not None:
-            img = draw_textured(cam, rotor, faces, st, seen, light, atlas, tex, alpha)
-        else:
-            img = draw(cam, rotor, faces, st, seen, light, tr)
-        rpm = None if f.get('rpm_status') == 'not_initialized' else f.get('rpm')
-        cv2.putText(img, 't=%.1fs  rpm=%s  flap[m]=%s'
-                    % (f['t'], '--' if rpm is None else '%.1f' % rpm, np.round(st[4:7], 2)),
-                    (12, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (30, 30, 30), 1, cv2.LINE_AA)
-        cv2.putText(img, 'green=observed  orange=inferred' + ('  dark line=truth' if tr is not None else ''),
-                    (12, 52), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (30, 30, 30), 1, cv2.LINE_AA)
-        w.write(img)
-    w.release()
+    try:
+        if not w.isOpened():
+            raise OSError('cannot open preview video: ' + args.out)
+        frames = R['frames'][slice(*args.frames)] if args.frames else R['frames']
+        for f in frames:
+            st = np.array(f['state'])
+            if args.follow_blade:
+                _, A = rotor.forward(st)
+                i = int(np.argmin(abs(rotor.tpl.r - 55)))
+                cam = viewer(rotor, az=args.az, el=args.el, dist=args.dist, target=A[args.follow_blade - 1, i])
+            tr = None
+            if truth is not None:
+                # 叶片编号按方位角对齐到重建(三片叶片外形相同，编号可循环)
+                t0 = truth[f['frame']]
+                m = int(np.argmin([abs((st[0] - t0[0] - 120 * k + 180) % 360 - 180) for k in range(3)]))
+                tr = t0.copy(); tr[0] = t0[0] + 120 * m
+                for g in range(4):
+                    tr[1 + 3 * g:4 + 3 * g] = np.roll(t0[1 + 3 * g:4 + 3 * g], -m)
+            seen = np.array(f['observed_sections'], bool)
+            if tex is not None:
+                img = draw_textured(cam, rotor, faces, st, seen, light, atlas, tex, alpha)
+            else:
+                img = draw(cam, rotor, faces, st, seen, light, tr)
+            rpm = None if f.get('rpm_status') == 'not_initialized' else f.get('rpm')
+            cv2.putText(img, 't=%.1fs  rpm=%s  flap[m]=%s'
+                        % (f['t'], '--' if rpm is None else '%.1f' % rpm, np.round(st[4:7], 2)),
+                        (12, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (30, 30, 30), 1, cv2.LINE_AA)
+            cv2.putText(img, 'green=observed  orange=inferred' + ('  dark line=truth' if tr is not None else ''),
+                        (12, 52), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (30, 30, 30), 1, cv2.LINE_AA)
+            w.write(img)
+    finally:
+        w.release()
     print('wrote', args.out)
 
 

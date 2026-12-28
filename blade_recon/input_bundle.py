@@ -108,8 +108,8 @@ def load_bundle(root, manifest_path='input_bundle.json'):
                 raise ValueError('invalid image dimensions')
             raw_rgb = np.frombuffer(read_bytes(c['rgb'], 'RGB'), np.uint8)
             raw_mask = np.frombuffer(read_bytes(c['mask'], 'RGB_derived_mask'), np.uint8)
-            bgr = cv2.imdecode(raw_rgb, cv2.IMREAD_COLOR)
-            mask = cv2.imdecode(raw_mask, cv2.IMREAD_GRAYSCALE)
+            bgr = cv2.imdecode(raw_rgb, cv2.IMREAD_COLOR) if raw_rgb.size else None
+            mask = cv2.imdecode(raw_mask, cv2.IMREAD_GRAYSCALE) if raw_mask.size else None
             if bgr is None or mask is None or bgr.shape[:2] != (cam.H, cam.W) or mask.shape != (cam.H, cam.W):
                 raise ValueError('unreadable image/mask or calibration size mismatch')
             cc.append(cam); ii.append(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)); mm.append((mask > 127).astype(np.uint8) * 255)

@@ -14,6 +14,7 @@ recon.py —— 三路视频 → 逐帧叶片物理状态 → 三维叶片序列
 数据目录需要：cameras.json + 每路一个视频(<name>.mp4) 或帧目录(<name>/*.png)。
 """
 import argparse
+from contextlib import ExitStack
 import glob
 import math
 import os
@@ -248,11 +249,13 @@ def point_to_polylines(P, L):
     a, b = a[ok], b[ok]
     if len(a) == 0 or len(P) == 0:
         return np.full(len(P), np.nan)
-    ab = b - a
-    t = ((P[:, None, :] - a[None]) * ab[None]).sum(-1) / ((ab ** 2).sum(-1)[None] + 1e-9)
+    ax, ay = a.T
+    dx, dy = (b - a).T
+    px, py = P[:, 0, None], P[:, 1, None]
+    t = ((px - ax) * dx + (py - ay) * dy) / (dx ** 2 + dy ** 2 + 1e-9)
     t = np.clip(t, 0, 1)
-    q = a[None] + t[..., None] * ab[None]
-    return np.sqrt(((P[:, None, :] - q) ** 2).sum(-1)).min(1)
+    squared = (px - (ax + t * dx)) ** 2 + (py - (ay + t * dy)) ** 2
+    return np.sqrt(squared.min(1))
 
 
 # ───────────────────────── 单帧求解 ─────────────────────────
@@ -695,8 +698,14 @@ def main():
         raise ValueError('--max-frames must be nonnegative')
     if args.initial_max_nfev < 1 or args.tracking_max_nfev < 1:
         raise ValueError('--initial-max-nfev and --tracking-max-nfev must be >= 1')
+    with ExitStack() as resources:
+        _reconstruct(args, resources)
+
+
+def _reconstruct(args, resources):
     inputs = InputSequence(args.data, masks_dir=args.masks, segmenter=segment,
                            max_frames=args.max_frames)
+    resources.callback(inputs.close)
     if inputs.metadata['mask_source'] == 'automatic segmentation':
         inputs.metadata.update({'mask_polarity': POLARITY, 'min_contrast': MIN_CONTRAST,
                                 'min_area_frac': MIN_AREA_FRAC})
@@ -716,8 +725,7 @@ def main():
     x_candidate_prev, candidate_previous_t = None, None
     phys = PhysPrior(flap2=args.flap2_prior, robust_hidden_flap=args.robust_hidden_flap,
                      robust_hidden_edge=args.robust_hidden_edge)
-    last_obs = np.array([np.nan] + [0.0] * 3 + [np.nan] * 3 + [0.0] * 6)
-    last_obs[4:7] = 3.0
+    last_obs = np.array([np.nan] + [0.0] * 3 + [3.0] * 3 + [0.0] * 6)
     k, t0 = 0, time.time()
     while not args.max_frames or k < args.max_frames:
         record = inputs.read()
@@ -835,10 +843,6 @@ def main():
                 last_obs[[4 + b, 7 + b, 10 + b]] = x[[4 + b, 7 + b, 10 + b]]
             if seen[b].mean() >= 0.15:
                 last_obs[1 + b] = x[1 + b]
-        if not np.isfinite(last_obs[4:7]).all() and np.isfinite(last_obs[4:7]).any():
-            for g in (1, 4, 7):                              # 没看清过的叶片：先借其他叶片的值
-                blk = last_obs[g:g + 3]
-                blk[~np.isfinite(blk)] = np.nanmean(blk)
         st = fitter.full(x)
         if texture_geometry is not None:
             texture_geometry.bind_anchors(record, st,
@@ -892,9 +896,14 @@ def main():
 
         if args.overlay:
             if writers is None:
-                writers = [cv2.VideoWriter(os.path.join(args.out, 'overlay_%s.mp4' % c.name),
-                                           cv2.VideoWriter_fourcc(*'mp4v'), fps, (c.W, c.H))
-                           for c in cams_full]
+                writers = []
+                for c in cams_full:
+                    path = os.path.join(args.out, 'overlay_%s.mp4' % c.name)
+                    writer = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*'mp4v'), fps, (c.W, c.H))
+                    resources.callback(writer.release)
+                    if not writer.isOpened():
+                        raise OSError('cannot open overlay video: ' + path)
+                    writers.append(writer)
             for c, img, w in zip(cams_full, imgs, writers):
                 vis = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
                 sil = silhouettes(rotor, c, st)
@@ -912,10 +921,7 @@ def main():
                      np.round(x[7:10], 2), (omega or 0) / 6.0, (time.time() - t0) / (k + 1)))
         k += 1
 
-    inputs.close()
-    if writers:
-        for w in writers:
-            w.release()
+    resources.close()
     result = {
         'turbine': cfg.to_dict(), 'fps': fps, 'state_names': STATE_NAMES,
         'params': {'initial_max_nfev': args.initial_max_nfev,

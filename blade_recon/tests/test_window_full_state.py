@@ -152,7 +152,9 @@ def test_parallel_cli_keeps_nonconverged_windows(tmp_path):
     state = recon.PRIOR_MU.copy()
     state[4] += 1.
     source = dict(turbine=cfg, fps=10., state_names=STATE_NAMES,
-                  frames=[dict(frame=i, t=i / 10., state=state.tolist()) for i in ids])
+                  bound_diagnostics=dict(total_frames=len(ids)),
+                  frames=[dict(frame=i, t=i / 10., state=state.tolist(),
+                               active_bounds=[dict(state='pitch1', side='lower')]) for i in ids])
     path = tmp_path / 'recon.json'
     path.write_text(json.dumps(source), encoding='utf-8')
     out = tmp_path / 'output'
@@ -163,6 +165,8 @@ def test_parallel_cli_keeps_nonconverged_windows(tmp_path):
     result = json.loads((out / 'recon.json').read_text(encoding='utf-8'))
     manifest = json.loads((out / 'solver_manifest.json').read_text(encoding='utf-8'))
     assert [f['frame'] for f in result['frames']] == list(range(100, 181))
+    assert 'bound_diagnostics' not in result
+    assert all('active_bounds' not in f for f in result['frames'])
     assert all(not f['success'] and f['reconstruction_status'] == 'window_not_converged'
                for f in result['frames'])
     assert [(w['keep_first'], w['keep_last']) for w in manifest['windows']] == [(100, 159), (160, 180)]

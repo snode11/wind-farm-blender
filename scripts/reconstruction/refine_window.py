@@ -78,7 +78,7 @@ def solve_window(job):
             seen.fill(False)
         support = [dict(camera=c.name, unknown_pixel_fraction=float(1. - o.known.mean()))
                    for c, o in zip(cameras[f], obs)]
-        for key in ('std', 'initialization_search', 'texture_geometry', 'edge_refinement'):
+        for key in ('std', 'initialization_search', 'texture_geometry', 'edge_refinement', 'active_bounds'):
             row.pop(key, None)
         row.update(state=state.tolist(), observed_sections=seen.astype(int).tolist(),
                    solver=solver, success=solver['success'], nfev=solver['nfev'],
@@ -150,6 +150,7 @@ def main():
                 uncertainty_contract='Window uncertainties are not computed. Observation rank uses only gated image rows.',
                 window_refinement=manifest)
     data.pop('texture_geometry', None)
+    data.pop('bound_diagnostics', None)
     data['input_access_log'] = [entry for _, _, accesses in results for entry in accesses]
     for name, payload in [('solver_manifest.json', manifest), ('recon.json', data)]:
         (args.output / name).write_text(json.dumps(payload, ensure_ascii=False, allow_nan=False, indent=1),

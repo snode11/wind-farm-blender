@@ -138,7 +138,12 @@ def _load_bundle(root, raw, indices, force_manifest=False):
             dest = target / selected['annotations']
             dest.unlink()  # never write through a hardlink into the original
             dest.write_text(json.dumps(ann))
-        (target / 'input_bundle.json').write_text(json.dumps(selected))
+        # A declared image can occupy the manifest path via a source hardlink.
+        try:
+            with (target / 'input_bundle.json').open('x') as stream:
+                json.dump(selected, stream)
+        except FileExistsError as exc:
+            raise ValueError('declared resource conflicts with input_bundle.json') from exc
         bundle = load_bundle(target)
         image_roles = ('RGB', 'RGB_derived_mask')
         source_images = (a for a in original_access if a['role'] in image_roles)
@@ -227,14 +232,18 @@ class RGBSource:
         video = root / (name + '.mp4')
         if video.exists():
             self.cap = cv2.VideoCapture(str(video))
-            if not self.cap.isOpened():
-                raise ValueError('unreadable video: ' + str(video))
-            self.fps = float(self.cap.get(cv2.CAP_PROP_FPS))
-            self.count = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT))
-            self.width = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-            self.height = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-            if not np.isfinite(self.fps) or self.fps <= 0 or self.count <= 0:
-                raise ValueError('invalid video frame count/fps: ' + str(video))
+            try:
+                if not self.cap.isOpened():
+                    raise ValueError('unreadable video: ' + str(video))
+                self.fps = float(self.cap.get(cv2.CAP_PROP_FPS))
+                self.count = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT))
+                self.width = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+                self.height = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+                if not np.isfinite(self.fps) or self.fps <= 0 or self.count <= 0:
+                    raise ValueError('invalid video frame count/fps: ' + str(video))
+            except BaseException:
+                self.close()
+                raise
             self.paths = [str(video)]
         else:
             self.files = sorted(list((root / name).glob('*.png')) + list((root / name).glob('*.jpg')))
@@ -354,26 +363,30 @@ class InputSequence:
             self.cameras = [_proper_camera(d) for d in meta['cameras']]
             if not self.cameras or len(set(c.name for c in self.cameras)) != len(self.cameras):
                 raise ValueError('static input requires unique camera names')
-            self.sources = [RGBSource(self.root, c.name) for c in self.cameras]
-            self.count = self.sources[0].count
-            ids = self.sources[0].frame_ids
-            for cam, source in zip(self.cameras, self.sources):
-                if source.count != self.count or source.frame_ids != ids:
-                    raise ValueError('cross-camera frame identities/count differ: ' + source.name)
-                if source.fps is not None:
-                    if not np.isclose(source.fps, self.fps, rtol=1e-4, atol=1e-6):
-                        raise ValueError('cross-camera/declared video timestamps differ: ' + source.name)
-                    if (source.width, source.height) != (cam.W, cam.H):
-                        raise ValueError('video calibration size mismatch: ' + source.name)
-                    video = Path(source.paths[0])
-                    digest = hashlib.sha256()
-                    size = 0
-                    with video.open('rb') as stream:
-                        while chunk := stream.read(1024 * 1024):
-                            digest.update(chunk)
-                            size += len(chunk)
-                    self.access_log.append({'path': str(video), 'role': 'RGB', 'camera': cam.name,
-                                            'sha256': digest.hexdigest(), 'bytes': size})
+            try:
+                self.sources.extend(RGBSource(self.root, c.name) for c in self.cameras)
+                self.count = self.sources[0].count
+                ids = self.sources[0].frame_ids
+                for cam, source in zip(self.cameras, self.sources):
+                    if source.count != self.count or source.frame_ids != ids:
+                        raise ValueError('cross-camera frame identities/count differ: ' + source.name)
+                    if source.fps is not None:
+                        if not np.isclose(source.fps, self.fps, rtol=1e-4, atol=1e-6):
+                            raise ValueError('cross-camera/declared video timestamps differ: ' + source.name)
+                        if (source.width, source.height) != (cam.W, cam.H):
+                            raise ValueError('video calibration size mismatch: ' + source.name)
+                        video = Path(source.paths[0])
+                        digest = hashlib.sha256()
+                        size = 0
+                        with video.open('rb') as stream:
+                            while chunk := stream.read(1024 * 1024):
+                                digest.update(chunk)
+                                size += len(chunk)
+                        self.access_log.append({'path': str(video), 'role': 'RGB', 'camera': cam.name,
+                                                'sha256': digest.hexdigest(), 'bytes': size})
+            except BaseException:
+                self.close()
+                raise
             self.access_log.insert(0, {'path': str(path), 'role': 'static_camera_manifest',
                 'sha256': hashlib.sha256(manifest_bytes).hexdigest(), 'bytes': len(manifest_bytes)})
             self.access_log += health_access

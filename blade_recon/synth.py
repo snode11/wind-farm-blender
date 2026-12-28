@@ -10,6 +10,7 @@ synth.py —— 生成自测用的三路近红外风格视频 + 相机参数 + �
 缺陷真值写入 truth.json 的 "defects"，真值纹理写入 truth_texture.npz，重建器都不读。
 """
 import argparse
+from contextlib import ExitStack
 import json
 import math
 import os
@@ -143,6 +144,7 @@ class VideoOut:
     """原分辨率时用 ffmpeg 输出高质量 H.264(细裂纹经不起 mp4v 压缩)；没有 ffmpeg 时退回 OpenCV。"""
 
     def __init__(self, path, W, H, fps, hq):
+        self.path = path
         self.p = self.w = None
         if hq and shutil.which('ffmpeg'):
             self.p = subprocess.Popen(
@@ -151,6 +153,9 @@ class VideoOut:
                  '-preset', 'medium', '-crf', '12', '-pix_fmt', 'yuv420p', path], stdin=subprocess.PIPE)
         else:
             self.w = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*'mp4v'), fps, (W, H), False)
+            if not self.w.isOpened():
+                self.w.release()
+                raise OSError('cannot open video: ' + path)
 
     def write(self, img):
         if self.p is not None:
@@ -160,7 +165,12 @@ class VideoOut:
 
     def release(self):
         if self.p is not None:
-            self.p.stdin.close(); self.p.wait()
+            try:
+                self.p.stdin.close()
+            finally:
+                status = self.p.wait()
+            if status:
+                raise OSError(f'ffmpeg exited with status {status}: {self.path}')
         else:
             self.w.release()
 
@@ -199,9 +209,11 @@ def main():
                     help='同时写真值掩码(仅调试/评分用，重建默认不读)')
     ap.add_argument('--texture', action='store_true', help='带表面纹理和已知缺陷(见 DEFECTS)')
     ap.add_argument('--exposure-ms', type=float, default=0.0, help='曝光时间(ms)，>0 时渲染运动模糊')
-    ap.add_argument('--frames', type=int, nargs='*', default=None, help='只渲染这些帧号(出图用，配合 --png)')
+    ap.add_argument('--frames', type=int, nargs='*', default=None, help='只渲染指定帧号，必须同时使用 --png')
     ap.add_argument('--png', action='store_true', help='写 PNG 帧目录而不是 mp4')
     args = ap.parse_args()
+    if args.frames is not None and not args.png:
+        ap.error('--frames requires --png')
 
     os.makedirs(args.out, exist_ok=True)
     cfg = TurbineConfig(spin=args.spin)
@@ -223,40 +235,44 @@ def main():
                             albedo=np.stack(albedo).astype(np.float16), height=hgt.astype(np.float16),
                             atlas_meta=np.array(json.dumps(atlas.meta(), ensure_ascii=False)))
 
-    writers = {}
-    for c in cams_s:
-        if args.write_masks:
-            os.makedirs(os.path.join(args.out, 'truth_mask_' + c.name), exist_ok=True)
-        if args.png:
-            os.makedirs(os.path.join(args.out, c.name), exist_ok=True)
-        else:
-            writers[c.name] = VideoOut(os.path.join(args.out, c.name + '.mp4'), c.W, c.H, args.fps,
-                                       args.texture or args.scale >= 0.5)
-    n = int(round(args.seconds * args.fps))
-    ks = args.frames if args.frames else range(n)
-    truth = []
-    for k in ks:
-        t = k / args.fps
-        s = state_at(t)
-        truth.append({'frame': k, 't': t, 'state': s.tolist()})
+    with ExitStack() as resources:
+        writers = {}
         for c in cams_s:
-            if args.texture:
-                img, m = render_exposure(c, rotor, state_at, t, faces, atlas, albedo, height, light,
-                                         args.exposure_ms / 1000.0)
-                img = img + rng.normal(0, 2.0, img.shape).astype(np.float32)
-                img = np.clip(img, 0, 255).astype(np.uint8)
-            else:
-                img, m = render(c, rotor, s, faces, light, rng)
-            if args.png:
-                cv2.imwrite(os.path.join(args.out, c.name, '%06d.png' % k), img)
-            else:
-                writers[c.name].write(img)
             if args.write_masks:
-                cv2.imwrite(os.path.join(args.out, 'truth_mask_' + c.name, '%06d.png' % k), m)
-        if k % 10 == 0:
-            print('frame %d/%d' % (k, n), flush=True)
-    for w in writers.values():
-        w.release()
+                os.makedirs(os.path.join(args.out, 'truth_mask_' + c.name), exist_ok=True)
+            if args.png:
+                os.makedirs(os.path.join(args.out, c.name), exist_ok=True)
+            else:
+                writers[c.name] = VideoOut(os.path.join(args.out, c.name + '.mp4'), c.W, c.H, args.fps,
+                                           args.texture or args.scale >= 0.5)
+                resources.callback(writers[c.name].release)
+        n = int(round(args.seconds * args.fps))
+        ks = args.frames if args.frames else range(n)
+        truth = []
+        for k in ks:
+            t = k / args.fps
+            s = state_at(t)
+            truth.append({'frame': k, 't': t, 'state': s.tolist()})
+            for c in cams_s:
+                if args.texture:
+                    img, m = render_exposure(c, rotor, state_at, t, faces, atlas, albedo, height, light,
+                                             args.exposure_ms / 1000.0)
+                    img = img + rng.normal(0, 2.0, img.shape).astype(np.float32)
+                    img = np.clip(img, 0, 255).astype(np.uint8)
+                else:
+                    img, m = render(c, rotor, s, faces, light, rng)
+                if args.png:
+                    path = os.path.join(args.out, c.name, '%06d.png' % k)
+                    if not cv2.imwrite(path, img):
+                        raise OSError('cannot write image: ' + path)
+                else:
+                    writers[c.name].write(img)
+                if args.write_masks:
+                    path = os.path.join(args.out, 'truth_mask_' + c.name, '%06d.png' % k)
+                    if not cv2.imwrite(path, m):
+                        raise OSError('cannot write image: ' + path)
+            if k % 10 == 0:
+                print('frame %d/%d' % (k, n), flush=True)
     save_json(os.path.join(args.out, 'cameras.json'),
               {'turbine': cfg.to_dict(), 'fps': args.fps,
                'cameras': [c.to_dict() for c in cams_s]})
