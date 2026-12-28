@@ -15,6 +15,7 @@ import struct
 import numpy as np
 
 from ._vendor.blade_recon import model
+from .blade_recon_template import DesignConfig, DesignRotor, require_analytic_atlas
 
 
 EXTERNAL_SOURCE_LABEL = 'External reconstruction; provenance not supplied'
@@ -72,6 +73,7 @@ class TexturePackage:
     """
 
     def __init__(self, directory, rotor):
+        require_analytic_atlas(rotor)
         self.path = Path(directory).expanduser().resolve()
         self.data = _read_json(self.path / 'texture.json')
         if not isinstance(self.data, dict) or not isinstance(self.data.get('atlas'), dict):
@@ -175,9 +177,9 @@ def _array(value, shape, label: str, nonnegative: bool = False) -> np.ndarray:
 def _config(data) -> model.TurbineConfig:
     if not isinstance(data, dict):
         raise ValueError('turbine must be an object')
-    unsupported = {'healthy_template', 'healthy_template_sha256'} & data.keys()
-    if unsupported:
-        raise ValueError(f'unsupported healthy loft model fields: {sorted(unsupported)}')
+    design = {'healthy_template', 'healthy_template_sha256'} & data.keys()
+    if len(design) == 1:
+        raise ValueError('unsupported incomplete healthy template: both payload and hash are required')
     values = model.TurbineConfig().to_dict()
     for key in values:
         if key not in data:
@@ -201,6 +203,9 @@ def _config(data) -> model.TurbineConfig:
     for key in ('tilt_deg', 'cone_deg'):
         if abs(values[key]) >= 90:
             raise ValueError(f'turbine.{key} must be between -90 and +90 degrees')
+    if design:
+        return DesignConfig(**values, healthy_template=data['healthy_template'],
+                            healthy_template_sha256=data['healthy_template_sha256'])
     return model.TurbineConfig(**values)
 
 
@@ -409,7 +414,7 @@ class ReconSequence:
             if companion is not None and 'fps' in companion:
                 if _number(companion['fps'], f'{label}.fps') != fps:
                     raise ValueError(f'{label}.fps does not match reconstruction')
-        self.rotor = model.Rotor(cfg)
+        self.rotor = DesignRotor(cfg) if isinstance(cfg, DesignConfig) else model.Rotor(cfg)
         self.frames = frames
         self.states = states
         self.observed = observed

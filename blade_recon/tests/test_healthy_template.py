@@ -111,4 +111,31 @@ class HealthyTemplateTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'integrity' if mode=='hash' else 'forbidden'):
                     InputSequence(root)
 
+
+def test_packaged_blade_ring_order_and_terminal_diameter():
+    from healthy_template import build_template
+    from model import validate_healthy_template
+    for count in (12, 32):
+        cfg = TurbineConfig(n_ring=count)
+        payload = build_template(cfg.to_dict())
+        cfg.healthy_template_sha256 = healthy_template_sha256(payload)
+        r, offsets, chord = validate_healthy_template(payload, cfg)
+        i = np.argmin(abs(r - 33))
+        section = offsets[i]
+        assert section[0, 0] < section[:, 0].min() + .02 * chord[i]
+        assert section[count//2, 0] > section[:, 0].max() - .02 * chord[i]
+        assert section[count//4, 1] > 0 > section[3*count//4, 1]
+        tip = offsets[-1]
+        np.testing.assert_allclose(np.linalg.norm(tip[:, None] - tip[None], axis=-1).max(),
+                                   1e-6, rtol=0, atol=1e-14)
+
+
+def test_packaged_geometry_rejects_wrong_hub_or_tip():
+    import pytest
+    from healthy_template import build_template
+    for key in ("hub_radius_m", "tip_radius_m"):
+        with pytest.raises(ValueError, match="radii"):
+            build_template({key: 2.0})
+
+
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -24,12 +24,14 @@ import numpy as np
 from scipy.optimize import least_squares
 
 try:
+    from .bound_diagnostics import annotate_bound_diagnostics
     from .input_adapter import InputSequence, RGBSource
     from .camera import Camera
     from .contour_refine import EDGE_GAIN, PARAMS as REFINE_PARAMS, EdgeRefiner
     from .model import Rotor, TurbineConfig, N_STATE, STATE_NAMES, default_state, load_json, save_json
     from .texture_geometry import TextureGeometry, image_information
 except ImportError:
+    from bound_diagnostics import annotate_bound_diagnostics
     from input_adapter import InputSequence, RGBSource
     from camera import Camera
     from contour_refine import EDGE_GAIN, PARAMS as REFINE_PARAMS, EdgeRefiner
@@ -44,6 +46,7 @@ SIG_STEP = np.array([3.0] + [1.5] * 3 + [0.8] * 3 + [0.25] * 3 + [0.3] * 3)
 PRIOR_MU = np.array([0.0] + [0.0] * 3 + [3.0] * 3 + [0.0] * 6)
 PRIOR_SIG = np.array([np.inf] + [25.0] * 3 + [4.0] * 3 + [1.0] * 3 + [1.0] * 3)
 EDGE_PX = 2.0                  # 鲁棒损失尺度(像素)
+TRACKING_MAX_NFEV = 240
 
 
 # ───────────────────────── 输入 ─────────────────────────
@@ -216,6 +219,28 @@ def densify(sil, k=DENSE):
     return (1 - w) * sil[:, i0] + w * sil[:, i0 + 1]
 
 
+def contour_weights(rotor, cam, state, geometry, faces):
+    """按初值的三叶片投影并集，排除深入轮廓内部的加密点。"""
+    mask = np.zeros((cam.H, cam.W), np.uint8)
+    for blade in geometry[0]:
+        uv, z = cam.project(blade.reshape(-1, 3))
+        valid = (np.isfinite(z) & (z > .3) & np.isfinite(uv).all(axis=1)
+                 & (np.abs(uv) < 20000).all(axis=1))
+        triangles = uv[faces[valid[faces].all(axis=1)]]
+        for triangle in np.rint(triangles * 16).astype(np.int32):
+            cv2.fillConvexPoly(mask, triangle, 255, shift=4)
+    distance = cv2.distanceTransform(mask, cv2.DIST_L2, 5)
+    sil = silhouettes(rotor, cam, state, geometry=geometry)
+    pixels = np.rint(densify(sil).reshape(-1, 2))
+    u, v = pixels.T
+    inside = (u >= 0) & (u < cam.W) & (v >= 0) & (v < cam.H)
+    x, y = pixels[inside].astype(int).T
+    weights = np.ones(len(pixels))
+    weights[inside] = distance[y, x] <= 2.5
+    weights.flags.writeable = False
+    return weights
+
+
 def point_to_polylines(P, L):
     """P (K,2) 到一组折线 L (M,S,2)(nan 截断) 的最近距离 (K,)。"""
     a, b = L[:, :-1].reshape(-1, 2), L[:, 1:].reshape(-1, 2)
@@ -239,6 +264,7 @@ def robust(r, f=EDGE_PX):
 class Fitter:
     def __init__(self, rotor, cams):
         self.rotor, self.cams = rotor, cams
+        self.drop_covered_contours = False
         self.texture_features = None
         self.edges = None              # 逐相机亚像素边缘；仅精修求解期间非空
         self.S = len(rotor.tpl.r)
@@ -256,7 +282,7 @@ class Fitter:
         geometry = self.rotor.forward(st)
         return [densify(silhouettes(self.rotor, cam, st, geometry=geometry)) for cam in self.cams]
 
-    def residuals(self, p, obs, x_pred, w_prior):
+    def residuals(self, p, obs, x_pred, w_prior, *, weights=None):
         st = self.full(p)
         r_model, r_obs = [], []
         use_texture = self.texture_features is not None and self.texture_features.count > 0
@@ -269,6 +295,8 @@ class Fitter:
                 if self.edges is not None:
                     e = self.edges[i]
                     d[e.index] = EDGE_GAIN * np.nan_to_num(e.distance(sil), nan=30.0)
+                if weights is not None:
+                    d = d * weights[i]
                 r_model.append(d)
                 dd = np.fmin(point_to_polylines(o.pts, np.concatenate([sil[:, :, 0], sil[:, :, 1]], 0)),
                              point_to_polylines(o.pts, rings.reshape(-1, rings.shape[2], 2)))
@@ -291,7 +319,7 @@ class Fitter:
         r = self.residuals(p, obs, p, 0.0)
         return float(np.sum(r ** 2))
 
-    def solve(self, obs, x0, x_pred, w_prior=1.0, max_nfev=60, active=None):
+    def solve(self, obs, x0, x_pred, w_prior=1.0, max_nfev=TRACKING_MAX_NFEV, active=None):
         """Use absolute increments independent of unfolded azimuth magnitude.
 
         std describes information from image observations, not regularization.
@@ -309,6 +337,12 @@ class Fitter:
         if x_pred.shape != (N_STATE,):
             raise ValueError('state and temporal prediction dimensions differ')
         x0 = np.clip(x0, LB, UB)
+        weights = None
+        if self.drop_covered_contours and any(o.has for o in obs):
+            geometry = self.rotor.forward(x0)
+            faces = self.rotor.tpl.faces()
+            weights = [contour_weights(self.rotor, cam, x0, geometry, faces) if o.has else None
+                       for cam, o in zip(self.cams, obs)]
 
         xs = np.array([1.0] * 4 + [0.5] * 3 + [0.1] * 3 + [0.2] * 3)
         # A constant origin prevents SciPy's strictly-feasible adjustment at
@@ -319,6 +353,8 @@ class Fitter:
 
         def f(q):
             p = x0.copy(); p[act] += q - q_ref
+            if weights is not None:
+                return self.residuals(p, obs, x_pred, w_prior, weights=weights)
             return self.residuals(p, obs, x_pred, w_prior)
 
         # Optimize frame-local increments: xtol and trust geometry must not
@@ -629,8 +665,10 @@ def main():
     ap.add_argument('--rpm-max', type=float, default=20.0)
     ap.add_argument('--initial-max-nfev', type=int, default=150,
                     help='首次和第二次有效图像的最大求解评估次数(默认150)')
-    ap.add_argument('--tracking-max-nfev', type=int, default=60,
-                    help='后续有效图像的最大求解评估次数(默认60)')
+    ap.add_argument('--tracking-max-nfev', type=int, default=TRACKING_MAX_NFEV,
+                    help='后续有效图像的最大求解评估次数(默认%(default)s)')
+    ap.add_argument('--drop-covered-contours', action='store_true',
+                    help='按每次求解初值排除被叶片投影覆盖的模型轮廓点')
     ap.add_argument('--overlay', action='store_true', help='输出模型轮廓叠加视频(质检用)')
     ap.add_argument('--polarity', choices=['dark', 'bright'], default='dark',
                     help='无外部掩码时：叶片比天空暗(dark)还是亮(bright)')
@@ -665,6 +703,7 @@ def main():
     cfg, fps = inputs.cfg, inputs.fps
     rotor = Rotor(cfg)
     fitter = Fitter(rotor, [])
+    fitter.drop_covered_contours = args.drop_covered_contours
     texture_geometry = (TextureGeometry(args.texture_observations, inputs, rotor, args.texture_weight)
                         if args.texture_observations is not None else None)
     refiner = EdgeRefiner() if args.refine_edges else None
@@ -886,6 +925,8 @@ def main():
         'input_contract': inputs.metadata, 'input_access_log': inputs.access_log,
         'uncertainty_contract': 'observation_std uses image Jacobian only; null means unbounded/unobserved; posterior_std includes priors',
         'frames': frames}
+    if args.drop_covered_contours:
+        result['params']['drop_covered_contours'] = True
     if refiner is not None:
         result['params']['edge_refinement'] = dict(REFINE_PARAMS)
     if args.flap2_prior:
@@ -903,6 +944,7 @@ def main():
         result['texture_geometry'] = texture_geometry.audit()
         result['params']['texture_weight'] = args.texture_weight
         result['input_access_log'] = inputs.access_log + texture_geometry.access_log
+    annotate_bound_diagnostics(result, LB, UB)
     save_json(os.path.join(args.out, 'recon.json'), result)
     print('完成 %d 帧，平均 %.2f s/帧 → %s' % (k, (time.time() - t0) / max(k, 1),
                                          os.path.join(args.out, 'recon.json')))

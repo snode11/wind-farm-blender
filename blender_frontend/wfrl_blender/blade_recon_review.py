@@ -16,6 +16,7 @@ from mathutils import Matrix, Vector
 import numpy as np
 
 from .blade_recon_data import ReconSequence, TexturePackage, default_recon_path, require_uniform_times
+from .blade_recon_template import require_analytic_atlas
 
 GREEN = (0.15, 0.75, 0.25, 1.0)
 ORANGE = (1.0, 0.55, 0.10, 1.0)
@@ -516,6 +517,7 @@ def _restore(scene):
         raise ValueError('保存的叶片网格不匹配')
     texture_raw = _read_embedded(scene, 'texture')
     if texture_raw is not None:
+        require_analytic_atlas(sequence.rotor)
         if hashlib.sha256(texture_raw.encode()).hexdigest() != scene.get('blade_recon_texture_sha256'):
             raise ValueError('保存的纹理元数据校验失败')
         texture = json.loads(texture_raw)

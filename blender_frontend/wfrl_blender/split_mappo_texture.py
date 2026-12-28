@@ -380,6 +380,7 @@ def _validate_source(scene, provenance, *, check_files=True):
 
 def _restore(scene):
     from .blade_recon_data import ReconSequence
+    from .blade_recon_template import require_analytic_atlas
     raw = _read(scene, 'recon')
     provenance = json.loads(_read(scene, 'provenance'))
     source_root = _validate_source(scene, provenance)
@@ -390,6 +391,7 @@ def _restore(scene):
         raise ValueError('保存的同源图集元数据与来源文件身份不一致')
     sequence = ReconSequence.from_data(json.loads(raw), source_label=provenance['source_label'],
         source_sha256=scene['split_mappo_texture_recon_sha256'])
+    require_analytic_atlas(sequence.rotor)
     _validate_clock(sequence)
     if sequence.model_sha256 != scene.get('split_mappo_texture_model_sha256'):
         raise ValueError('同源纹理前向模型与保存结果不一致')

@@ -53,7 +53,26 @@
 
 ## 重建求解与内置资源
 
-扩展只读取保存的 601 个样本、图集和示例场景，不含求解器。修改 `blade_recon/` 不会改变 Blender 中的显示，须依次更新资源并重建扩展：
+扩展读取已保存的重建，不含求解器。MAPPO 求解驱动要求完整的 601 帧，标定相机按 `T1Down、NacelleT1` 或 `T1Down、NacelleT1、RoofUp` 排列。静态遮挡配置必须列出前两路，三相机采集省略 `RoofUp` 时该路无静态遮挡。掩码脚本要求 960×540 RGB 和尚不存在的 `input/masks`。下视和机舱相机用时间中位背景与颜色筛选，屋顶相机用蓝红通道差筛选。三路均按面积过滤，再按膨胀后的八连通组保留原始触边叶片及相连碎片。
+
+解析截面的桨距轴和叶根外形与封装设计不同。三相机建议使用 `--design-sections` 和 `--drop-covered-contours`。两项默认关闭。前者将固定截面作为 `healthy_template` 写入输入包，后者按每次求解的初值固定模型到图像的轮廓权重。跟踪预算 `--tracking-max-nfev` 默认 240。
+
+从仓库根目录运行。下例使用无雷达光束显示的三相机采集，`capture` 指向含 `input/calibration.json` 和各路 RGB 目录的采集目录。已有掩码时跳过第一条 Python 命令，求解输出须为采集目录外的新目录。
+
+```bash
+capture=/path/to/T1
+blade_recon/.venv-trial/bin/python scripts/reconstruction/prepare_mappo_masks.py \
+  --source "$capture"
+blade_recon/.venv-trial/bin/python scripts/reconstruction/solve_mappo_two_camera.py \
+  --source "$capture" --output runs/mappo-t1-three \
+  --static-occluders configs/blade_recon/mappo_nacelle_occluder.json \
+  --design-sections --drop-covered-contours --tracking-max-nfev 240 \
+  --robust-hidden-flap --robust-hidden-edge
+```
+
+`blade_recon_data.py` 和 `blade_recon_template.py` 校验内嵌设计、尺寸和哈希，按随桨距转动的预弯恢复网格和轴线。真值和相机附带的机型须连同模板一致。设计截面仅用于几何显示，不能搭配解析截面的纹理包或 RGB 证据图集。宿主验证见 `test_blade_recon_template.py`、`test_blade_recon_data.py` 和 `test_blade_recon_texture_data.py`。
+
+内置 MAPPO 同源纹理使用解析截面。独立求解不会自动更新内置样本、图集和示例场景。交付内置资源时按以下依赖处理：
 
 1. `scripts/reconstruction/solve_mappo_two_camera.py --output <新目录>` 求解两相机采集。内置资源使用 `--robust-hidden-flap`，该选项默认关闭，与 `--flap2-prior` 互斥。
 2. `scripts/reconstruction/prepare_mappo_same_source_texture.py --source <求解目录> --output <新目录>` 生成同源图集，并写入 `--asset` 指向的资源目录，默认为正式资源。目标中已有内容不同的文件时会拒绝发布，因此先用新的 `--asset` 目录生成，核对后再替换正式资源。

@@ -17,6 +17,7 @@ from mathutils import Vector
 import numpy as np
 
 from .blade_recon_data import MODEL_SHA256, ReconSequence, require_uniform_times
+from .blade_recon_template import require_analytic_atlas
 
 SESSIONS={}
 _PENDING_IMPORTS={}
@@ -154,8 +155,10 @@ def _read_surface_sequence(path):
     digest = hashlib.sha256(raw).hexdigest()
     if digest != metadata['recon_sha256']:
         raise ValueError('recon identity mismatch')
-    return ReconSequence.from_data(json.loads(raw), source_label='Captured RGB appearance; REVIEW_ONLY',
-                                   source_sha256=digest)
+    sequence = ReconSequence.from_data(json.loads(raw), source_label='Captured RGB appearance; REVIEW_ONLY',
+                                       source_sha256=digest)
+    require_analytic_atlas(sequence.rotor)
+    return sequence
 
 
 def load_surface(context,surface_path):
@@ -261,6 +264,7 @@ def restore(scene):
         raise ValueError('saved surface reconstruction identity mismatch')
     sequence=ReconSequence.from_data(recon,truth_data=None,cameras_data=None,
         source_label='Saved captured RGB appearance; REVIEW_ONLY',source_sha256=metadata['recon_sha256'])
+    require_analytic_atlas(sequence.rotor)
     require_uniform_times(sequence)
     blades=sorted((o for o in scene.objects if o.get('surface_role')=='estimate'),key=lambda o:o['surface_blade_id'])
     if ([o.get('surface_blade_id') for o in blades] != [0, 1, 2]

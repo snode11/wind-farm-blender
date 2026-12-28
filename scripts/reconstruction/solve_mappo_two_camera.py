@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Solve the complete MAPPO T1 two-camera capture with the dynamic contour CLI."""
+"""Solve a complete two- or three-camera MAPPO T1 capture with the dynamic contour CLI."""
 from __future__ import annotations
 
 import argparse
@@ -14,6 +14,20 @@ ROOT = Path(__file__).resolve().parents[2]
 ENGINE = ROOT / "blade_recon"
 DEFAULT_SOURCE = ROOT / "outputs/blade-recon-mappo-two-camera-20261004-a02"
 CAMERAS = ["T1Down", "NacelleT1"]
+THREE_CAMERAS = [*CAMERAS, "RoofUp"]
+
+
+def camera_names(calibration):
+    frames = calibration["frames"]
+    if not frames:
+        raise ValueError("Missing camera frames")
+    names = [c["name"] for c in calibration.get("cameras", frames[0]["cameras"])]
+    if names not in (CAMERAS, THREE_CAMERAS):
+        raise ValueError(f"Expected camera order {CAMERAS} or {THREE_CAMERAS}")
+    for row in frames:
+        if [c["name"] for c in row["cameras"]] != names:
+            raise ValueError(f'Unexpected camera order at frame {row["frame"]}')
+    return names
 
 
 def identity(path):
@@ -29,8 +43,9 @@ def static_polygons(config, calibration):
     import numpy as np
 
     cameras = config["cameras"]
-    if set(cameras) != set(CAMERAS):
-        raise ValueError(f"Static occluder camera names must match {CAMERAS}")
+    names = camera_names(calibration)
+    if not set(CAMERAS) <= set(cameras) <= set(names):
+        raise ValueError(f"Static occluder camera names must include {CAMERAS} and belong to {names}")
     if config["image_size"] != [960, 540]:
         raise ValueError("Static occluder image size must be 960x540")
     w, h = config["image_size"]
@@ -40,7 +55,7 @@ def static_polygons(config, calibration):
                 raise ValueError(f'Static occluder size mismatch for {camera["name"]} at frame {row["frame"]}')
 
     bounds = np.array([[0, 0], [w-1, 0], [w-1, h-1], [0, h-1]], np.float32)
-    polygons = {}
+    polygons = {name: [] for name in names}
     for name, shapes in cameras.items():
         regions = list(shapes.get("polygons_xy", []))
         for band in shapes.get("bands", []):
@@ -57,27 +72,32 @@ def static_polygons(config, calibration):
             if area <= 0:
                 raise ValueError(f"Static occluder band outside image for {name}")
             regions.append(clipped.reshape(-1, 2).tolist())
-        if not regions:
-            raise ValueError(f"Missing static occluders for {name}")
         for polygon in regions:
             points = np.asarray(polygon, dtype=float)
             if (points.ndim != 2 or points.shape[1] != 2 or len(points) < 3
                     or not ((points >= 0) & (points <= [w-1, h-1])).all()):
                 raise ValueError(f"Invalid static occluder polygon for {name}")
         polygons[name] = regions
+    if not any(polygons.values()):
+        raise ValueError("Static occluder config requires at least one region")
     return polygons
 
 
-def prepare_input(source, target, calibration, static_occluders=None):
+def prepare_input(source, target, calibration, static_occluders=None, *, design_sections=False):
+    camera_names(calibration)
     polygons = static_polygons(static_occluders, calibration) if static_occluders is not None else None
+    if design_sections:
+        sys.path[:0] = [str(ROOT), str(ROOT / "blender_frontend")]
+        from blade_recon.healthy_template import build_template
+        template = build_template(calibration["turbine"])
     regions = []
     target.mkdir()
     for name in ("calibration.json", "capture_report.json"):
         (target / name).symlink_to(source / name)
     frames = []
     for k, row in enumerate(calibration["frames"]):
-        if row["frame"] != k or [c["name"] for c in row["cameras"]] != CAMERAS:
-            raise ValueError(f"Unexpected frame or camera order at {k}")
+        if row["frame"] != k:
+            raise ValueError(f"Unexpected frame at {k}")
         cameras = []
         for camera in row["cameras"]:
             item = {key: camera[key] for key in ("name", "W", "H", "K")}
@@ -88,7 +108,7 @@ def prepare_input(source, target, calibration, static_occluders=None):
                 (target / path).parent.mkdir(parents=True, exist_ok=True)
                 (target / path).hardlink_to(source / path)
                 item[key] = path
-            if polygons is not None:
+            if polygons is not None and polygons[camera["name"]]:
                 digest = identity(target / rgb)["sha256"]
                 for polygon in polygons[camera["name"]]:
                     regions.append({
@@ -101,6 +121,10 @@ def prepare_input(source, target, calibration, static_occluders=None):
         "schema": "blade-surface-input.v1", "extrinsic_from_frame": "model",
         "pixel_coordinates": "original_image_pixel_centers", "color_order": "RGB",
         "turbine": calibration["turbine"], "frames": frames}
+    if design_sections:
+        path = target / "template.json"
+        write_json(path, template)
+        bundle["healthy_template"] = {"path": path.name, "sha256": identity(path)["sha256"]}
     if polygons is not None:
         bundle["annotations"] = "annotations.json"
         write_json(target / bundle["annotations"], {
@@ -115,11 +139,16 @@ def main():
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--static-occluders", type=Path, metavar="JSON")
+    parser.add_argument("--design-sections", action="store_true", help="Use packaged NREL design sections")
+    parser.add_argument("--drop-covered-contours", action="store_true")
+    parser.add_argument("--tracking-max-nfev", type=int, help="Tracking evaluation budget (default 240)")
     parser.add_argument("--robust-hidden-edge", action="store_true")
     flap_options = parser.add_mutually_exclusive_group()
     flap_options.add_argument("--flap2-prior", action="store_true")
     flap_options.add_argument("--robust-hidden-flap", action="store_true")
     args = parser.parse_args()
+    if args.tracking_max_nfev is not None and args.tracking_max_nfev < 1:
+        parser.error("--tracking-max-nfev must be >= 1")
     source, output = args.source.resolve(), args.output.absolute()
     if output.exists() or output.is_symlink() or output.resolve().is_relative_to(source):
         parser.error("--output must be a new directory outside --source")
@@ -128,13 +157,14 @@ def main():
     calibration = json.loads(cal_path.read_text(encoding="utf-8"))
     if len(calibration["frames"]) != 601:
         parser.error("expected the complete 601-frame capture")
+    names = camera_names(calibration)
     occluders = None
     if args.static_occluders is not None:
         occluders = json.loads(args.static_occluders.read_text(encoding="utf-8"))
         if not isinstance(occluders, dict):
             parser.error("--static-occluders requires a JSON object")
     output.mkdir(parents=True)
-    prepare_input(cal_path.parent, inp, calibration, occluders)
+    prepare_input(cal_path.parent, inp, calibration, occluders, design_sections=args.design_sections)
     dest.mkdir()
     cmd = [sys.executable, "-B", "-u", str(ENGINE / "recon.py"), "--data", str(inp), "--out", str(dest)]
     if args.flap2_prior:
@@ -143,6 +173,10 @@ def main():
         cmd.append("--robust-hidden-flap")
     if args.robust_hidden_edge:
         cmd.append("--robust-hidden-edge")
+    if args.drop_covered_contours:
+        cmd.append("--drop-covered-contours")
+    if args.tracking_max_nfev is not None:
+        cmd.extend(["--tracking-max-nfev", str(args.tracking_max_nfev)])
     modules = ("recon", "model", "camera", "input_adapter", "input_bundle", "contour_support",
                "contour_refine", "texture_geometry", "raster")
     sources = {p.name: identity(p) for p in (ENGINE / (m + ".py") for m in modules)}
@@ -163,8 +197,9 @@ def main():
             rgb = f'{camera["name"]}/{row["frame"]:06d}.png'
             camera.update(camera=camera["name"], rgb_sha256=accesses[rgb],
                           mask_sha256=accesses["masks/" + rgb])
-    source_info = {"kind": "MAPPO_T1_TWO_CAMERA_IMAGE_EXPERIMENT", "input": str(inp),
-                   "camera_names": CAMERAS, "input_camera_count": len(CAMERAS),
+    count = "THREE" if names == THREE_CAMERAS else "TWO"
+    source_info = {"kind": f"MAPPO_T1_{count}_CAMERA_IMAGE_EXPERIMENT", "input": str(inp),
+                   "camera_names": names, "input_camera_count": len(names),
                    "calibration_sha256": identity(cal_path)["sha256"], "dynamic_extrinsics": True,
                    "coordinate_frame": calibration["coordinate_frame"], "fit_scale": 1.0}
     result.update(source=source_info, run_status="COMPLETED")
@@ -178,6 +213,8 @@ def main():
                     "texture_observations": None, "max_frames": 0},
         "expected_frames": len(calibration["frames"]), "completed_frames": len(result["frames"]),
         "elapsed_s": elapsed}
+    if args.design_sections:
+        manifest["options"]["design_sections"] = True
     if occluders is not None:
         manifest["static_occluders"] = {"path": str(args.static_occluders.resolve()), "config": occluders}
     write_json(dest / "solver_manifest.json", manifest)

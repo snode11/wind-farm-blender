@@ -108,11 +108,13 @@ def _runtime(scene):
 
 def _restore(scene):
     from .blade_recon_data import ReconSequence
+    from .blade_recon_template import require_analytic_atlas
     from .split_mappo_texture import _validate_saved_texture_blades, _validate_atlas_pixels
     raw = _read(scene, 'recon')
     sequence = ReconSequence.from_data(json.loads(raw),
         source_label=scene.get('split_texture_source_label', ''),
         source_sha256=scene['split_texture_recon_sha256'])
+    require_analytic_atlas(sequence.rotor)
     if sequence.model_sha256 != scene.get('split_texture_model_sha256'):
         raise ValueError('表面纹理前向模型与保存结果不一致')
     blades = objects(scene)

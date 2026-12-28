@@ -168,11 +168,14 @@ def test_second_flap_prior_extrapolates_unseen_blades_only_when_enabled():
     assert (fitter.mu[10:13] == recon.PRIOR_MU[10:13]).all() and (fitter.sig[10:13] == recon.PRIOR_SIG[10:13]).all()
 
 
-@pytest.mark.parametrize('extra', [(), ('--fit-scale', '0.5'), ('--flap2-prior',)])
+@pytest.mark.parametrize('extra', [(), ('--fit-scale', '0.5'), ('--flap2-prior',), ('--drop-covered-contours',)])
 def test_cli_switch_adds_diagnostics_only_when_enabled(tmp_path, extra):
     make_case(tmp_path / 'input', [(0, 0.0), (1, 0.1), (2, 0.2)], [False, True, True])
     plain, _ = run_traced(recon, tmp_path / 'input', tmp_path / 'plain', extra)
     refined, _ = run_traced(recon, tmp_path / 'input', tmp_path / 'refined', (*extra, '--refine-edges'))
+    for payload in (plain, refined):
+        assert payload['params']['tracking_max_nfev'] == 240
+        assert payload['params'].get('drop_covered_contours', False) is ('--drop-covered-contours' in extra)
     assert 'edge_refinement' not in plain['params']
     assert all('edge_refinement' not in f for f in plain['frames'])
     assert refined['params']['edge_refinement'] == CR.PARAMS
@@ -181,3 +184,56 @@ def test_cli_switch_adds_diagnostics_only_when_enabled(tmp_path, extra):
     for frame in refined['frames'][1:]:
         info = frame['edge_refinement']
         assert info['accepted'] == (info['reason'] is None)
+
+
+def test_covered_contours_use_union_interior_only(monkeypatch):
+    cam = recon.Camera('test', 40, 40, np.eye(3), np.eye(4))
+    vertices = np.array([[[5, 5, 1], [30, 5, 1], [30, 30, 1], [5, 30, 1]]], float)
+    faces = np.array([[0, 1, 2], [0, 2, 3]])
+    sil = np.array([[[[5., 10.], [15., 10.]], [[5., 20.], [15., 20.]]],
+                    [[[6., 10.], [7., 10.]], [[6., 20.], [7., 20.]]],
+                    [[[-1., 10.], [32., 10.]], [[-1., 20.], [32., 20.]]]])
+    monkeypatch.setattr(recon, "silhouettes", lambda *args, **kwargs: sil)
+    weights = recon.contour_weights(None, cam, None, (vertices, None), faces)
+    assert not weights.flags.writeable
+    np.testing.assert_array_equal(weights.reshape(3, 5, 2),
+                                  np.repeat([[[1, 0]], [[1, 0]], [[1, 1]]], 5, axis=1))
+
+
+def test_covered_weights_are_local_to_each_solve_and_apply_after_refinement(monkeypatch):
+    rotor = Rotor(TurbineConfig(n_sections=8, n_ring=12))
+    cam = build_rig(rotor, back_m=150, down_m=0, W=192, H=192)[1]
+    fitter = recon.Fitter(rotor, [cam])
+    mask = np.zeros((192, 192), np.uint8)
+    mask[60:100, 80:130] = 255
+    obs = [recon.Obs(mask)]
+    state = recon.PRIOR_MU.copy()
+    state[1] = 100.
+    clipped = np.clip(state, recon.LB, recon.UB)
+    calls = []
+    n = fitter.dense_silhouettes(clipped)[0].size // 2
+
+    def weights(rotor, camera, x, geometry, faces):
+        calls.append(x.copy())
+        np.testing.assert_array_equal(geometry[0], rotor.forward(x)[0])
+        return np.zeros(n)
+
+    monkeypatch.setattr(recon, "contour_weights", weights)
+    active = np.arange(13) == 0
+    for refined in (False, True):
+        if refined:
+            fitter.edges = [SimpleNamespace(index=np.array([0]), distance=lambda sil: np.array([5.]))]
+        fitter.drop_covered_contours = False
+        baseline = fitter.solve(obs, state, state, max_nfev=1, active=active)[2].fun
+        assert np.any(baseline[:n]) and len(calls) == int(refined)
+        seen = fitter.observed_sections(clipped, obs)
+        fitter.drop_covered_contours = True
+        result = fitter.solve(obs, state, state, max_nfev=1, active=active)[2]
+        assert len(calls) == int(refined) + 1
+        np.testing.assert_array_equal(calls[-1], clipped)
+        assert not result.fun[:n].any() and not result.jac[:n].any()
+        np.testing.assert_array_equal(result.fun[n:], baseline[n:])
+        np.testing.assert_array_equal(fitter.observed_sections(clipped, obs), seen)
+        np.testing.assert_array_equal(fitter.residuals(clipped, obs, state, 1.), baseline)
+        state[0] += 10.
+        clipped = np.clip(state, recon.LB, recon.UB)

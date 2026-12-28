@@ -39,6 +39,7 @@ texture/blade{1,2,3}_tex.png：每片叶片一张纹理图 → blender_view.py -
 | 文件 | 作用 |
 |---|---|
 | `model.py` | 前向模型（纯 numpy，Blender 内也能 import） |
+| `healthy_template.py` | 从封装的 NREL 几何生成固定设计截面 |
 | `camera.py` | 针孔相机、三摄共光心扇形阵列（50°×40°，3264×2548） |
 | `coverage.py` | **先跑它**：给定安装位置，叶片哪一段、在哪些方位角能被看到 |
 | `check_alignment.py` | 用已知状态把模型轮廓叠到视频帧上，检查坐标/相机/机组参数是否对齐 |
@@ -103,14 +104,42 @@ blender --python blender_view.py -- --recon <输出目录>/recon.json \
 
 ### 轮廓与隐藏叶片选项
 
+`recon.py` 的前两次有效图像求解默认各评估最多 150 次（`--initial-max-nfev`），后续跟踪和亚像素精修每次默认最多 240 次（`--tracking-max-nfev`）。达到上限不代表收敛。
+
 以下选项默认关闭。`--flap2-prior` 与 `--robust-hidden-flap` 互斥，摆振约束可与任一挥舞选项组合。两种挥舞选项都关闭时，跟踪中外侧入画截面不足的叶片沿用最近观测的二阶挥舞。
 
+- `--drop-covered-contours` 按每次求解的有界初值确定被叶片投影覆盖的轮廓点，求解期间固定权重。只屏蔽模型到图像的残差，包括精修替换的边缘残差。反向距离、初始方位搜索、先验和 `observed_sections` 判定不变。启用时结果含 `params.drop_covered_contours=true`。
 - `recon.py --refine-edges` 用灰度图的亚像素边缘精修轮廓解，适合固定外形与实际叶片吻合到约 1 px 的情况。未通过精修检查时保留轮廓解，逐帧记录见 `edge_refinement` 和[算法说明 §7.1](docs/算法说明_三摄视频叶片三维重建_v0.2.md#71-亚像素边缘精修可选)。
 - `--flap2-prior` 按周期先验推算二阶挥舞。`--robust-hidden-flap` 用可见叶片的叶尖总挥舞（一阶 + 二阶）外推，隐藏叶片的二阶挥舞置零。合成对照见[§12.6](docs/算法说明_三摄视频叶片三维重建_v0.2.md#126-可选开关的合成对照)。
 - `--robust-hidden-edge` 约束摆振的周期拟合，适用于叶片外段只在有限方位角内可见的情况。常数、正弦、余弦系数的高斯先验均值均为 0，标准差依次为 0.5、1.0、0.3 m。摆振更新超过 6 次后按各叶片方位角外推，此前使用最近观测值，隐藏叶片的取值限制在 ±2 m。关闭时使用递推最小二乘。参数见[算法说明 §8](docs/算法说明_三摄视频叶片三维重建_v0.2.md#8-周期物理先验)。
-- `--static-occluders <JSON>` 仅用于 [MAPPO 双相机驱动](../scripts/reconstruction/solve_mappo_two_camera.py)。它将固定机舱和雷达光束显示的遮挡区写成逐帧未知轮廓标注，保留原图和掩码。省略时不生成标注。[配置示例](../configs/blade_recon/mappo_t1_static_occluders.json) 使用 960×540 原图坐标，按相机指定多边形或带宽度的线段，格式见[算法说明 §5.2](docs/算法说明_三摄视频叶片三维重建_v0.2.md#52-轮廓表示)。
+- `--static-occluders <JSON>` 仅用于 [MAPPO 双相机与三相机驱动](../scripts/reconstruction/solve_mappo_two_camera.py)。驱动将固定遮挡区写成逐帧未知轮廓标注，保留原图和掩码。省略时不生成标注。
+  - 画面中有雷达光束显示时，使用 [`mappo_t1_static_occluders.json`](../configs/blade_recon/mappo_t1_static_occluders.json)，遮挡机舱和光束显示。
+  - 画面中没有雷达光束显示时，使用 [`mappo_nacelle_occluder.json`](../configs/blade_recon/mappo_nacelle_occluder.json)，只遮挡 `NacelleT1` 中的机舱，`T1Down` 全图已知。
 
-从仓库根目录运行 MAPPO 双相机驱动时，输出目录须不存在。该驱动支持上述挥舞和摆振选项，未启用亚像素精修。
+  两份配置仅适用于 960×540 原图和对应机位、角度与视场角。相机或画面裁剪有变时须重新核对遮挡区域。`cameras` 必须列出 `T1Down` 和 `NacelleT1`，无需遮挡可填 `{}`。三相机标定下可省略 `RoofUp`，表示该路无静态遮挡。整份配置至少声明一个区域。格式见[算法说明 §5.2](docs/算法说明_三摄视频叶片三维重建_v0.2.md#52-轮廓表示)。
+
+### MAPPO 双相机与三相机求解
+
+标定顺序须为 `T1Down、NacelleT1` 或 `T1Down、NacelleT1、RoofUp`，逐帧一致。求解驱动要求完整的 601 帧，支持上述挥舞和摆振选项，不启用亚像素精修。默认解析截面的桨距轴和叶根外形与封装设计不同，三相机建议同时使用 `--design-sections` 和 `--drop-covered-contours`。几何精度状态为 `NOT_ACCEPTED`。
+
+[掩码脚本](../scripts/reconstruction/prepare_mappo_masks.py) 读取 `input/<相机名>/%06d.png`，在 `input/masks` 下按相机和原文件名输出二值 PNG。输出目录已存在时拒绝运行。前两路使用时间中位背景和颜色，`RoofUp` 使用蓝红通道差。三路均过滤小区域，再用 11×11 全 1 核膨胀并按八连通分组。叶片从画外伸入，因此只保留有原始前景触边的组及其相连碎片，去掉孤立标注和噪声。输出保留原始像素，不扩张轮廓。
+
+从仓库根目录运行。下例使用无雷达光束显示的三相机采集，`capture` 指向含 `input/calibration.json` 和各路 RGB 目录的采集目录。已有掩码时跳过第一条 Python 命令，求解输出须为采集目录外的新目录。
+
+```bash
+capture=/path/to/T1
+blade_recon/.venv-trial/bin/python scripts/reconstruction/prepare_mappo_masks.py \
+  --source "$capture"
+blade_recon/.venv-trial/bin/python scripts/reconstruction/solve_mappo_two_camera.py \
+  --source "$capture" --output runs/mappo-t1-three \
+  --static-occluders configs/blade_recon/mappo_nacelle_occluder.json \
+  --design-sections --drop-covered-contours --tracking-max-nfev 240 \
+  --robust-hidden-flap --robust-hidden-edge
+```
+
+`--design-sections` 在 `input/input_bundle.json` 中以 `healthy_template` 声明 `input/template.json`，轮毂与叶尖半径须匹配封装几何。结果 `reconstruction/recon.json` 内嵌截面。扩展可读取并恢复几何，预弯随桨距转动。配套真值或相机文件如含 `turbine`，须与重建的机型和模板一致。设计截面不能搭配解析截面的纹理包或 RGB 证据图集。
+
+以下双相机示例使用已有掩码，画面中有雷达光束显示。
 
 ```bash
 blade_recon/.venv-trial/bin/python scripts/reconstruction/solve_mappo_two_camera.py \

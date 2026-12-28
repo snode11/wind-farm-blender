@@ -79,7 +79,7 @@ def run_traced(module, source, output, extra_arguments=()):
         x, std, solver = result
         solves.append({'has_image': any(bool(o.has) for o in obs),
                        'x0_psi': float(x0[0]), 'fitted_psi': float(x[0]),
-                       'max_nfev': kwargs.get('max_nfev', 60),
+                       'max_nfev': kwargs.get('max_nfev', module.TRACKING_MAX_NFEV),
                        'observation_rank': solver.observation_rank,
                        'solver_success': bool(solver.success), 'nfev': int(solver.nfev)})
         return result
@@ -174,6 +174,7 @@ class StartupMainTests(unittest.TestCase):
         rows, evidence = self.run_case('sparse-unequal', times,
                                       [False, False, True, False, True, False, True])
         self.assert_bootstrap(rows, evidence, 2, 4)
+        self.assertEqual(evidence['solves'][-1]['max_nfev'], 240)
         self.assertEqual(len(evidence['coarse_searches']), 2)
         a, b = rows[4], rows[6]
         dt = b['t'] - a['t']

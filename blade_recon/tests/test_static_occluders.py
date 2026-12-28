@@ -1,4 +1,4 @@
-"""Static camera occluders in the MAPPO two-camera input bundle."""
+"""MAPPO two- and three-camera input bundles and static occluders."""
 import json
 from pathlib import Path
 import sys
@@ -8,16 +8,19 @@ import numpy as np
 import pytest
 
 from contour_support import UnknownContours
+from input_adapter import InputSequence
 from input_bundle import load_bundle
+from model import Rotor
 from scripts.reconstruction import solve_mappo_two_camera as solve
 
 
 CONFIG = solve.ROOT / "configs/blade_recon/mappo_t1_static_occluders.json"
+NACELLE_CONFIG = CONFIG.with_name("mappo_nacelle_occluder.json")
 
 
-def calibration(count=2):
+def calibration(count=2, names=solve.CAMERAS):
     cameras = [{"name": name, "W": 960, "H": 540, "K": np.eye(3).tolist(),
-                "T_cv_from_world": np.eye(4).tolist()} for name in solve.CAMERAS]
+                "T_cv_from_world": np.eye(4).tolist()} for name in names]
     return {"turbine": {}, "coordinate_frame": "model", "frames": [
         {"frame": k, "t": k / 10, "sim_t": k / 10, "blender_frame": k,
          "T_world_from_model": np.eye(4).tolist(), "cameras": [dict(c) for c in cameras]}
@@ -65,6 +68,37 @@ def test_static_regions_are_read_for_every_frame_and_camera(tmp_path, capture):
             assert down[539, left-1] and down[539, right+1]
 
 
+def test_nacelle_only_leaves_beams_and_down_view_known(tmp_path, capture):
+    source, cal = capture
+    target = tmp_path / "input"
+    config = json.loads(NACELLE_CONFIG.read_text(encoding="utf-8"))
+    nacelle_polygon = json.loads(CONFIG.read_text(encoding="utf-8"))["cameras"]["NacelleT1"]["polygons_xy"][0]
+    solve.prepare_input(source, target, cal, config)
+    bundle = load_bundle(target)
+    support = UnknownContours(target, bundle)
+    assert [(r["frame"], r["camera"], r["polygon_xy"]) for r in support.records] == [
+        (frame, "NacelleT1", nacelle_polygon) for frame in bundle.frame_ids]
+    for frame in bundle.frame_ids:
+        nacelle = support.known(frame, "NacelleT1", (540, 960))
+        assert not nacelle[0, 0] and not nacelle[200, 300]
+        assert nacelle[340, 100]
+        assert support.known(frame, "T1Down", (540, 960)).all()
+
+
+def test_rejects_no_regions():
+    config = {"image_size": [960, 540], "cameras": {"NacelleT1": {}, "T1Down": {}}}
+    with pytest.raises(ValueError, match="at least one region"):
+        solve.static_polygons(config, calibration())
+
+
+@pytest.mark.parametrize("missing", solve.CAMERAS)
+def test_rejects_missing_camera(missing):
+    config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    del config["cameras"][missing]
+    with pytest.raises(ValueError, match="camera names"):
+        solve.static_polygons(config, calibration())
+
+
 def test_default_bundle(tmp_path, capture):
     source, cal = capture
     target = tmp_path / "input"
@@ -102,29 +136,65 @@ def test_rejects_mismatched_camera_or_size(tmp_path, capture, mismatch):
         solve.prepare_input(source, tmp_path / "input", cal, config)
 
 
-@pytest.mark.parametrize("static,edge", [(False, False), (True, False), (False, True), (True, True)])
-def test_wrapper_command_and_manifest(tmp_path, monkeypatch, static, edge):
+def test_three_camera_design_input_without_roof_occluders(tmp_path, capture):
+    source, _ = capture
+    cal = calibration(names=solve.THREE_CAMERAS)
+    for folder in (source, source / "masks"):
+        (folder / "RoofUp").mkdir()
+        for image in (folder / "T1Down").glob("*.png"):
+            (folder / "RoofUp" / image.name).hardlink_to(image)
+    solve.write_json(source / "calibration.json", cal)
+    target = tmp_path / "input"
+    solve.prepare_input(source, target, cal, json.loads(NACELLE_CONFIG.read_text()), design_sections=True)
+    sequence = InputSequence(target)
+    try:
+        assert sequence.cfg.healthy_template["schema"] == "blade-healthy-loft.v1"
+        assert Rotor(sequence.cfg).tpl.chord[-1] == pytest.approx(1e-6)
+        assert sequence.unknown_contours.known(0, "RoofUp", (540, 960)).all()
+        assert not sequence.unknown_contours.known(0, "NacelleT1", (540, 960))[0, 0]
+    finally:
+        sequence.close()
+
+
+def test_three_camera_order_must_match_header_and_each_frame():
+    cal = calibration(names=solve.THREE_CAMERAS)
+    cal["cameras"] = cal["frames"][0]["cameras"]
+    cal["frames"][1]["cameras"].reverse()
+    with pytest.raises(ValueError, match="camera order"):
+        solve.camera_names(cal)
+    with pytest.raises(ValueError, match="camera order"):
+        solve.camera_names(calibration(names=solve.THREE_CAMERAS[::-1]))
+
+
+@pytest.mark.parametrize("static,edge,design", [(False, False, False), (True, False, False),
+                                              (False, True, False), (True, True, False), (True, True, True)])
+def test_wrapper_command_and_manifest(tmp_path, monkeypatch, static, edge, design):
     source, output = tmp_path / "source", tmp_path / "run"
     (source / "input").mkdir(parents=True)
-    cal = calibration(601)
+    names = solve.THREE_CAMERAS if design else solve.CAMERAS
+    cal = calibration(601, names)
     solve.write_json(source / "input/calibration.json", cal)
     argv = ["solve", "--source", str(source), "--output", str(output)]
     if static:
         argv.extend(["--static-occluders", str(CONFIG)])
     if edge:
         argv.append("--robust-hidden-edge")
+    extra = ["--drop-covered-contours", "--tracking-max-nfev", "87"] if design else []
+    if design:
+        argv.extend(["--design-sections", *extra])
     monkeypatch.setattr(sys, "argv", argv)
     config = json.loads(CONFIG.read_text()) if static else None
 
-    def prepare(source, target, calibration, static_occluders=None):
+    def prepare(source, target, calibration, static_occluders=None, *, design_sections):
         assert static_occluders == config
+        assert design_sections is design
         target.mkdir()
 
     def run(cmd, **kwargs):
         dest = output / "reconstruction"
         expected = [sys.executable, "-B", "-u", str(solve.ENGINE / "recon.py"),
                     "--data", str(output / "input"), "--out", str(dest)]
-        assert cmd == expected + (["--robust-hidden-edge"] if edge else [])
+        assert cmd == expected + (["--robust-hidden-edge"] if edge else []) + extra
         solve.write_json(dest / "recon.json", {
             "input_access_log": [{"path": "input_bundle.json", "sha256": "fixture"}],
             "params": {}, "input_contract": {},
@@ -136,6 +206,11 @@ def test_wrapper_command_and_manifest(tmp_path, monkeypatch, static, edge):
     solve.main()
     manifest = json.loads((output / "reconstruction/solver_manifest.json").read_text())
     assert manifest["options"]["robust_hidden_edge"] is edge
+    result = json.loads((output / "reconstruction/recon.json").read_text())
+    for info in (result["source"], manifest):
+        assert info["camera_names"] == names and info["input_camera_count"] == len(names)
+        count = "THREE" if design else "TWO"
+        assert info["kind"] == f"MAPPO_T1_{count}_CAMERA_IMAGE_EXPERIMENT"
     if static:
         assert manifest["static_occluders"] == {"path": str(CONFIG), "config": config}
     else:
