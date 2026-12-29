@@ -156,3 +156,45 @@ def test_rotating_damage_uses_one_independent_material_table_per_blade(order, re
                 np.testing.assert_allclose(
                     k, k0 * (0.99 if s in selected and blade == b else 1), rtol=1e-15
                 )
+
+
+def test_order_tracking_precedes_antialias_decimation():
+    t, az, y, labels, *_ = oma.synthetic(39, crossing=True, fs=40, seconds=120)
+    # 50P lies above the 10 Hz analysis Nyquist frequency, but below the native one.
+    y += 2 * np.cos(50 * np.deg2rad(az[:, None]))
+    cleaned, tracking = oma.order_tracking(t, az, y, (7, 50))
+    filtered = oma.signal.decimate(cleaned, 4, axis=0, ftype="fir", zero_phase=True)
+    expected = oma.analyse(t[::4], az[::4], filtered, labels, harmonics=())
+    result = oma.analyse(t, az, y, labels, harmonics=(7, 50), decimation=4)
+    assert result["tracking"] == tracking
+    assert result["fs_hz"] == pytest.approx(10)
+    assert result["samples"] == len(t[::4])
+    assert result["fdd"] == expected["fdd"]
+    assert result["stabilization"] == expected["stabilization"]
+    with pytest.raises(ValueError, match="Nyquist"):
+        oma.analyse(t, az, y, labels, decimation=5)
+    with pytest.raises(ValueError, match="positive integer"):
+        oma.analyse(t, az, y, labels, decimation=1.5)
+
+
+def test_decimated_wind_spectrum_keeps_physical_frequency():
+    t = np.arange(2400) / 40
+    wind = np.sin(2 * np.pi * 1.25 * t)
+
+    class WindOutput:
+        index = {"Wind1VelX": 0}
+
+        def read(self, names):
+            return wind[:, None]
+
+    result = {
+        "fs_hz": 10,
+        "parameters": {"decimation": 4},
+        "fdd": {"nperseg": 480},
+        "candidates": [{"fn_hz": 1.25}],
+    }
+    oma.add_wind_spectrum(result, WindOutput(), slice(None))
+    psd = result["candidates"][0]["hub_wind_psd"]
+    assert psd["hz"][1] == pytest.approx(1.25)
+    assert np.argmax(psd["m2_s2_per_hz"]) == 1
+    assert psd["m2_s2_per_hz"][1] > 10

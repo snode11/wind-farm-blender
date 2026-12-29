@@ -424,6 +424,17 @@ def test_returned_synthetic_records_recover_shift_scatter_and_gates(
     )
     rows = {r["id"]: r for r in result["records"]}
     healthy = rows[pair["healthy_id"]]
+    assert healthy["oma"]["fs_hz"] == pytest.approx(20)
+    assert set(healthy["oma_checks"]) == set(healthy["setting_differences"]) == {"10", "40"}
+    for hz, run in {"20": healthy["oma"], **healthy["oma_checks"]}.items():
+        assert run["fs_hz"] == pytest.approx(int(hz))
+        assert run["samples"] == 600 * int(hz)
+        assert run["parameters"]["ssi_rows"] == 32
+        assert run["parameters"]["ssi_orders"] == list(range(4, 41, 2))
+        assert run["tracking"] == healthy["oma"]["tracking"]
+        assert run["candidates"] and run["clusters"]
+    report = (root / "analysis.md").read_text()
+    assert "7P" in report and "near_orders" in report and "种子不足" in report
     near = healthy["oma"]["candidates"][target["healthy_candidate"] - 1][
         "rpm_order_windows"
     ]
@@ -511,3 +522,150 @@ def test_analysis_json_records_postprocessing_environment(tmp_path):
         "pairs": [],
         "healthy_spread": [],
     }
+
+
+def cluster_record(seed, frequencies, *, rotated=False, case="healthy"):
+    vectors = [(1, 1), (1, -1)] if rotated else [(1, 0), (0, 1)]
+    modes = [
+        {
+            "candidate": i + 1,
+            "fn_hz": f,
+            "zeta": 0.01,
+            "near_orders": [7 + i],
+            "usable": True,
+            "ssi_shape": {
+                "components_re_im": {"x": [x, 0], "y": [y, 0]}
+            },
+        }
+        for i, (f, (x, y)) in enumerate(zip(frequencies, vectors))
+    ]
+    return {
+        "seed": seed,
+        "id": f"{seed}_{case}",
+        "case": case,
+        "status": "analysed",
+        "wind_bts_sha256": "same",
+        "oma": {"candidates": modes, "clusters": analysis.cluster_modes(modes)},
+    }
+
+
+def test_doublet_is_one_cluster_even_when_its_basis_rotates():
+    healthy = cluster_record(1, [1.084, 1.086])
+    case = cluster_record(1, [1.086, 1.0832], rotated=True, case="b1_target_1")
+    pair = analysis.compare(healthy, case)
+    assert pair["status"] == "matched"
+    (match,) = pair["matches"]
+    assert match["mac"] == pytest.approx(1)
+    assert match["near_orders"] == [7, 8]
+    assert match["delta_fn_hz"] == pytest.approx(-0.0004)
+    assert match["delta_sum_fn_hz"] == pytest.approx(-0.0008)
+    assert match["healthy_candidate"] is match["case_candidate"] is None
+    assert all("delta_fn_hz" not in c for c in case["oma"]["candidates"])
+    (diff,) = analysis.setting_differences(healthy["oma"], case["oma"])
+    assert diff["difference_hz"] == pytest.approx(-0.0004)
+    assert diff["difference_percent"] == pytest.approx(-0.04 / 1.085)
+    assert diff["near_orders"] == [7, 8]
+
+
+def test_cluster_span_is_bounded_and_unspecified_rejections_are_excluded():
+    modes = [
+        dict(candidate=i, usable=i != 4, fn_hz=f, zeta=0.01, near_orders=[i])
+        for i, f in enumerate([1.06, 1.03, 1.0, 1.01], 1)
+    ]
+    groups = analysis.cluster_modes(modes)
+    assert [g["candidates"] for g in groups] == [[3, 2], [1]]
+    assert groups[0]["near_orders"] == [2, 3]
+
+
+def test_missing_fdd_pole_sets_cluster_minimum_but_cannot_form_a_cluster_alone():
+    missing = ["no_matching_fdd_peak"]
+    modes = [
+        dict(candidate=i, usable=not reasons, reasons=reasons, fn_hz=f,
+             zeta=0.01 * i, near_orders=[i])
+        for i, (f, reasons) in enumerate([
+            (1.03, []),
+            (1.0, missing),
+            (1.01, [*missing, "unresolved_rotor_harmonic"]),
+            (1.02, ["insufficient_decay_time"]),
+            (1.04, missing),
+            (1.05, missing),
+        ], 1)
+    ]
+    (group,) = analysis.cluster_modes(modes)
+    assert group["candidates"] == [2, 1]
+    assert group["pole_count"] == 2 and group["usable_pole_count"] == 1
+    assert group["fn_hz"] == pytest.approx(1.015)
+    assert group["zeta"] == pytest.approx(0.015)
+    assert group["near_orders"] == [1, 2]
+    assert not modes[1]["usable"] and modes[1]["reasons"] == ["no_matching_fdd_peak"]
+
+    row = dict(seed=1, case="healthy", status="analysed", oma_checks={},
+               setting_differences={}, oma={"candidates": modes, "clusters": [group]})
+    report = analysis.markdown(
+        {"records": [row], "outputs": "oma", "pairs": [], "healthy_spread": []}
+    )
+    clusters, outside = report.split("### 接近谐波但未入簇的候选")
+    assert "2（仅缺 FDD 峰）、1" in clusters
+    assert "#2 " not in outside
+    assert all(f"#{i} ({i}P)" in outside for i in (3, 4, 5, 6))
+
+
+def test_matching_uses_full_doublets_when_usable_shapes_are_orthogonal():
+    a = cluster_record(1, [1.084, 1.086])
+    b = cluster_record(2, [1.083, 1.086])
+    for row, index in ((a, 0), (b, 1)):
+        run = row["oma"]
+        run["candidates"][index].update(usable=False, reasons=["no_matching_fdd_peak"])
+        run["clusters"] = analysis.cluster_modes(run["candidates"])
+        (group,) = analysis.cluster_shapes(run)
+        assert group["basis"].shape == (2, 2)
+    del b["oma"]["clusters"]  # Exercise grouping from candidates as well.
+    case = dict(b, seed=1, id="1_b1_target_1", case="b1_target_1")
+    (match,) = analysis.compare(a, case)["matches"]
+    assert match["mac"] == pytest.approx(1)
+    assert match["healthy_candidates"] == match["case_candidates"] == [1, 2]
+    assert match["delta_fn_hz"] == pytest.approx(-0.0005)
+    (diff,) = analysis.setting_differences(a["oma"], b["oma"])
+    assert diff["difference_hz"] == pytest.approx(-0.0005)
+    (spread,) = analysis.healthy_spread([a, b])
+    assert [m["candidates"] for m in spread["members"]] == [[1, 2], [1, 2]]
+    assert spread["mean_fn_hz"] == pytest.approx(1.08475)
+
+
+def test_unequal_counts_keep_cluster_pair_without_shifts():
+    healthy = cluster_record(1, [1.084, 1.086])
+    case = cluster_record(1, [1.083], rotated=True, case="b1_target_1")
+    pair = analysis.compare(healthy, case)
+    assert pair["status"] == "partial"
+    (match,) = pair["matches"]
+    assert match["reason"] == "pole_count_mismatch"
+    for key in ("delta_fn_hz", "delta_sum_fn_hz", "delta_fn_percent"):
+        assert match[key] is None
+    report = analysis.markdown(
+        {"records": [], "outputs": "oma", "pairs": [pair], "healthy_spread": []}
+    )
+    assert "2／1 | — | — | — | 7P、8P | 极点数不同" in report
+
+
+def test_spread_uses_one_cluster_mean_per_seed_and_marks_missing_seeds():
+    from scipy.stats import chi2
+
+    a = cluster_record(1, [1.084, 1.086])
+    b = cluster_record(2, [1.09, 1.084], rotated=True)
+    c = cluster_record(3, [1.086, 1.086])
+    (partial,) = analysis.healthy_spread([a, b, {"seed": 3}])
+    assert partial["n"] == 2 and partial["missing_seeds"] == [3]
+    assert partial["status"] == "insufficient_seeds"
+    assert partial["sd_hz"] == pytest.approx(np.std([1.085, 1.087], ddof=1))
+    assert partial["near_orders"] == [7, 8]
+    assert partial["c_95"] == pytest.approx(
+        partial["c"] / np.sqrt(chi2.ppf([0.975, 0.025], 1))
+    )
+    (full,) = analysis.healthy_spread([a, b, c])
+    assert full["n"] == 3 and full["status"] == "estimated"
+    assert full["c_95"] == pytest.approx(
+        full["c"] * np.sqrt(2 / chi2.ppf([0.975, 0.025], 2))
+    )
+    (single,) = analysis.healthy_spread([a, {"seed": 2}, {"seed": 3}])
+    assert single["c"] is single["c_95"] is single["sd_hz"] is None
+    assert single["status"] == "insufficient_seeds"

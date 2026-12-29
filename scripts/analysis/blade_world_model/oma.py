@@ -363,13 +363,22 @@ def analyse(
     rows=32,
     orders=ORDERS,
     band=BAND,
+    decimation=1,
 ):
+    """Remove rotor orders at the input rate, then optionally decimate for FDD and SSI."""
     t, y, azimuth = map(np.asarray, (t, y, azimuth))
     if y.ndim != 2 or len(set(labels)) != len(labels) or len(labels) != y.shape[1]:
         raise ValueError("one distinct label required per measurement column")
+    if not isinstance(decimation, (int, np.integer)) or decimation < 1:
+        raise ValueError("decimation must be a positive integer")
     cleaned, tracking = order_tracking(t, azimuth, y, harmonics)
     if mbc:
         cleaned = mbc_transform(cleaned, azimuth, labels)
+    if decimation > 1:
+        if band[1] >= 0.5 / (decimation * np.median(np.diff(t))):
+            raise ValueError("OMA band reaches decimated Nyquist")
+        cleaned = signal.decimate(cleaned, decimation, axis=0, ftype="fir", zero_phase=True)
+        t = t[::decimation]
     centered = signal.detrend(cleaned, axis=0)
     scale = centered.std(axis=0)
     if np.any(scale <= np.finfo(float).eps):
@@ -470,6 +479,7 @@ def analyse(
         "tracking": tracking,
         "component_scale": scale.tolist(),
         "parameters": {
+            **({"decimation": int(decimation)} if decimation > 1 else {}),
             "ssi_rows": rows,
             "ssi_orders": model_orders,
             "band_hz": list(band),
@@ -546,14 +556,21 @@ def synthetic(seed, crossing=False, seconds=600, fs=20, snr_db=20):
 
 def match_modes(freq, shapes, candidates, labels):
     """One-to-one correspondence using frequency and complex shape in a common basis."""
-    cost = np.full((len(freq), len(candidates)), 1e6)
-    similarity = np.zeros_like(cost)
-    for i, f in enumerate(freq):
+    similarity = np.empty((len(freq), len(candidates)))
+    for i in range(len(freq)):
         for j, c in enumerate(candidates):
             v = c["ssi_shape"]["components_re_im"]
             similarity[i, j] = mac(
                 shapes[:, i], np.array([complex(*v[k]) for k in labels])
             )
+    return match_frequencies(freq, candidates, similarity)
+
+
+def match_frequencies(freq, candidates, similarity):
+    """Assign modes or clusters using their frequency and shape similarity matrix."""
+    cost = np.full((len(freq), len(candidates)), 1e6)
+    for i, f in enumerate(freq):
+        for j, c in enumerate(candidates):
             difference = abs(c["fn_hz"] / f - 1)
             if (
                 difference < MATCHING["max_relative_frequency_difference"]
@@ -779,8 +796,12 @@ def native_analysis(
 def add_wind_spectrum(r, out, sl):
     if "Wind1VelX" not in out.index:
         return
+    wind = out.read(["Wind1VelX"])[sl, 0]
+    decimation = r["parameters"].get("decimation", 1)
+    if decimation > 1:
+        wind = signal.decimate(wind, decimation, ftype="fir", zero_phase=True)
     freq, wind_psd = signal.welch(
-        out.read(["Wind1VelX"])[sl, 0], fs=r["fs_hz"], nperseg=r["fdd"]["nperseg"]
+        wind, fs=r["fs_hz"], nperseg=r["fdd"]["nperseg"]
     )
     for m in r["candidates"]:
         f = m["fn_hz"] or m["fdd_hz"]
