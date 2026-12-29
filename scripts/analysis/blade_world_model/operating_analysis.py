@@ -95,6 +95,11 @@ def analyse_record(root, manifest, rec, run, wind):
             raise ValueError(f"wrong native unit for {name}, expected {unit}")
     summary = pilot.check_record(out, cfg["duration_s"], cfg["transient_s"])
     gate = summary["window"]
+    if (
+        cfg["duration_s"] < cfg["transient_s"] + pilot.EFFECTIVE
+        and gate["reason"] == "stationarity_gate_failed"
+    ):
+        gate["reason"] = "insufficient_effective_window"
     row = {
         "wind_bts_sha256": wind["bts_sha256"],
         "output": saved["output"],
@@ -102,6 +107,7 @@ def analyse_record(root, manifest, rec, run, wind):
         "wall_s": saved["wall_s"],
         "cpu_s": saved["cpu_s"],
         "oma": None,
+        "oma_checks": {},
         "range_min_mean_max": summary["range_min_mean_max"],
     }
     if "effective_minute_means" in summary:
@@ -266,7 +272,7 @@ def compare(healthy, case):
 
 
 def healthy_spread(healthy):
-    """Each planned healthy seed contributes at most one mean per matched cluster."""
+    """Each selected healthy seed contributes at most one mean per matched cluster."""
     healthy = list(healthy)
     references, groups = [], []
     for row in healthy:
@@ -330,6 +336,11 @@ def healthy_spread(healthy):
 
 
 STATUS = {
+    "selected": "已选定",
+    "incomplete_healthy_records": "健康记录不全",
+    "insufficient_qualified_seeds": "合格种子不足三个",
+    "inactive": "未启用",
+    "pending_seed_selection": "待选种子",
     "analysed": "已分析",
     "no_usable_modes": "无可用模态",
     "missing_record": "未返回",
@@ -354,8 +365,21 @@ def order_text(group):
 def markdown(result):
     rows = result["records"]
     counts = Counter(r["status"] for r in rows)
+    selection = result["seed_selection"]
+    source = "命令行给定" if selection["source"] == "command_line" else "按稳态门槛选取"
+    state = STATUS[selection["status"]]
+
+    def seed_list(key):
+        return "、".join(map(str, selection[key])) or "无"
+
     lines = [
         "# 运行模态分析",
+        "",
+        f"**{state}**（{source}）",
+        "",
+        f"- 登记种子为 {seed_list('registered_seeds')}",
+        f"- 合格种子为 {seed_list('passed_gate')}",
+        f"- 选定种子为 {seed_list('selected_seeds')}",
         "",
         f"{len(rows)} 条计划记录，输出范围 `{result['outputs']}`。"
         + "，".join(f"{STATUS[k]} {v} 条" for k, v in counts.items())
@@ -427,13 +451,16 @@ def markdown(result):
             ]
     lines += ["", "## 同风健康配对", ""]
     pairs = result["pairs"]
-    lines.append(
-        "，".join(
+    if pairs:
+        summary = "，".join(
             f"{STATUS[k]} {v} 组"
             for k, v in Counter(p["status"] for p in pairs).items()
         )
-        + "。"
-    )
+        lines.append(summary + "。")
+    elif selection["status"] != "selected":
+        lines.append(f"{state}，不进行同风配对。")
+    else:
+        lines.append("没有选定种子的扰动算例。")
     if any(p["matches"] for p in pairs):
         lines += [
             "",
@@ -469,6 +496,8 @@ def markdown(result):
                 f"| {group['mean_fn_hz']:.6f} | {group['n']}/{group['expected_seeds']} | "
                 f"{sd} | {c} | {interval} | {order_text(group)} | {STATUS[group['status']]} |"
             )
+    elif selection["status"] != "selected":
+        lines.append(f"{state}，不计算跨种子散布。")
     else:
         lines.append("没有可用于跨种子比较的健康模态。")
     nw = sum(
@@ -513,9 +542,49 @@ def postprocessing_provenance():
     }
 
 
-def analyse_results(root):
+def select_seeds(healthy, seeds=None):
+    """Use only complete healthy windows, in registration order, for automatic selection."""
+    complete = {
+        s: row["window"]
+        for s, row in healthy.items()
+        if "window" in row
+        and row["window"]["reason"] in (None, "stationarity_gate_failed")
+    }
+    passed = [s for s in pilot.SEEDS if s in complete and complete[s]["usable"]]
+    selected = []
+    if seeds is not None:
+        selected = list(seeds)
+        status = "selected"
+    elif any(s not in complete for s in pilot.SEEDS):
+        status = "incomplete_healthy_records"
+    elif len(passed) < server.SELECTED_SEED_COUNT:
+        status = "insufficient_qualified_seeds"
+    else:
+        selected = passed[:server.SELECTED_SEED_COUNT]
+        status = "selected"
+    return {
+        "registered_seeds": list(pilot.SEEDS),
+        "passed_gate": passed,
+        "selected_seeds": selected,
+        "source": "command_line" if seeds is not None else "stationarity_gate",
+        "status": status,
+    }
+
+
+def analyse_results(root, seeds=None):
     root = Path(root)
     manifest, digest = server.load_manifest(root)
+    records = manifest["records"]
+    if seeds is not None:
+        planned = {r["seed"] for r in records if r["case"] == "healthy"}
+        if (
+            len(seeds) != server.SELECTED_SEED_COUNT
+            or len(set(seeds)) != server.SELECTED_SEED_COUNT
+            or not set(seeds) <= planned.intersection(pilot.SEEDS)
+        ):
+            raise ValueError(
+                "--seed with --analyse must list exactly three distinct registered seeds"
+            )
     run = server.read_json(root / "run.json")
     if run["case_manifest_sha256"] != digest:
         raise ValueError("run refers to a different case manifest SHA-256")
@@ -528,12 +597,12 @@ def analyse_results(root):
         raise ValueError(
             "unsupported sample rate, analysis duration or stationarity definition"
         )
-    rows, winds = [], {}
-    for rec in manifest["records"]:
-        row = {k: rec[k] for k in ("id", "seed", "case")}
+    winds = {}
+
+    def read_record(rec, row, missing_status="missing_record"):
         target = root / "cases" / rec["id"]
         if not target.exists():
-            row["status"] = "missing_record"
+            row["status"] = missing_status
         else:
             try:
                 name = rec["wind_input"]
@@ -551,12 +620,29 @@ def analyse_results(root):
                 ValueError,
                 KeyError,
                 TypeError,
+                AssertionError,
                 np.linalg.LinAlgError,
             ) as exc:
                 row.update(status="invalid_record", reason=str(exc))
-        rows.append(row)
+
+    rows = [{k: rec[k] for k in ("id", "seed", "case")} for rec in records]
+    for rec, row in zip(records, rows):
+        if rec["case"] == "healthy":
+            read_record(rec, row)
     healthy = {r["seed"]: r for r in rows if r["case"] == "healthy"}
-    pairs = [compare(healthy[r["seed"]], r) for r in rows if r["case"] != "healthy"]
+    selection = select_seeds(healthy, seeds)
+    selected = selection["selected_seeds"]
+    pairs = []
+    for rec, row in zip(records, rows):
+        if rec["case"] == "healthy":
+            continue
+        if not selected:
+            read_record(rec, row, "pending_seed_selection")
+        elif rec["seed"] not in selected:
+            row["status"] = "inactive"
+        else:
+            read_record(rec, row)
+            pairs.append(compare(healthy[rec["seed"]], row))
     result = {
         "case_manifest_sha256": digest,
         "outputs": run["outputs"],
@@ -573,9 +659,10 @@ def analyse_results(root):
             }
             for n, w in winds.items()
         },
+        "seed_selection": selection,
         "records": rows,
         "pairs": pairs,
-        "healthy_spread": healthy_spread(healthy.values()),
+        "healthy_spread": healthy_spread(healthy[s] for s in selected) if selected else [],
     }
     result.update(postprocessing_provenance())
     server.save(root / "analysis.json", result, compact=True)

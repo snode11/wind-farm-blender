@@ -9,6 +9,7 @@ import struct
 import subprocess
 import sys
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -65,7 +66,8 @@ def test_reproducible_self_contained_inputs_and_isolated_dry_run(bundle, tmp_pat
     for root in (bundle, second):
         server.verify_bundle(root, manifest)
         assert not list(root.rglob("*.dll"))
-    assert len(manifest["records"]) == 21 and len(manifest["wind_inputs"]) == 3
+    assert pilot.SEEDS == (271828183, 314159269, 161803399, 141421356, 173205081)
+    assert len(manifest["records"]) == 35 and len(manifest["wind_inputs"]) == 5
     assert {(r["seed"], r["case"]) for r in manifest["records"]} == {
         (s, c) for s in pilot.SEEDS for c in pilot.CASES
     }
@@ -111,7 +113,7 @@ def test_reproducible_self_contained_inputs_and_isolated_dry_run(bundle, tmp_pat
                 str(os.cpu_count() or 1),
             ).stdout
         )
-        assert len(result["records"]) == 21 and result["outputs"] == scope
+        assert len(result["records"]) == 35 and result["outputs"] == scope
     (second / r["wind_input"]).write_bytes(b"damaged input")
     with pytest.raises(ValueError, match="SHA-256"):
         server.verify_bundle(second, manifest)
@@ -229,6 +231,91 @@ def fake_wind(inp):
 SUCCESS = {"exit_code": 0, "normal_termination": True, "cpu_s": 0.01, "wall_s": 0.02}
 
 
+def test_two_step_batch_guards_perturbations_and_skips_healthy(
+    bundle, tmp_path, monkeypatch, capsys
+):
+    manifest, digest = server.load_manifest(bundle)
+    root = tmp_path / "results"
+    root.mkdir()
+    records = manifest["records"]
+    names = manifest["output_profiles"]["oma"]["channels"]
+    calls = []
+
+    def fake_native(binary, inp, marker):
+        if inp.suffix == ".inp":
+            calls.append(inp.name)
+            fake_wind(inp)
+        else:
+            calls.append(inp.parent.parent.name)
+            write_outb(inp.with_suffix(".outb"), names, np.ones((28801, len(names))))
+        return SUCCESS.copy()
+
+    def run(selection):
+        server.run_batch(
+            commands(), bundle, root, manifest, digest, selection, "oma", Path(sys.executable)
+        )
+
+    monkeypatch.setattr(server, "measured", fake_native)
+    with pytest.raises(ValueError, match="--case healthy.*--seed"):
+        run([r for r in records if r["case"] == "b1_target_1" and r["seed"] in pilot.SEEDS[:4]])
+    assert not calls and not list(root.iterdir())
+    healthy = [r for r in records if r["case"] == "healthy"]
+    run(healthy)
+    assert sorted(calls) == sorted(
+        [r["id"] for r in healthy] + [f"s{s}.inp" for s in pilot.SEEDS]
+    )
+    calls.clear()
+    seeds = (pilot.SEEDS[0], pilot.SEEDS[2], pilot.SEEDS[3])
+    selected = [r for r in records if r["seed"] in seeds]
+    run(selected)
+    assert len(calls) == 18
+    assert sorted(calls) == sorted(r["id"] for r in selected if r["case"] != "healthy")
+    log = capsys.readouterr().out
+    assert all(f"{r['id']} skipped" in log for r in selected if r["case"] == "healthy")
+    assert len(list((root / "cases").glob("*/record.json"))) == 23
+
+
+def test_local_run_filters_winds_and_cases_before_native_work(
+    bundle, tmp_path, monkeypatch, capsys
+):
+    winds, jobs = [], []
+
+    def wind(root, base, seed, seconds, binary):
+        winds.append(seed)
+        return {"name": f"s{seed}.bts", "bts_sha256": "synthetic"}
+
+    def record(root, base, args, seed, case, order, seconds):
+        jobs.append((seed, case))
+        return {"id": pilot.record_id(seed, case, order), "wall_s": 0}
+
+    monkeypatch.setattr(pilot, "make_wind", wind)
+    monkeypatch.setattr(pilot, "run_record", record)
+    monkeypatch.setattr(server, "check_controller", lambda path: None)
+    root = tmp_path / "local"
+    common = [
+        "--run", "--confirm-full-run",
+        "--openfast", sys.executable, "--turbsim", sys.executable, "--controller", sys.executable,
+    ]
+    args = [*common, "--output-root", str(root)]
+    with pytest.raises(SystemExit, match="2"):
+        pilot.main([*args, "--seed", *map(str, pilot.SEEDS[:4])])
+    assert "--case healthy" in capsys.readouterr().err
+    assert not winds and not jobs and not root.exists()
+    selected = pilot.SEEDS[::2]
+    pilot.main([*args, "--seed", *map(str, selected), "--case", "healthy", "b1_target_5"])
+    assert winds == list(selected)
+    assert jobs == [(s, c) for s in selected for c in ("healthy", "b1_target_5")]
+    manifest = server.read_json(root / server.MANIFEST)
+    assert {n for n, value in manifest["wind_bts_sha256"].items() if value} == {
+        f"wind/s{s}.bts" for s in selected
+    }
+    winds.clear()
+    jobs.clear()
+    pilot.main([*common, "--output-root", str(tmp_path / "healthy"), "--case", "healthy"])
+    assert winds == list(pilot.SEEDS)
+    assert jobs == [(s, "healthy") for s in pilot.SEEDS]
+
+
 def test_select_full_at_runtime_from_an_oma_bundle(tmp_path, monkeypatch):
     bundle = export(tmp_path / "short", "--short-seconds", "30")
     manifest, digest = server.load_manifest(bundle)
@@ -260,9 +347,12 @@ def test_select_full_at_runtime_from_an_oma_bundle(tmp_path, monkeypatch):
         return SUCCESS.copy()
 
     monkeypatch.setattr(server, "measured", fake_native)
+    perturbations = [r for r in manifest["records"] if r["case"] == "b1_target_1"]
     server.run_batch(
-        commands(), bundle, root, manifest, digest, [rec], "full", Path(sys.executable)
+        commands(), bundle, root, manifest, digest, [rec, *perturbations], "full", Path(sys.executable)
     )
+    assert len(perturbations) == 5
+    assert all((root / "cases" / r["id"] / server.OUTB).is_file() for r in perturbations)
     info = server.read_json(root / "cases" / rec["id"] / "record.json")
     assert (
         info["run"]["outputs"] == "full"
@@ -338,12 +428,12 @@ def test_resume_quarantines_bad_records_and_reserves_only_pending_bytes(
     assert failure["wall_s"] == SUCCESS["wall_s"] and failure["output"] is None
 
 
-def synthetic_native(inp, rec, names):
+def synthetic_native(inp, rec, names, *, gate_failed=False, healthy_hz=1.08):
     fs = pilot.FS
     t = np.arange(720 * fs + 1) / fs
     rpm = np.where(t < 120, 9.25, 9.25 + 0.65 * np.sin(2 * np.pi * (t - 120) / 140))
     az = np.r_[0.0, np.cumsum((rpm[:-1] + rpm[1:]) * 3 / fs)] % 360
-    frequency = 1.08 if rec["case"] == "healthy" else 1.05
+    frequency = healthy_hz if rec["case"] == "healthy" else 1.05
     rng = np.random.default_rng(rec["seed"])
     shape_rng = np.random.default_rng(19)
     response = np.zeros((len(t), 12))
@@ -359,7 +449,7 @@ def synthetic_native(inp, rec, names):
         7 * np.deg2rad(az[:, None])
     )
     pitch = np.zeros((len(t), 3))
-    if rec["seed"] == pilot.SEEDS[2]:
+    if gate_failed:
         pitch[(t >= 90) & (t < 120), 2] = 0.6
         rpm[(t >= 60) & (t < 90)] += 0.7
         response[(t >= 30) & (t < 60), 6] += 40
@@ -370,17 +460,14 @@ def synthetic_native(inp, rec, names):
     )
 
 
-def test_returned_synthetic_records_recover_shift_scatter_and_gates(
-    bundle, tmp_path, monkeypatch
-):
+def synthetic_batch(bundle, root, *, failed=(), seeds=pilot.SEEDS, perturbations=(), shifted=None):
     m, digest = server.load_manifest(bundle)
-    root = tmp_path / "returned"
     root.mkdir()
     cases = [
         r
         for r in m["records"]
-        if r["case"] == "healthy"
-        or (r["case"] == "b1_target_1" and r["seed"] == pilot.SEEDS[0])
+        if (r["case"] == "healthy" and r["seed"] in seeds)
+        or (r["case"], r["seed"]) in perturbations
     ]
     by_id = {r["id"]: r for r in cases}
     names = m["output_profiles"]["oma"]["channels"]
@@ -389,19 +476,44 @@ def test_returned_synthetic_records_recover_shift_scatter_and_gates(
         if inp.suffix == ".inp":
             fake_wind(inp)
         else:
-            synthetic_native(inp, by_id[inp.parent.parent.name], names)
-        return SUCCESS.copy()
+            rec = by_id[inp.parent.parent.name]
+            synthetic_native(
+                inp, rec, names, gate_failed=rec["seed"] in failed,
+                healthy_hz=0.82 if rec["seed"] == shifted else 1.08,
+            )
+        return dict(SUCCESS, cpu_s=None, wall_s=None)
 
-    monkeypatch.setattr(server, "measured", fake_native)
-    server.run_batch(
-        commands(), bundle, root, m, digest, cases, "oma", Path(sys.executable)
+    with patch.object(server, "measured", fake_native):
+        server.run_batch(
+            commands(), bundle, root, m, digest, cases, "oma", Path(sys.executable)
+        )
+
+
+def test_returned_synthetic_records_recover_shift_scatter_and_gates(bundle, tmp_path):
+    root = tmp_path / "returned"
+    # One selected seed lacks the 1.08 Hz cluster, even though its gate passed.
+    synthetic_batch(
+        bundle, root, failed=[pilot.SEEDS[1]], shifted=pilot.SEEDS[3],
+        perturbations=[("b1_target_1", pilot.SEEDS[0])],
     )
     # Returned records can omit the large wind boxes while retaining their receipts.
     for box in (root / "wind").glob("*.bts"):
         box.unlink()
+    # Even a returned perturbation outside the selected group must not be opened.
+    (root / "cases" / pilot.record_id(pilot.SEEDS[4], "b1_target_1", 5)).mkdir()
     pilot.main(["--analyse", str(root), "--archive", "/absent/reference-data.zip"])
     result = server.read_json(root / "analysis.json")
     assert (root / "analysis.md").is_file()
+    first, second, third, fourth, fifth = pilot.SEEDS
+    assert result["seed_selection"] == {
+        "registered_seeds": list(pilot.SEEDS),
+        "passed_gate": [first, third, fourth, fifth],
+        "selected_seeds": [first, third, fourth],
+        "source": "stationarity_gate",
+        "status": "selected",
+    }
+    assert len(result["pairs"]) == 18
+    assert {p["seed"] for p in result["pairs"]} == {first, third, fourth}
     pair = next(
         p
         for p in result["pairs"]
@@ -415,6 +527,8 @@ def test_returned_synthetic_records_recover_shift_scatter_and_gates(
     assert target["mac"] > 0.95
     spread = min(result["healthy_spread"], key=lambda g: abs(g["mean_fn_hz"] - 1.08))
     assert spread["n"] == 2 and spread["expected_seeds"] == 3
+    assert spread["missing_seeds"] == [fourth]
+    assert [m["seed"] for m in spread["members"]] == [first, third]
     sd = np.std([m["fn_hz"] for m in spread["members"]], ddof=1)
     assert spread["sd_hz"] == pytest.approx(sd)
     assert spread["c"] == pytest.approx(
@@ -441,7 +555,16 @@ def test_returned_synthetic_records_recover_shift_scatter_and_gates(
     assert any(
         w["n"] == 7 and 120 <= w["start_s"] < w["stop_s_exclusive"] <= 720 for w in near
     )
-    bad = rows[pilot.record_id(pilot.SEEDS[2], "healthy", 5)]
+    archived = rows[pilot.record_id(fifth, "healthy", 5)]
+    assert archived["window"]["usable"]
+    assert archived["oma"]["fs_hz"] == healthy["oma"]["fs_hz"]
+    assert set(archived["oma_checks"]) == {"10", "40"}
+    inactive = [r for r in rows.values() if r["status"] == "inactive"]
+    assert len(inactive) == 12 and {r["seed"] for r in inactive} == {second, fifth}
+    assert all(r["case"] != "healthy" and "window" not in r for r in inactive)
+    assert "未启用 12 条" in report
+    assert f"选定种子为 {first}、{third}、{fourth}" in report
+    bad = rows[pilot.record_id(second, "healthy", 5)]
     assert bad["status"] == "stationarity_gate_failed" and bad["oma"] is None
     checks = bad["window"]["checks"]
     assert {k for k, passed in checks.items() if not passed} == {
@@ -464,6 +587,74 @@ def test_returned_synthetic_records_recover_shift_scatter_and_gates(
     (root / server.MANIFEST).write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match="SHA-256"):
         analysis.analyse_results(root)
+
+
+@pytest.mark.parametrize("problem", ["two_passed", "absent", "damaged", "short"])
+def test_selection_stops_without_three_qualified_or_five_complete_records(
+    bundle, tmp_path, problem
+):
+    root = tmp_path / "results"
+    failed = pilot.SEEDS[2:] if problem == "two_passed" else ()
+    seeds = pilot.SEEDS[:-1] if problem == "absent" else pilot.SEEDS
+    synthetic_batch(bundle, root, failed=failed, seeds=seeds)
+    last = root / "cases" / pilot.record_id(pilot.SEEDS[-1], "healthy", 5)
+    if problem == "damaged":
+        (last / "record.json").write_text("{", encoding="utf-8")
+    elif problem == "short":
+        names = server.read_json(root / server.MANIFEST)["output_profiles"]["oma"]["channels"]
+        write_outb(last / server.OUTB, names, np.ones((719 * pilot.FS + 1, len(names))))
+    result = analysis.analyse_results(root)
+    selection = result["seed_selection"]
+    if problem == "two_passed":
+        assert selection["status"] == "insufficient_qualified_seeds"
+        assert selection["passed_gate"] == list(pilot.SEEDS[:2])
+        reason = "合格种子不足三个"
+    else:
+        assert selection["status"] == "incomplete_healthy_records"
+        assert selection["passed_gate"] == list(pilot.SEEDS[:-1])
+        row = next(r for r in result["records"] if r["id"] == last.name)
+        assert row["status"] == ("missing_record" if problem == "absent" else "invalid_record")
+        reason = "健康记录不全"
+    assert selection["selected_seeds"] == []
+    assert result["pairs"] == result["healthy_spread"] == []
+    assert sum(r["status"] == "pending_seed_selection" for r in result["records"]) == 30
+    report = (root / "analysis.md").read_text(encoding="utf-8")
+    assert "待选种子 30 条" in report and f"{reason}，不计算跨种子散布" in report
+
+
+def test_selection_uses_registration_and_windows_only():
+    healthy = {
+        s: {"window": {"usable": True, "reason": None}, "oma": None}
+        for s in reversed(pilot.SEEDS)
+    }
+    assert analysis.select_seeds(healthy)["selected_seeds"] == list(pilot.SEEDS[:3])
+    for reason in ("startup_only", "insufficient_effective_window"):
+        healthy[pilot.SEEDS[-1]]["window"] = {"usable": False, "reason": reason}
+        assert analysis.select_seeds(healthy)["status"] == "incomplete_healthy_records"
+
+
+def test_order_11_uses_three_explicit_seeds(tmp_path, capsys):
+    bundle = export(tmp_path / "p11", "--order", "11")
+    root = tmp_path / "results"
+    seeds = list(pilot.SEEDS[::2])
+    synthetic_batch(bundle, root, seeds=seeds, perturbations=[("b1_target_1", seeds[0])])
+    args = ["--analyse", str(root), "--seed"]
+    for invalid in (seeds[:2], [*seeds[:2], seeds[0]], pilot.SEEDS[:4]):
+        with pytest.raises(SystemExit, match="2"):
+            pilot.main([*args, *map(str, invalid)])
+        assert "three distinct" in capsys.readouterr().err
+    pilot.main([*args, *map(str, seeds)])
+    result = server.read_json(root / "analysis.json")
+    assert result["order"] == 11
+    assert result["seed_selection"] == {
+        "registered_seeds": list(pilot.SEEDS), "passed_gate": seeds,
+        "selected_seeds": seeds, "source": "command_line", "status": "selected",
+    }
+    assert {p["seed"] for p in result["pairs"]} == set(seeds)
+    assert any(p["matches"] for p in result["pairs"])
+    assert result["healthy_spread"]
+    assert all(g["expected_seeds"] == 3 for g in result["healthy_spread"])
+    assert "命令行给定" in (root / "analysis.md").read_text(encoding="utf-8")
 
 
 def test_analysis_json_records_postprocessing_environment(tmp_path):
@@ -518,6 +709,13 @@ def test_analysis_json_records_postprocessing_environment(tmp_path):
         "c_basis": "healthy matched seeds, sample SD (ddof=1), mean fn and mean zeta, T=600 s",
         "order_proximity_hz": 2 / 600,
         "wind_verification": {},
+        "seed_selection": {
+            "registered_seeds": list(pilot.SEEDS),
+            "passed_gate": [],
+            "selected_seeds": [],
+            "source": "stationarity_gate",
+            "status": "incomplete_healthy_records",
+        },
         "records": [dict(record, status="missing_record")],
         "pairs": [],
         "healthy_spread": [],
@@ -602,7 +800,8 @@ def test_missing_fdd_pole_sets_cluster_minimum_but_cannot_form_a_cluster_alone()
     row = dict(seed=1, case="healthy", status="analysed", oma_checks={},
                setting_differences={}, oma={"candidates": modes, "clusters": [group]})
     report = analysis.markdown(
-        {"records": [row], "outputs": "oma", "pairs": [], "healthy_spread": []}
+        {"records": [row], "outputs": "oma", "pairs": [], "healthy_spread": [],
+         "seed_selection": analysis.select_seeds({})}
     )
     clusters, outside = report.split("### 接近谐波但未入簇的候选")
     assert "2（仅缺 FDD 峰）、1" in clusters
@@ -642,7 +841,8 @@ def test_unequal_counts_keep_cluster_pair_without_shifts():
     for key in ("delta_fn_hz", "delta_sum_fn_hz", "delta_fn_percent"):
         assert match[key] is None
     report = analysis.markdown(
-        {"records": [], "outputs": "oma", "pairs": [pair], "healthy_spread": []}
+        {"records": [], "outputs": "oma", "pairs": [pair], "healthy_spread": [],
+         "seed_selection": analysis.select_seeds({})}
     )
     assert "2／1 | — | — | — | 7P、8P | 极点数不同" in report
 

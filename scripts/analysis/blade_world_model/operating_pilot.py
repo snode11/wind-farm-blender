@@ -36,7 +36,7 @@ CONTROLLER = (
 )
 BIN = Path(sys.executable).parent
 
-SEEDS = (271828183, 314159269, 161803399)
+SEEDS = (271828183, 314159269, 161803399, 141421356, 173205081)
 CASES = {
     "healthy": (None, (0.35, 0.55), 0.0),
     "b1_target_1": (1, (0.35, 0.55), -0.01),
@@ -854,6 +854,11 @@ def main(argv=None):
         group.add_argument("--" + flag, action="store_true")
     group.add_argument("--export-bundle", type=Path, metavar="NEW_DIR")
     group.add_argument("--analyse", type=Path, metavar="RESULTS")
+    parser.add_argument("--case", nargs="+", choices=CASES, help="cases for --run")
+    parser.add_argument(
+        "--seed", nargs="+", type=int, choices=SEEDS,
+        help="wind seeds for --run, or three selected seeds for --analyse",
+    )
     parser.add_argument("--outputs", choices=server.SCOPES, default="full")
     parser.add_argument(
         "--short-seconds",
@@ -896,13 +901,28 @@ def main(argv=None):
         parser.error("--run requires --confirm-full-run")
     if args.short_seconds is not None and not args.export_bundle:
         parser.error("--short-seconds requires --export-bundle")
+    if args.case and not args.run:
+        parser.error("--case requires --run")
+    if args.seed and not (args.run or args.analyse):
+        parser.error("--seed requires --run or --analyse")
     if args.analyse:
         if __package__:
             from .operating_analysis import analyse_results
         else:
             from operating_analysis import analyse_results
-        analyse_results(args.analyse.resolve(strict=True))
+        try:
+            analyse_results(args.analyse.resolve(strict=True), seeds=args.seed)
+        except ValueError as exc:
+            parser.error(str(exc))
         return
+    if args.run:
+        seeds = [s for s in SEEDS if not args.seed or s in args.seed]
+        cases = [c for c in CASES if not args.case or c in args.case]
+        if any(c != "healthy" for c in cases):
+            try:
+                server.check_perturbed_seeds("operating", seeds)
+            except ValueError as exc:
+                parser.error(str(exc))
     if args.transient < 120 or not 1 <= args.jobs <= (
         4 if args.pilot else (os.cpu_count() or 1)
     ):
@@ -950,17 +970,17 @@ def main(argv=None):
             for c in ("healthy", "b1_target_1")
         ]
     else:
-        with ThreadPoolExecutor(max_workers=min(args.jobs, len(SEEDS))) as workers:
+        with ThreadPoolExecutor(max_workers=min(args.jobs, len(seeds))) as workers:
             winds = list(
                 workers.map(
-                    lambda s: make_wind(root, base, s, total, args.turbsim), SEEDS
+                    lambda s: make_wind(root, base, s, total, args.turbsim), seeds
                 )
             )
-        manifest["wind_bts_sha256"] = {
-            "wind/" + w["name"]: w["bts_sha256"] for w in winds
-        }
+        manifest["wind_bts_sha256"].update(
+            {"wind/" + w["name"]: w["bts_sha256"] for w in winds}
+        )
         save(root / "case_manifest.json", manifest)
-        jobs = [(s, c, args.order, total) for s in SEEDS for c in CASES]
+        jobs = [(s, c, args.order, total) for s in seeds for c in cases]
 
     def execute(job):
         rec = run_record(root, base, args, *job)

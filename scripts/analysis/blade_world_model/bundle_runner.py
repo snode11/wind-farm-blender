@@ -25,6 +25,7 @@ OUTB = FST.with_suffix(".outb")
 DLL = Path("5MW_Baseline/DISCON.dll")
 SCOPES = ("oma", "full")
 NORMAL = "OpenFAST terminated normally"
+SELECTED_SEED_COUNT = 3
 
 
 def file_hash(path):
@@ -429,7 +430,19 @@ def executable(name):
     return Path(path).resolve()
 
 
+def check_perturbed_seeds(purpose, seeds):
+    if purpose == "operating" and len(set(seeds)) > SELECTED_SEED_COUNT:
+        raise ValueError(
+            "perturbed cases may use at most three seeds. Run --case healthy first, "
+            "then use --seed with the three selected seeds"
+        )
+
+
 def run_batch(args, bundle, root, manifest, digest, records, scope, controller):
+    check_perturbed_seeds(
+        manifest["configuration"]["purpose"],
+        (r["seed"] for r in records if r["case"] != "healthy"),
+    )
     openfast, turbsim = executable(args.openfast), executable(args.turbsim)
     run = {
         "case_manifest_sha256": digest,
