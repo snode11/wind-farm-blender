@@ -18,6 +18,14 @@ def checkpoint(tmp_path, **changes):
     return path
 
 
+def test_flex_policy_rejects_zero_baseline_before_actor_creation(tmp_path, monkeypatch):
+    path = checkpoint(tmp_path, cfg={'policy': 'zero'})
+    monkeypatch.setattr('wfrl.blender_bridge.flex_policy.Actor',
+                        lambda *args: pytest.fail('zero baseline reached actor construction'))
+    with pytest.raises(ValueError, match='policy=zero.*baseline'):
+        FlexPolicy(path)
+
+
 def test_normalization_and_deterministic_inference(tmp_path):
     policy=FlexPolicy(checkpoint(tmp_path))
     m=dict(yaw=np.array([0.,1.,2.]),wind_speed=np.array([8.,14.,19.]),

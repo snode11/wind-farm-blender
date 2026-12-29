@@ -28,7 +28,8 @@ from wfrl.rewards import (
 )
 
 from wfrl import paths, windcond
-from wfrl.fastfarm_workers import LocalSampler, NonFiniteSampleError, SamplerPool
+from wfrl.fastfarm_workers import LocalSampler, SamplerPool
+from wfrl.sampling_errors import NonFiniteSampleError
 from wfrl.training_integrity import (
     SCHEMA, canonical, source_input_identity as _source_input_identity,
     new_run, artifact_tag, save_checkpoint_exclusive, capture_rng, restore_rng,

@@ -29,9 +29,10 @@ import torch
 from wfrl.mappo_central import Actor, Critic, RunningMeanStd
 from wfrl.policy_actions import (
     LEGACY_OBS_DUTY_LIMIT, PolicyActionContract, clip_obs, duty_headroom,
-    load_action_contract, load_obs_clip, load_obs_duty_limit,
+    load_action_contract, load_obs_clip, load_obs_duty_limit, require_learned_policy,
 )
 from wfrl.safety import SafetyLimiter
+from wfrl.sampling_errors import NonFiniteSampleError
 from wfrl.training_integrity import save_checkpoint_atomic
 
 DEVICE = torch.device("cpu")
@@ -88,6 +89,8 @@ class Trainer:
                  replay: bool = False, replay_steps: int = 400,
                  demo: bool = False, demo_cycles: int = 2,
                  on_snapshot=None):
+        if type(n_epochs) is not int or n_epochs < 1:
+            raise ValueError("n_epochs must be a positive integer")
         self.scene = scene
         self.iters = int(iters)
         self.n_steps = int(n_steps)
@@ -249,6 +252,7 @@ class Trainer:
         n = self.scene.n
 
         ck = torch.load(self.ckpt_path, map_location="cpu", weights_only=False)
+        require_learned_policy(ck)
         self.action_contract = load_action_contract(
             ck, controls=self.controls, n_agents=n, scene=self.scene.to_dict())
         obs_keys = ck["obs_keys"]
@@ -677,6 +681,7 @@ class Trainer:
         ret_rms_var, ret_acc = 1.0, 0.0
 
         gstep = 0
+        o = self._pack(m, step=gstep) if total else None
         updated = False
         for it in range(self.iters):
             if self._stop.is_set():
@@ -702,7 +707,7 @@ class Trainer:
                     if initial is None:
                         break
                     frame, m = initial
-                o = self._pack(m)
+                    o = self._pack(m, step=gstep)
                 rms.update(o)
                 on = rms.norm(o).astype(np.float32)
                 ot = torch.as_tensor(on, device=DEVICE)
@@ -725,9 +730,13 @@ class Trainer:
                 if self.runtime.done:
                     raise RuntimeError("Interactive runtime ended before its allocated training budget")
                 m = self.runtime.last_measure
+                o = self._pack(m, step=gstep + 1)
                 evs = evs + self.limiter.monitor(m)
 
                 r = float(frame["_meta"].get("reward") or 0.0)
+                if not np.isfinite(r) or abs(r) > np.finfo(rew_buf.dtype).max:
+                    raise NonFiniteSampleError(
+                        f"Interactive step {gstep + 1}: non-finite float32 reward ({r!r})")
                 obs_buf[k], act_buf[k] = on, a.cpu().numpy()
                 logp_buf[k], rew_buf[k], val_buf[k] = logp.cpu().numpy(), r, v
                 pow_buf[k] = _frame_farm_power(frame)
@@ -741,8 +750,7 @@ class Trainer:
                     # 时间截断和 rollout 尾部使用重置前终点；不更新观测统计，
                     # 下一回合的初始观测不能替代当前回合的终点价值。
                     with torch.no_grad():
-                        st = torch.as_tensor(self._pack_norm(m, rms).reshape(-1),
-                                             device=DEVICE)
+                        st = torch.as_tensor(rms.norm(o).reshape(-1), dtype=torch.float32, device=DEVICE)
                         next_val_buf[k] = self.critic.v(st).squeeze(-1)
                 self._publish(step=gstep, iters_done=it, frame=frame,
                               measure=m, ctx=self.runtime.last_ctx,
@@ -780,7 +788,7 @@ class Trainer:
             self._save(rms)
 
     # ---- 观测打包、GAE 与 PPO 更新 --------------------------------------
-    def _pack(self, m):
+    def _pack(self, m, *, step):
         """观测矩阵 (n, obs_dim)：列 = 各被控量当前值 + 风速 + 风向。
 
         列顺序由 self.obs_keys 定（controls + wind_speed + wind_direction），
@@ -788,10 +796,13 @@ class Trainer:
         累加指令、torque 是实测转矩 —— 都是策略下一步该看的状态。
         """
         cols = [np.asarray(m[k], float).ravel() for k in self.obs_keys]
-        return np.stack(cols, axis=1).astype(np.float32)
-
-    def _pack_norm(self, m, rms):
-        return rms.norm(self._pack(m)).astype(np.float32)
+        with np.errstate(over="ignore"):
+            obs = np.stack(cols, axis=1).astype(np.float32)
+        bad = ~np.isfinite(obs)
+        if bad.any():
+            fields = ", ".join(name for name, invalid in zip(self.obs_keys, bad.any(axis=0)) if invalid)
+            raise NonFiniteSampleError(f"Interactive step {step}: non-finite observation {fields}")
+        return obs
 
     def _gae(self, rew, val, next_val, episode_end):
         """时间截断保留终点价值自举，同时切断跨回合的优势递推。"""
@@ -854,10 +865,15 @@ class Trainer:
     def _save(self, rms):
         if self.action_contract is None:
             raise ValueError("saving a policy requires its training action_contract")
+        actor, critic = self.actor.state_dict(), self.critic.state_dict()
+        for network, state in (("actor", actor), ("critic", critic)):
+            for name, value in state.items():
+                if torch.is_tensor(value) and not torch.isfinite(value).all():
+                    step = self.history[-1]["step"] if self.history else 0
+                    raise ValueError(f"Interactive step {step}: non-finite parameter {network}.{name}")
         os.makedirs(os.path.dirname(self.ckpt_path) or ".", exist_ok=True)
         obs_dim = len(self.obs_keys)
-        save_checkpoint_atomic({"actor": self.actor.state_dict(),
-                    "critic": self.critic.state_dict(),
+        save_checkpoint_atomic({"actor": actor, "critic": critic,
                     "obs_mean": rms.mean, "obs_var": rms.var,
                     "obs_clip": rms.clip,
                     "obs_keys": list(self.obs_keys),

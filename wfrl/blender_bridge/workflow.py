@@ -32,7 +32,7 @@ def validate_run_options(mode, options):
         if not (Path(options['tip_package']) / 'manifest.json').is_file():
             raise ValueError('Recorded tip package manifest does not exist')
         return
-    for key in ('iters', 'n_steps', 'replay_steps', 'demo_cycles', 'max_steps'):
+    for key in ('iters', 'n_steps', 'n_epochs', 'replay_steps', 'demo_cycles', 'max_steps'):
         if key in options and (type(options[key]) is not int or options[key] < 1):
             raise ValueError(f'{key} must be a positive integer')
     for key in ('warmup_steps', 'episode_steps', 'seed'):

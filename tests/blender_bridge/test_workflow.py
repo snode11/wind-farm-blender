@@ -86,6 +86,39 @@ def test_replay_requires_existing_checkpoint_before_worker_creation(tmp_path):
         validate_run_options('interactive_training', {'n_steps': 0})
 
 
+@pytest.mark.parametrize('n_epochs', [0, -1, True, 1.0, '1', None])
+def test_run_options_require_positive_integer_n_epochs(n_epochs):
+    with pytest.raises(ValueError, match='n_epochs.*positive integer'):
+        validate_run_options('interactive_training', {'n_epochs': n_epochs})
+
+
+@pytest.mark.parametrize('command', ['scene.load', 'run.reset'])
+def test_reset_detaches_channels_only_after_cleanup(command):
+    source = load_scene('scenes/turb3_demo.yaml')
+    session = BackendSession(source)
+    trainer = SimpleNamespace(error=None, running=False, pending_cleanup_resources=['driver'],
+                              topics=lambda: ['old'],
+                              channel_table=lambda: [('old', 'sensor', 'DIRECT', True, 'fixture')])
+    trainer.runtime = trainer
+    session._trainer = trainer
+    session.lifecycle('STOPPED')
+    request = {'command': command, 'arguments': {'scene': source.source_path} if command == 'scene.load' else {}}
+    with pytest.raises(ValueError, match='cleanup'):
+        session.command(request)
+    assert session._trainer is trainer and not session.cleanup_confirmed
+    trainer.pending_cleanup_resources.clear()
+    subscription = {'command': 'channel.set', 'arguments': {'topic': 'old', 'enabled': False}}
+    session.command(subscription)
+    assert session.synchronization_state()['channel_table'][0][0] == 'old'
+    session.command(request)
+    state = session.synchronization_state()
+    assert state['run_status'] == 'READY' and state['cleanup_confirmed']
+    assert state['channel_table'] == [] and state['channel_states'] == {}
+    assert session._trainer is None
+    with pytest.raises(ValueError, match='topic'):
+        session.command(subscription)
+
+
 def test_scene_load_errors_are_atomic_and_active_session_locked():
     source = load_scene('scenes/turb3_demo.yaml')
     session = BackendSession(scene=source)

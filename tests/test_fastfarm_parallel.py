@@ -2,9 +2,11 @@
 import copy
 import importlib.util
 import json
+import runpy
 import signal
 import sys
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import DEFAULT, Mock
@@ -760,3 +762,35 @@ def test_worker_sends_non_finite_sample_as_typed_failure(monkeypatch):
     (ok, value), = sent
     assert not ok and value["error"] == "non_finite_sample" and value["message"] == "episode 4 yaw"
     assert "NonFiniteSampleError" in value["traceback"] and Host.closed
+
+
+def test_worker_main_module_preserves_non_finite_sample_type(monkeypatch, pool_with_fake_workers, tmp_path):
+    driver = Mock(n=1, u_inf=8.)
+    driver.reset.return_value = dict(yaw=[np.nan], wind_speed=[8.], wind_direction=[270.])
+    monkeypatch.setattr(train, "FastFarmDriver", Mock(return_value=driver))
+    monkeypatch.setattr(train, "training_wind_schedule", lambda config: None)
+    connection = Mock()
+    options = dict(env_id="fake", episode_steps=2, warmup_steps=0)
+    connection.recv.side_effect = [("spawn", ({}, options)), EOFError]
+    listener = Mock()
+    listener.accept.return_value = nullcontext(connection)
+    monkeypatch.setattr("multiprocessing.connection.Listener", lambda *a, **kw: nullcontext(listener))
+    monkeypatch.setattr(signal, "signal", lambda *args: None)
+    monkeypatch.setenv(workers._TOKEN, "token")
+    monkeypatch.setattr(sys, "argv", ["worker", "address", "0"])
+    monkeypatch.delitem(sys.modules, "wfrl.fastfarm_workers")
+    with pytest.raises(train.NonFiniteSampleError, match="initial observation.*yaw"):
+        runpy.run_module("wfrl.fastfarm_workers", run_name="__main__")
+    driver.close.assert_called_once()
+    connection.send.assert_called_once()
+    pool = pool_with_fake_workers
+    pool.connections[0].recv.return_value = connection.send.call_args.args[0]
+    with pytest.raises(train.NonFiniteSampleError, match="worker 0 failed during spawn: .*yaw") as raised:
+        pool.exchange("spawn", [(0, None)])
+    pool.close()
+    monkeypatch.setattr(train, "CKPT_DIR", str(tmp_path))
+    train._save_non_finite_interruption(raised.value, {"iteration": 1, "run": {}}, "fake", "fixture")
+    path, = tmp_path.glob("*.pt")
+    saved = torch.load(path, weights_only=False)
+    assert saved["iteration"] == 1 and saved["run"]["status"] == "interrupted"
+    assert saved["run"]["interruption"] == "non_finite_sample"

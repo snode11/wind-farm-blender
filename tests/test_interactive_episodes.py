@@ -123,6 +123,82 @@ def simulation(monkeypatch):
     return harness
 
 
+@pytest.mark.parametrize("n_epochs", [0, -1, True, 1.0, "1", None])
+def test_trainer_requires_positive_integer_n_epochs(simulation, n_epochs):
+    with pytest.raises(ValueError, match="n_epochs.*positive integer"):
+        simulation.make(n_epochs=n_epochs)
+    assert not simulation.created
+
+
+@pytest.mark.parametrize("field,step,value", [
+    ("yaw", 0, np.nan), ("yaw", 1, np.inf), ("yaw", 2, -np.inf),
+    ("reward", 1, np.nan), ("reward", 2, np.inf), ("reward", 2, 1e40),
+])
+def test_non_finite_sample_stops_before_learning(simulation, monkeypatch, tmp_path, field, step, value):
+    class CheckedRMS(IdentityRMS):
+        def update(self, obs):
+            assert np.isfinite(obs).all()
+            super().update(obs)
+
+        def norm(self, obs):
+            assert np.isfinite(obs).all()
+            return super().norm(obs)
+
+    def inject(operation, runtime):
+        if operation in ("reset", "step") and runtime.t == step:
+            runtime.yaw[0] = value
+
+    monkeypatch.setattr(simulation.module, "RunningMeanStd", CheckedRMS)
+    if field == "yaw":
+        simulation.hook = inject
+    else:
+        simulation.reward = lambda episode, t: value if t == step else 1.
+    path = tmp_path / "policy.pt"
+    torch.save({"iteration": 7}, path)
+    trainer = simulation.make(iters=1, n_steps=2, warmup_steps=0, ckpt_path=str(path))
+    trainer._run()
+    assert trainer.error and f"step {step}" in trainer.error and field in trainer.error
+    assert "NonFiniteSampleError" in trainer.error
+    assert not simulation.gae and not simulation.updates
+    assert all(s.step < step for s in simulation.snapshots if s.phase == "sampling")
+    assert simulation.created[0].closed
+    assert torch.load(path, weights_only=False) == {"iteration": 7}
+
+
+def test_non_finite_observation_during_stop_preserves_checkpoint(simulation, tmp_path):
+    path = tmp_path / "policy.pt"
+    torch.save({"iteration": 7}, path)
+    trainer = simulation.make(iters=2, n_steps=2, episode_steps=0, warmup_steps=0, ckpt_path=str(path))
+
+    def stop_with_invalid_sample(operation, runtime):
+        if operation == "step" and runtime.t == 3:
+            runtime.yaw[0] = np.nan
+            trainer.stop()
+
+    simulation.hook = stop_with_invalid_sample
+    trainer._run()
+    assert trainer.error and "step 3" in trainer.error and "yaw" in trainer.error
+    assert len(simulation.updates) == 1
+    assert torch.load(path, weights_only=False) == {"iteration": 7}
+
+
+@pytest.mark.parametrize("network", ["actor", "critic"])
+def test_non_finite_parameters_preserve_checkpoint(simulation, monkeypatch, tmp_path, network):
+    path = tmp_path / "policy.pt"
+    torch.save({"iteration": 7}, path)
+    trainer = simulation.make(iters=1, n_steps=1, warmup_steps=0, ckpt_path=str(path))
+
+    def corrupt(*args):
+        with torch.no_grad():
+            next(getattr(trainer, network).parameters()).fill_(np.nan)
+        return {}
+
+    monkeypatch.setattr(trainer, "_update", corrupt)
+    trainer._run()
+    assert trainer.error and network in trainer.error and "non-finite" in trainer.error
+    assert torch.load(path, weights_only=False) == {"iteration": 7}
+
+
 @pytest.mark.parametrize("iters,rollout,episode,warmup,lengths", [
     (2, 4, 0, 2, [8]),
     (2, 4, 99, 0, [8]),

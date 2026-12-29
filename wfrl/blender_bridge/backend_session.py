@@ -645,10 +645,11 @@ class BackendSession:
                     candidate = configured_scene(candidate, args.get('scene_overrides', {}))
                     payload = dict(self._state_payload(), run_status='READY', run_id=None,
                                    state_revision=self.state_revision + 1, reason=None,
-                                   channel_states={}, scene=candidate.to_dict())
+                                   channel_states={}, channel_table=[], scene=candidate.to_dict())
                     encode_message(dict(protocol_version=1, type='lifecycle', session_id=self.session_id,
                                         sequence=0, payload=payload))
                     self.scene = candidate
+                self._trainer = None
                 self._channel_states.clear()
                 self.clear_observations()
                 self._overflowed = False

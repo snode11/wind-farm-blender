@@ -15,15 +15,7 @@ import numpy as np
 
 from wfrl.blender_bridge.formal_process import OwnedProcesses
 from wfrl.mpi_runtime import launcher_environment
-
-
-class NonFiniteSampleError(RuntimeError):
-    """A sampler produced a non-finite observation or reward for the learner.
-
-    Training stops instead of feeding the value into normalizers, bootstrap
-    values or policy distributions. Worker processes report it by type so the
-    learner can keep its last completed iteration.
-    """
+from wfrl.sampling_errors import NonFiniteSampleError
 
 
 class LocalSampler:

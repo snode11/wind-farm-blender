@@ -161,6 +161,36 @@ def _legacy_cli(path, *, obs_duty=False):
     return checkpoint
 
 
+def test_zero_baseline_keeps_cli_resume_action_contract(tmp_path):
+    from scripts.train import train_fastfarm as cli
+
+    ck = _legacy_cli(tmp_path / "zero.pt")
+    ck["cfg"] = {"policy": "zero"}
+    contract = cli.load_action_contract(ck, controls=["yaw"], n_agents=2, env_id=ck["env_id"])
+    assert contract.transform == "clip"
+
+
+@pytest.mark.parametrize("entry", ["studio", "rollout"])
+def test_replay_rejects_zero_baseline_before_runtime(tmp_path, monkeypatch, runtime, entry):
+    import scripts.experiments.rollout_ckpt as rollout
+
+    path = tmp_path / "zero.pt"
+    ck = _legacy_cli(path)
+    ck["cfg"] = {"policy": "zero"}
+    torch.save(ck, path)
+    runtime_type, created = runtime
+    monkeypatch.setattr(rollout, "SceneRuntime", runtime_type)
+    monkeypatch.setattr(rollout, "load_scene", lambda _: _scene())
+    monkeypatch.setattr("sys.argv", ["rollout_ckpt", "--ckpt", str(path),
+                                    "--out", str(tmp_path / "trace.npz"), "--ep-steps", "1"])
+    with pytest.raises(ValueError, match="policy=zero.*baseline"):
+        if entry == "studio":
+            Trainer(_scene(), ckpt_path=str(path), replay=True, replay_steps=1)._replay_policy()
+        else:
+            rollout.main()
+    assert created == []
+
+
 @pytest.mark.parametrize("obs_duty", [False, True])
 def test_legacy_cli_replay_keeps_clip_with_optional_duty_observation(tmp_path, runtime, obs_duty):
     path = tmp_path / "cli.pt"

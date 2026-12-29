@@ -54,6 +54,14 @@ def _obs_duty_limit(value):
     return limit
 
 
+def require_learned_policy(checkpoint):
+    """A zero-action baseline stores an actor for training state only."""
+    cfg = checkpoint.get("cfg") if isinstance(checkpoint, Mapping) else None
+    if isinstance(cfg, Mapping) and cfg.get("policy") == "zero":
+        raise ValueError("policy=zero is a zero-action baseline with an untrained actor, "
+                         "so it cannot be replayed as a learned policy")
+
+
 def load_obs_duty_limit(checkpoint):
     """Read the saved observation scale; absent fields always mean 0.1."""
     return _obs_duty_limit(checkpoint.get("obs_duty_limit", LEGACY_OBS_DUTY_LIMIT))

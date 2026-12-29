@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from wfrl.mappo_central import Actor                          # noqa: E402
 from wfrl.policy_actions import (                            # noqa: E402
     LEGACY_OBS_DUTY_LIMIT, clip_obs, duty_headroom, load_action_contract, load_obs_clip,
-    load_obs_duty_limit,
+    load_obs_duty_limit, require_learned_policy,
 )
 from wfrl.scene.schema import load_scene                      # noqa: E402
 from wfrl.scene.runtime import SceneRuntime                   # noqa: E402
@@ -113,6 +113,7 @@ def main():
     args = ap.parse_args()
 
     ck = torch.load(args.ckpt, map_location="cpu", weights_only=False)
+    require_learned_policy(ck)
     sc = load_scene(args.scene)
     n = sc.n
     contract = load_action_contract(

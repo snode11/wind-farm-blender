@@ -8,6 +8,7 @@ import torch
 from wfrl.mappo_central import Actor
 from wfrl.policy_actions import (
     clip_obs, duty_headroom, load_action_contract, load_obs_clip, load_obs_duty_limit,
+    require_learned_policy,
 )
 
 
@@ -15,6 +16,7 @@ class FlexPolicy:
     def __init__(self, checkpoint):
         path = Path(checkpoint)
         ck = torch.load(path, map_location='cpu', weights_only=False)
+        require_learned_policy(ck)
         if 'scene' in ck:
             raise ValueError('FlexPolicy probe supports only the legacy Row1 environment, without a saved scene')
         contract = load_action_contract(ck, controls=['yaw'], n_agents=3,
