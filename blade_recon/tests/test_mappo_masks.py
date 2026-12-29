@@ -58,3 +58,53 @@ def test_masks_follow_calibration_and_cannot_overwrite(tmp_path, names):
         assert (mask[:40, :12] == 255).all() and np.count_nonzero(mask) == 480
     with pytest.raises(FileExistsError):
         prepare_masks(tmp_path)
+
+
+def test_interrupted_mask_set_is_private_and_retryable(tmp_path, monkeypatch):
+    from scripts.reconstruction import prepare_mappo_masks as masks
+
+    source = tmp_path / "input"
+    other = source / ".masks-other"
+    other.mkdir(parents=True)
+    cameras = [dict(name=name, W=960, H=540) for name in CAMERAS]
+    (source / "calibration.json").write_text(json.dumps(
+        dict(frames=[dict(frame=0, cameras=cameras)])), encoding="utf-8")
+    monkeypatch.setattr(masks, "read_rgb", lambda path: np.zeros((4, 8, 3), np.uint8))
+    write = cv2.imwrite
+    written = []
+
+    def interrupt(path, mask):
+        if written:
+            raise KeyboardInterrupt
+        written.append(path)
+        return write(path, mask)
+
+    monkeypatch.setattr(cv2, "imwrite", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        masks.prepare_masks(tmp_path)
+    assert set(source.iterdir()) == {other, source / "calibration.json"}
+    monkeypatch.setattr(cv2, "imwrite", write)
+    masks.prepare_masks(tmp_path)
+    assert {p.name for p in (source / "masks").iterdir()} == set(CAMERAS)
+
+
+def test_masks_cannot_replace_concurrent_empty_directory(tmp_path, monkeypatch):
+    from scripts.reconstruction import prepare_mappo_masks as masks
+
+    source = tmp_path / "input"
+    source.mkdir()
+    cameras = [dict(name=name, W=960, H=540) for name in CAMERAS]
+    (source / "calibration.json").write_text(json.dumps(
+        dict(frames=[dict(frame=0, cameras=cameras)])), encoding="utf-8")
+    monkeypatch.setattr(masks, "read_rgb", lambda path: np.zeros((4, 8, 3), np.uint8))
+    write = cv2.imwrite
+
+    def competing_writer(path, mask):
+        (source / "masks").mkdir(exist_ok=True)
+        return write(path, mask)
+
+    monkeypatch.setattr(cv2, "imwrite", competing_writer)
+    with pytest.raises(FileExistsError):
+        masks.prepare_masks(tmp_path)
+    assert list((source / "masks").iterdir()) == []
+    assert set(source.iterdir()) == {source / "calibration.json", source / "masks"}

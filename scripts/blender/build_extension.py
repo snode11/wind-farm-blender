@@ -8,6 +8,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 from pathlib import Path
 import shutil
 import tempfile
@@ -113,6 +114,7 @@ def _payloads() -> list[tuple[str, bytes]]:
         if (not path.is_file() or path.name in EXCLUDED_NAMES
                 or any(part in EXCLUDED_PARTS for part in relative.parts)
                 or path.name.endswith(EXCLUDED_SUFFIXES)
+                or re.search(r"\.blend[0-9]+$", path.name, re.IGNORECASE)
                 or relative.as_posix().startswith(RESEARCH_ONLY_PAYLOADS)):
             continue
         if relative.as_posix() in {"protocol.py", "build-info.json"} or relative.parts[:2] == ('_vendor', 'radar_x100'):
@@ -264,6 +266,9 @@ def _valid_mappo_models(equivalence, design):
 def _validate_mappo_texture_payloads(payloads, *, required=True):
     """Keep the same-source entry bound to its saved geometry and atlas."""
     bundled = dict(payloads)
+    example = 'assets/examples/mappo_reconstruction_split.blend'
+    if required and example not in bundled:
+        raise ValueError('Missing MAPPO reconstruction example: ' + example)
     prefix = 'assets/blade_recon_mappo_tex/'
     if prefix + 'manifest.json' not in bundled:
         if not required and not any(name.startswith(prefix) for name in bundled):
@@ -273,13 +278,19 @@ def _validate_mappo_texture_payloads(payloads, *, required=True):
     if (manifest.get('schema') != 'wfrl.blade-recon-provenance.v1'
             or manifest.get('source_classification') != 'SAME_SOURCE_SIMULATION'):
         raise ValueError('MAPPO texture package must declare same-source simulation provenance')
-    required = {'recon.json', 'texture/texture.json', 'model_compatibility.json', 'texture_quality.json',
-                *{f'texture/blade{b}_tex.png' for b in range(1, 4)}}
-    if not required.issubset(manifest.get('files', {})):
+    if required and 'turbine_id' in manifest and manifest['turbine_id'] != 'T1':
+        raise ValueError('Bundled MAPPO texture requires T1')
+    declared = set(manifest.get('files', {}))
+    extra = {name[len(prefix):] for name in bundled if name.startswith(prefix)} - declared - {'manifest.json'}
+    if extra:
+        raise ValueError('Undeclared MAPPO texture files: ' + ', '.join(sorted(extra)))
+    required_files = {'recon.json', 'texture/texture.json', 'model_compatibility.json', 'texture_quality.json',
+                      *{f'texture/blade{b}_tex.png' for b in range(1, 4)}}
+    if not required_files.issubset(declared):
         raise ValueError('MAPPO texture package is incomplete')
     for name, record in manifest['files'].items():
-        content = bundled.get(prefix + name, b'')
-        if (Path(name).is_absolute() or '..' in Path(name).parts
+        content = bundled.get(prefix + name)
+        if (content is None or Path(name).is_absolute() or '..' in Path(name).parts
                 or hashlib.sha256(content).hexdigest() != record.get('sha256')
                 or len(content) != record.get('size_bytes')):
             raise ValueError('MAPPO texture package integrity mismatch: ' + name)
@@ -287,6 +298,9 @@ def _validate_mappo_texture_payloads(payloads, *, required=True):
     if manifest.get('model', {}).get('sha256') != display_model:
         raise ValueError('MAPPO texture display model identity mismatch')
     recon = json.loads(bundled[prefix + 'recon.json'])
+    source = recon.get('source', {})
+    if required and 'turbine_id' in source and source['turbine_id'] != 'T1':
+        raise ValueError('Bundled MAPPO reconstruction requires T1')
     turbine = recon.get('turbine')
     if not isinstance(turbine, dict):
         raise ValueError('MAPPO texture turbine is missing')

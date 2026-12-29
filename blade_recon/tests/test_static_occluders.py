@@ -33,7 +33,7 @@ def capture(tmp_path):
     source.mkdir()
     cal = calibration()
     solve.write_json(source / "calibration.json", cal)
-    solve.write_json(source / "capture_report.json", {})
+    solve.write_json(source / "capture_report.json", {"turbine": "T1"})
     for row in cal["frames"]:
         for index, cam in enumerate(row["cameras"]):
             path = Path(cam["name"]) / f'{row["frame"]:06d}.png'
@@ -166,14 +166,16 @@ def test_three_camera_order_must_match_header_and_each_frame():
         solve.camera_names(calibration(names=solve.THREE_CAMERAS[::-1]))
 
 
+@pytest.mark.parametrize("turbine", ["T1", "T3"])
 @pytest.mark.parametrize("static,edge,design", [(False, False, False), (True, False, False),
                                               (False, True, False), (True, True, False), (True, True, True)])
-def test_wrapper_command_and_manifest(tmp_path, monkeypatch, static, edge, design):
+def test_wrapper_command_and_manifest(tmp_path, monkeypatch, static, edge, design, turbine):
     source, output = tmp_path / "source", tmp_path / "run"
     (source / "input").mkdir(parents=True)
     names = solve.THREE_CAMERAS if design else solve.CAMERAS
     cal = calibration(601, names)
     solve.write_json(source / "input/calibration.json", cal)
+    solve.write_json(source / "input/capture_report.json", {"turbine": turbine})
     argv = ["solve", "--source", str(source), "--output", str(output)]
     if static:
         argv.extend(["--static-occluders", str(CONFIG)])
@@ -189,6 +191,7 @@ def test_wrapper_command_and_manifest(tmp_path, monkeypatch, static, edge, desig
         assert static_occluders == config
         assert design_sections is design
         target.mkdir()
+        return solve.capture_turbine_id(json.loads((source / "capture_report.json").read_text()))
 
     def run(cmd, **kwargs):
         dest = output / "reconstruction"
@@ -208,10 +211,36 @@ def test_wrapper_command_and_manifest(tmp_path, monkeypatch, static, edge, desig
     assert manifest["options"]["robust_hidden_edge"] is edge
     result = json.loads((output / "reconstruction/recon.json").read_text())
     for info in (result["source"], manifest):
+        assert info["turbine_id"] == turbine
         assert info["camera_names"] == names and info["input_camera_count"] == len(names)
         count = "THREE" if design else "TWO"
-        assert info["kind"] == f"MAPPO_T1_{count}_CAMERA_IMAGE_EXPERIMENT"
+        assert info["kind"] == f"MAPPO_{turbine}_{count}_CAMERA_IMAGE_EXPERIMENT"
     if static:
         assert manifest["static_occluders"] == {"path": str(CONFIG), "config": config}
     else:
         assert "static_occluders" not in manifest
+
+
+@pytest.mark.parametrize("report", [
+    {"turbine": "T2"},
+    {"cameras": [{"name": "T1Down", "parent": "WFRL.Turbine.T2.YawRoot"},
+                 {"name": "NacelleT1", "object": "WFRL.Camera.T2.NacelleGimbal"}]},
+])
+def test_annotation_author_uses_capture_turbine(capture, tmp_path, report):
+    source, cal = capture
+    solve.write_json(source / "capture_report.json", report)
+    target = tmp_path / "input"
+    solve.prepare_input(source, target, cal, json.loads(NACELLE_CONFIG.read_text()))
+    assert json.loads((target / "annotations.json").read_text())["author"] == "MAPPO T2"
+
+
+@pytest.mark.parametrize("report", [
+    {"cameras": [{"name": name} for name in solve.CAMERAS]},
+    {"cameras": [{"parent": "WFRL.Turbine.T1.YawRoot"}, {"parent": "WFRL.Turbine.T2.YawRoot"}]},
+    {"turbine": None, "cameras": [{"object": "WFRL.Camera.T2.Gimbal"}]},
+])
+def test_unresolved_capture_is_not_t1(capture, tmp_path, report):
+    source, cal = capture
+    solve.write_json(source / "capture_report.json", report)
+    with pytest.raises(ValueError, match="turbine"):
+        solve.prepare_input(source, tmp_path / "input", cal)

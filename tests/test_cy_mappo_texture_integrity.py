@@ -130,7 +130,7 @@ def write_engine(out, folder):
 
 
 @pytest.fixture
-def package_data(tmp_path):
+def atlas_data(tmp_path):
     out = tmp_path / 'output'
     identities = [dict(frame=k, t=k/10, cameras=TWO_CAMERAS, saved_calibration_checked=True) for k in range(601)]
     frames = [dict(frame=k, t=k/10, cameras=[{'name': name} for name in TWO_CAMERAS]) for k in range(601)]
@@ -144,13 +144,24 @@ def package_data(tmp_path):
     texture.write_json(out / 'source_integrity.json', {'source_files': {}, 'model_compatibility': {
         'vendor_model': {'sha256': 'a'*64}, 'source_model': {},
         'texture_model': texture.record(out / 'engine/blade_recon/model.py')},
-        'source_capture': {'source_hashes': {'assets/mappo/manifest.json': 'b'*64}}})
+        'source_capture': {'turbine': 'T1', 'source_hashes': {'assets/mappo/manifest.json': 'b'*64}}})
     data = dict(has=np.ones((3, 4, 8), bool), nview=np.ones((3, 4, 8), int),
                 val=np.ones((3, 4, 8)), raw=np.ones((3, 4, 8)), wmax=np.ones((3, 4, 8)))
     np.savez(out / 'texture/texture_data.npz', **data)
     for blade in (1, 2, 3):
         Image.fromarray(np.full((4, 8, 4), 255, np.uint8)).save(out / f'texture/blade{blade}_tex.png')
     return out, tmp_path / 'asset'
+
+
+@pytest.fixture
+def package_data(atlas_data):
+    record_generation(atlas_data[0])
+    return atlas_data
+
+
+def record_generation(out):
+    texture.write_json(out / 'generation_command.json', {
+        'inputs': texture.generation_inputs(out), 'texture_files': texture.texture_files(out / 'texture')})
 
 
 @pytest.mark.parametrize('folder', ['blade_recon', 'blade_recon0.2'])
@@ -304,7 +315,7 @@ def prepared_source(tmp_path, monkeypatch):
         input_bundle_sha256=texture.digest(source / 'input/input_bundle.json'),
         algorithm_sources={'model.py': {'sha256': texture.digest(
             root / 'blade_recon/model.py')}}))
-    texture.write_json(source / 'input/capture_report.json', {'model_config': {}})
+    texture.write_json(source / 'input/capture_report.json', {'model_config': {}, 'turbine': 'T1'})
     (source / 'REPORT.md').write_text('source evidence\n')
     return NS(source=source, output=out, atlas_dr=.05, atlas_cols=8)
 
@@ -438,6 +449,8 @@ def test_failed_texture_engine_leaves_no_partial_texture(tmp_path, monkeypatch):
     engine.mkdir()
     monkeypatch.setattr(sys, 'argv', ['texture', '--output', str(out)])
     monkeypatch.setattr(texture, 'prepare', lambda args: (out, engine))
+    monkeypatch.setattr(texture, 'generation_inputs', lambda root: {
+        'recon.json': 'fixture', 'input/input_bundle.json': 'fixture'})
     def fail(command, **kwargs):
         destination = Path(command[command.index('--out') + 1])
         destination.mkdir(parents=True)
@@ -456,6 +469,8 @@ def test_texture_run_publishes_runner_command_and_diagnostics_together(tmp_path,
     (engine / 'texture.py').write_text('# engine\n')
     monkeypatch.setattr(sys, 'argv', ['texture', '--output', str(out)])
     monkeypatch.setattr(texture, 'prepare', lambda args: (out, engine))
+    monkeypatch.setattr(texture, 'generation_inputs', lambda root: {
+        'recon.json': 'fixture', 'input/input_bundle.json': 'fixture'})
     packaged = []
     monkeypatch.setattr(texture, 'package', lambda args, published: packaged.append(
         sorted(str(p.relative_to(published)) for p in published.rglob('*') if p.is_file())))
@@ -507,6 +522,7 @@ def test_texture_package_camera_contract(package_data, names):
         for frame in data.get('input_contract', data)['frames']:
             frame['cameras'] = names if 'input_contract' in data else [{'name': name} for name in names]
         texture.write_json(path, data)
+    record_generation(out)
     if names[0] != 'T1Down' or 'unknown' in names:
         with pytest.raises(ValueError, match='camera order'):
             texture.package(NS(asset=asset), out)
@@ -547,3 +563,135 @@ def test_design_compatibility_measures_display_rotor_and_rejects_drift(monkeypat
     assert 0 < row['maximum_axis_difference_m'] <= 1e-9
     with pytest.raises(ValueError, match='vendor model differs'):
         compare(2e-9)
+
+
+def simulate_generation(out, asset, monkeypatch):
+    """Run only the wrapper with synthetic atlas files and no engine process."""
+    import shutil
+    synthetic = out.parent / 'synthetic'
+    (out / 'texture').rename(synthetic)
+
+    def emit(command, **kwargs):
+        shutil.copytree(synthetic, command[command.index('--out') + 1])
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(texture, 'prepare', lambda args: (out, out / 'engine/blade_recon'))
+        scoped.setattr(texture.subprocess, 'run', emit)
+        scoped.setattr(texture, 'package', lambda *args: None)
+        scoped.setattr(sys, 'argv', ['texture', '--output', str(out), '--asset', str(asset)])
+        texture.main()
+    monkeypatch.setattr(sys, 'argv', ['texture', '--package-only', '--output', str(out),
+                                     '--asset', str(asset)])
+
+
+@pytest.mark.parametrize('target', [
+    'recon.json', 'input/input_bundle.json', 'texture', 'metadata', 'samples', 'auxiliary', 'missing', 'incomplete'])
+def test_package_only_rejects_unbound_texture(atlas_data, monkeypatch, target):
+    import shutil
+    out, asset = atlas_data
+    Image.fromarray(np.ones((4, 8, 4), np.uint8)).save(out / 'texture/blade1_res.png')
+    simulate_generation(out, asset, monkeypatch)
+    if target == 'missing':
+        (out / 'generation_command.json').unlink()
+    elif target == 'incomplete':
+        texture.write_json(out / 'generation_command.json', {'argv': []})
+    elif target == 'auxiliary':
+        (out / 'texture/blade1_res.png').unlink()
+    elif target == 'metadata':
+        path = out / 'texture/texture.json'
+        value = texture.read_json(path)
+        value['params']['fusion'] = 'other'
+        texture.write_json(path, value)
+    elif target == 'samples':
+        path = out / 'texture/texture_data.npz'
+        with np.load(path) as archive:
+            data = dict(archive)
+        data['val'][0, 0, 0] = .25
+        np.savez(path, **data)
+    elif target == 'texture':
+        (out / 'texture').rename(out.parent / 'first')
+        shutil.copytree(out.parent / 'first', out / 'texture')
+        Image.fromarray(np.full((4, 8, 4), 247, np.uint8)).save(out / 'texture/blade2_tex.png')
+    else:
+        path = out / target
+        value = texture.read_json(path)
+        if target == 'recon.json':
+            value['frames'][4]['state'] = [6.]
+        else:
+            value['frames'][4]['cameras'][0]['W'] = 12
+        texture.write_json(path, value)
+    with pytest.raises(ValueError, match='regenerate'):
+        texture.main()
+    assert not asset.exists() and not (out / 'texture_quality.json').exists()
+
+
+@pytest.mark.parametrize('turbine', ['T1', 'T2'])
+def test_package_label_and_formal_entry(atlas_data, monkeypatch, turbine):
+    out, asset = atlas_data
+    path = out / 'source_integrity.json'
+    report = texture.read_json(path)
+    report['source_capture']['turbine'] = turbine
+    report['turbine_id'] = turbine
+    texture.write_json(path, report)
+    simulate_generation(out, asset, monkeypatch)
+    if turbine != 'T1':
+        with monkeypatch.context() as scoped:
+            scoped.setattr(texture, 'DEFAULT_ASSET', asset)
+            with pytest.raises(ValueError, match='T1'):
+                texture.main()
+            assert not asset.exists()
+    texture.main()
+    manifest = texture.read_json(asset / 'manifest.json')
+    assert manifest['turbine_id'] == turbine
+    assert manifest['source_label'] == f'MAPPO同源模拟图像纹理 · {turbine}两相机 · 601样本 · 精度NOT_ACCEPTED'
+
+
+@pytest.mark.parametrize('field,value,valid', [
+    ('t', 1e-9, True), ('t', -5e-10, True), ('t', 1.01e-9, False),
+    ('frame', False, False), ('frame', 0., False), ('t', False, False)])
+def test_package_clock_and_strict_frame(atlas_data, monkeypatch, field, value, valid):
+    out, asset = atlas_data
+    path = out / 'texture/texture.json'
+    data = texture.read_json(path)
+    data['input_contract']['frames'][0][field] = value
+    texture.write_json(path, data)
+    simulate_generation(out, asset, monkeypatch)
+    if valid:
+        texture.main()
+        assert (asset / 'manifest.json').is_file()
+    else:
+        with pytest.raises(ValueError, match='clock'):
+            texture.main()
+        assert not asset.exists()
+
+
+@pytest.mark.parametrize('value', [float('nan'), float('inf'), -float('inf'), '0', None])
+def test_sample_must_have_finite_numeric_time(value):
+    assert not texture.valid_sample({'frame': 0, 't': value}, 0)
+
+
+def test_prepare_rejects_other_turbine_before_processing(tmp_path, monkeypatch):
+    source = tmp_path / 'source'
+    for name in ('input/calibration.json', 'reconstruction/recon.json', 'reconstruction/solver_manifest.json'):
+        texture.write_json(source / name, {})
+    texture.write_json(source / 'input/capture_report.json', {'turbine': 'T2'})
+    asset = tmp_path / 'formal'
+    monkeypatch.setattr(texture, 'DEFAULT_ASSET', asset)
+    args = NS(output=tmp_path / 'prepared', source=source, asset=asset)
+    with pytest.raises(ValueError, match='requires T1'):
+        texture.prepare(args)
+    assert not args.output.exists() and not asset.exists()
+
+
+def test_prepare_records_legacy_mount_and_accepts_clock_tolerance(prepared_source):
+    args = prepared_source
+    args.asset = args.output.parent / 'custom'
+    texture.write_json(args.source / 'input/capture_report.json', {
+        'model_config': {}, 'cameras': [{'name': 'T1Down', 'parent': 'WFRL.Turbine.T3.YawRoot'}]})
+    path = args.source / 'reconstruction/recon.json'
+    recon = texture.read_json(path)
+    recon['frames'][0]['t'] = 1e-9
+    texture.write_json(path, recon)
+    texture.prepare(args)
+    assert texture.read_json(args.output / 'source_integrity.json')['turbine_id'] == 'T3'
+    assert texture.read_json(args.output / 'recon.json')['frames'][0]['t'] == 1e-9

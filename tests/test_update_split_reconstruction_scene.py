@@ -54,3 +54,59 @@ def test_output_guard_and_compression(tmp_path):
     dangling.symlink_to(tmp_path / "missing")
     with pytest.raises(FileExistsError):
         scene.check_output(source, dangling)
+
+
+@pytest.mark.parametrize("failure", ["save", "reopen", "inventory", "geometry", "collision", None])
+def test_scene_publication_after_sibling_reopen(tmp_path, monkeypatch, failure):
+    from pathlib import Path
+    from types import SimpleNamespace as NS
+    import sys
+
+    source, output = tmp_path / "input.blend", tmp_path / "final.blend"
+    source.write_text("BLENDER input", encoding="utf-8")
+    other = tmp_path / ".other.blend"
+    other.touch()
+    events = []
+
+    def save(filepath, **kwargs):
+        staged = Path(filepath)
+        assert staged.parent == output.parent and staged.suffix == ".blend"
+        assert staged not in (output, source, other)
+        staged.write_text("BLENDER staged", encoding="utf-8")
+        events.append(staged)
+        return {"CANCELLED" if failure == "save" else "FINISHED"}
+
+    def reopen(filepath, **kwargs):
+        assert Path(filepath) == events[0] and not output.exists()
+        events.append("reopen")
+        return {"CANCELLED" if failure == "reopen" else "FINISHED"}
+
+    def validate(bpy, seq):
+        assert events[1:] == ["reopen"] and not output.exists()
+        events.append("geometry")
+        if failure == "geometry":
+            raise ValueError("bad geometry")
+        if failure == "collision":
+            output.write_text("other owner", encoding="utf-8")
+
+    bpy = NS(data=NS(filepath=str(source), materials=[]),
+             ops=NS(wm=NS(save_as_mainfile=save, open_mainfile=reopen)))
+    monkeypatch.setitem(sys.modules, "bpy", bpy)
+    monkeypatch.setattr(sys, "argv", ["blender", "--", "--recon", "stub", "--output", str(output)])
+    monkeypatch.setattr(scene, "load_sequence", lambda path: NS(source_sha256="fixture"))
+    monkeypatch.setattr(scene, "update", lambda *args: None)
+    monkeypatch.setattr(scene, "inventory", lambda data: bool(events) and failure == "inventory")
+    monkeypatch.setattr(scene, "validate", validate)
+    if failure:
+        error = {"save": RuntimeError, "reopen": RuntimeError, "collision": FileExistsError}
+        with pytest.raises(error.get(failure, ValueError)):
+            scene.main()
+    else:
+        scene.main()
+        assert events[1:] == ["reopen", "geometry"]
+    if failure == "collision":
+        assert output.read_text(encoding="utf-8") == "other owner"
+    expected = {source, other}
+    if failure in (None, "collision"):
+        expected.add(output)
+    assert set(tmp_path.iterdir()) == expected

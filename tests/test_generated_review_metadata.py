@@ -38,11 +38,13 @@ class GeneratedReviewTests(unittest.TestCase):
                               ('input/input_bundle.json',{'frames':frames}),('source_integrity.json',{'source_files':{},'model_compatibility':{
                                   'vendor_model':{'sha256':'a'*64},'source_model':{},
                                   'texture_model':module.record(out/'engine/blade_recon/model.py')},
-                                  'source_capture':{'source_hashes':{'assets/mappo/manifest.json':'b'*64}}})]:
+                                  'source_capture':{'turbine':'T1','source_hashes':{'assets/mappo/manifest.json':'b'*64}}})]:
                 module.write_json(out/name,data)
             has=np.ones((3,4,8),bool)
             np.savez(out/'texture/texture_data.npz',has=has,nview=has.astype(int),val=has.astype(float),raw=has.astype(float),wmax=has.astype(float))
             for b in (1,2,3): Image.fromarray(np.full((4,8,4),255,np.uint8)).save(out/f'texture/blade{b}_tex.png')
+            module.write_json(out/'generation_command.json', {
+                'inputs': module.generation_inputs(out), 'texture_files': module.texture_files(out/'texture')})
             asset=root/'asset';module.package(NS(asset=asset),out)
             quality=json.loads((asset/'texture_quality.json').read_text())
             review=quality['visual_inspection']

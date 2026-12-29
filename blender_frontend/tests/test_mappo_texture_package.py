@@ -19,6 +19,9 @@ class SameSourcePackageTests(unittest.TestCase):
         cls.payloads = {p.relative_to(source).as_posix(): p.read_bytes()
                         for folder in (source / PREFIX, source / 'assets/mappo')
                         for p in folder.rglob('*') if p.is_file()}
+        example = 'assets/examples/mappo_reconstruction_split.blend'
+        if (source / example).is_file():
+            cls.payloads[example] = (source / example).read_bytes()
         cls.payloads['blade_recon_template.py'] = (source / 'blade_recon_template.py').read_bytes()
         cls.payloads['_vendor/blade_recon/model.py'] = (source / '_vendor/blade_recon/model.py').read_bytes()
 

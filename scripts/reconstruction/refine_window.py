@@ -4,6 +4,7 @@ from concurrent.futures import ProcessPoolExecutor
 import json
 import os
 from pathlib import Path
+from statistics import median
 import sys
 import time
 
@@ -17,7 +18,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'blade_recon'))
 import cv2
 
 import recon
+from camera import Camera
 from input_adapter import InputSequence
+from texture import validate_saved_cameras
 from model import N_STATE, STATE_NAMES, Rotor, TurbineConfig
 from window_surface_fit import WindowFitConfig, WindowSurfaceFitter
 
@@ -38,6 +41,25 @@ def windows(count):
         start = stop - OVERLAP
 
 
+def check_calibrations(root, rows):
+    """Check every requested calibration before dispatch, without loading the full RGB sequence."""
+    path = root / 'input_bundle.json'
+    if path.is_file():
+        bundle = json.loads(path.read_text(encoding='utf-8'))
+        by_frame = {f['frame']: f['cameras'] for f in bundle['frames']}
+        for row in rows:
+            if row['frame'] not in by_frame:
+                raise ValueError(f"Missing input frame {row['frame']}")
+            cameras = [Camera(c['name'], c['W'], c['H'], c['K'], c['T_cv_from_model'])
+                       for c in by_frame[row['frame']]]
+            validate_saved_cameras(row, cameras)
+    else:
+        meta = json.loads((root / 'cameras.json').read_text(encoding='utf-8'))
+        cameras = [Camera.from_dict(c) for c in meta['cameras']]
+        for row in rows:
+            validate_saved_cameras(row, cameras)
+
+
 def solve_window(job):
     root, turbine, rows, first, stop, max_nfev = job
     started = time.perf_counter()
@@ -50,6 +72,7 @@ def solve_window(job):
         rotor = Rotor(inputs.cfg)
         for row in rows:
             record = inputs.read_frame(row['frame'], row['t'])
+            validate_saved_cameras(row, record.cameras)
             cameras.append(record.cameras)
             known = record.known_contours
             observations.append([recon.Obs(mask, known=None if known is None else known[i])
@@ -97,7 +120,27 @@ def solve_window(job):
                    keep_first=kept[0]['frame'], keep_last=kept[-1]['frame'],
                    elapsed_s=time.perf_counter() - started, **solver)
     print(json.dumps(summary, ensure_ascii=False), flush=True)
-    return kept, summary, accesses
+    azimuths = {row['frame']: float(state[0]) for row, state in zip(rows, result.states, strict=True)}
+    return kept, summary, accesses, azimuths
+
+
+def aligned_frames(results):
+    """Align local unwrapped phases by the median difference on shared source frames."""
+    frames = []
+    previous = None
+    for kept, _, _, angles in results:
+        offset = 0
+        if previous is not None:
+            overlap = previous.keys() & angles.keys()
+            if not overlap:
+                raise RuntimeError('adjacent windows have no shared frames')
+            offset = 360 * round(median(previous[k] - angles[k] for k in overlap) / 360)
+        if offset:
+            for row in kept:
+                row['state'][0] += offset
+        previous = {k: angle + offset for k, angle in angles.items()}
+        frames.extend(kept)
+    return frames
 
 
 def main():
@@ -125,7 +168,9 @@ def main():
             parser.error('both inclusive frame endpoints must exist in the reconstruction')
     if not rows or any(a['frame'] >= b['frame'] or a['t'] >= b['t'] for a, b in zip(rows, rows[1:])):
         parser.error('expected nonempty, strictly increasing frame IDs and timestamps')
-    args.output.mkdir(parents=True, exist_ok=False)
+    if os.path.lexists(args.output):
+        raise FileExistsError(args.output)
+    check_calibrations(root, rows)
     jobs = [(root, data['turbine'], rows[a:b], lo-a, hi-a, args.max_nfev)
             for a, b, lo, hi in windows(len(rows))]
     if len(jobs) == 1 or args.workers == 1:
@@ -133,7 +178,7 @@ def main():
     else:
         with ProcessPoolExecutor(max_workers=min(args.workers, len(jobs))) as pool:
             results = list(pool.map(solve_window, jobs))
-    frames = [row for kept, _, _ in results for row in kept]
+    frames = aligned_frames(results)
     if [r['frame'] for r in frames] != [r['frame'] for r in rows]:
         raise RuntimeError('window assembly lost or duplicated source frames')
     for i, row in enumerate(frames):
@@ -143,7 +188,7 @@ def main():
     params = dict(window_size=WINDOW, overlap=OVERLAP, workers=args.workers,
                   max_nfev=args.max_nfev, full_state=True, temporal_weight=0.5)
     manifest = dict(input=str(root), initial_recon=str(args.recon.resolve()), fit_scale=1.0,
-                    options=params, windows=[summary for _, summary, _ in results],
+                    options=params, windows=[summary for _, summary, _, _ in results],
                     elapsed_s=time.perf_counter() - started)
     data.update(frames=frames, run_status='COMPLETED', params=params,
                 source=dict(data.get('source', {}), input=str(root), fit_scale=1.0),
@@ -151,7 +196,8 @@ def main():
                 window_refinement=manifest)
     data.pop('texture_geometry', None)
     data.pop('bound_diagnostics', None)
-    data['input_access_log'] = [entry for _, _, accesses in results for entry in accesses]
+    data['input_access_log'] = [entry for _, _, accesses, _ in results for entry in accesses]
+    args.output.mkdir(parents=True, exist_ok=False)
     for name, payload in [('solver_manifest.json', manifest), ('recon.json', data)]:
         (args.output / name).write_text(json.dumps(payload, ensure_ascii=False, allow_nan=False, indent=1),
                                         encoding='utf-8')

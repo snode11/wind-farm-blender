@@ -11,7 +11,7 @@ import json
 import os
 from pathlib import Path
 import sys
-import tempfile
+import uuid
 
 import numpy as np
 
@@ -205,19 +205,23 @@ def main():
         if material.users == 0:
             material.use_fake_user = True
 
-    # Publish exclusively even if another process creates the target during the save.
-    with tempfile.TemporaryDirectory(dir=output.parent) as directory:
-        staged = Path(directory) / output.name
+    # A sibling keeps Blender's // references relative to the final directory.
+    staged = output.with_name(f".split-{uuid.uuid4().hex}.blend")
+    if os.path.lexists(staged):
+        raise FileExistsError(staged)
+    try:
         result = bpy.ops.wm.save_as_mainfile(filepath=str(staged), copy=True,
                                             relative_remap=False, compress=compress)
         if "FINISHED" not in result or compressed(staged) != compress:
             raise RuntimeError("Scene save or compression check failed")
+        if "FINISHED" not in bpy.ops.wm.open_mainfile(filepath=str(staged), load_ui=True):
+            raise RuntimeError(f"Failed to reopen {staged}")
+        if inventory(bpy.data) != before:
+            raise ValueError("Reopened objects, materials, packed images or screen layouts differ")
+        validate(bpy, sequence)
         os.link(staged, output)
-    if "FINISHED" not in bpy.ops.wm.open_mainfile(filepath=str(output), load_ui=True):
-        raise RuntimeError(f"Failed to reopen {output}")
-    if inventory(bpy.data) != before:
-        raise ValueError("Reopened objects, materials, packed images or screen layouts differ")
-    validate(bpy, sequence)
+    finally:
+        staged.unlink(missing_ok=True)
     print(f"Verified {output}, source SHA-256 {sequence.source_sha256}, precision NOT_ACCEPTED")
 
 

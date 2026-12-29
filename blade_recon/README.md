@@ -120,9 +120,11 @@ blender --python blender_view.py -- --recon <输出目录>/recon.json \
 
 ### MAPPO 双相机与三相机求解
 
-标定顺序须为 `T1Down、NacelleT1` 或 `T1Down、NacelleT1、RoofUp`，逐帧一致。求解驱动要求完整的 601 帧，支持上述挥舞和摆振选项，不启用亚像素精修。默认解析截面的桨距轴和叶根外形与封装设计不同，三相机建议同时使用 `--design-sections` 和 `--drop-covered-contours`。几何精度状态为 `NOT_ACCEPTED`。
+标定顺序须为 `T1Down、NacelleT1` 或 `T1Down、NacelleT1、RoofUp`，逐帧一致。这些名称只表示相机槽位。机组编号取自 `input/capture_report.json` 的 `turbine`。缺少该字段时，从报告中相机的父对象或挂载对象识别机组，无法唯一确定时拒绝处理。重建的 `source`、求解清单和同源纹理清单用 `turbine_id` 保存机组编号，机型配置仍使用 `turbine`。
 
-[掩码脚本](../scripts/reconstruction/prepare_mappo_masks.py) 读取 `input/<相机名>/%06d.png`，在 `input/masks` 下按相机和原文件名输出二值 PNG。输出目录已存在时拒绝运行。前两路使用时间中位背景和颜色，`RoofUp` 使用蓝红通道差。三路均过滤小区域，再用 11×11 全 1 核膨胀并按八连通分组。叶片从画外伸入，因此只保留有原始前景触边的组及其相连碎片，去掉孤立标注和噪声。输出保留原始像素，不扩张轮廓。
+求解驱动要求完整的 601 帧，支持上述挥舞和摆振选项，不启用亚像素精修。默认解析截面的桨距轴和叶根外形与封装设计不同，三相机建议同时使用 `--design-sections` 和 `--drop-covered-contours`。几何精度状态为 `NOT_ACCEPTED`。
+
+[掩码脚本](../scripts/reconstruction/prepare_mappo_masks.py) 读取 `input/<相机名>/%06d.png`，先在 `input/` 下的临时目录按相机和原文件名写入二值 PNG，全部成功后将目录改名为 `masks`。已有 `masks` 时拒绝覆盖。前两路使用时间中位背景和颜色，`RoofUp` 使用蓝红通道差。三路均过滤小区域，再用 11×11 全 1 核膨胀并按八连通分组。叶片从画外伸入，因此只保留有原始前景触边的组及其相连碎片，去掉孤立标注和噪声。输出保留原始像素，不扩张轮廓。
 
 从仓库根目录运行。下例使用无雷达光束显示的三相机采集，`capture` 指向含 `input/calibration.json` 和各路 RGB 目录的采集目录。已有掩码时跳过第一条 Python 命令，求解输出须为采集目录外的新目录。
 
@@ -139,7 +141,9 @@ blade_recon/.venv-trial/bin/python scripts/reconstruction/solve_mappo_two_camera
 
 `--design-sections` 在 `input/input_bundle.json` 中以 `healthy_template` 声明 `input/template.json`，轮毂与叶尖半径须匹配封装几何。结果 `reconstruction/recon.json` 内嵌截面。扩展可读取并恢复几何，预弯随桨距转动。配套真值或相机文件如含 `turbine`，须与重建的机型和模板一致。同源分屏按设计截面的半径、周长和前缘弧长比例校验图集。解析截面图集与独立 RGB 证据图集不能绑定到设计截面。
 
-[同源贴图脚本](../scripts/reconstruction/prepare_mappo_same_source_texture.py)从求解目录读取 `REPORT.md`、输入包及保存结果，支持上述两种相机顺序。工作区示例来源为 `outputs/mappo-bundled-20261228-a01/solve/`。准备时保留显式模板和遮挡标注，拒绝在机舱遮挡区有正权重的 RGB 取样。使用新目录指定 `--output` 和 `--asset`，派生贴图不执行几何求解。
+[同源贴图脚本](../scripts/reconstruction/prepare_mappo_same_source_texture.py)从求解目录读取 `REPORT.md`、输入包及保存结果，支持上述两种相机顺序。工作区示例来源为 `outputs/mappo-bundled-20261228-a01/solve/`。准备时保留显式模板和遮挡标注，拒绝在机舱遮挡区有正权重的 RGB 取样。使用新目录指定 `--output` 和 `--asset`，派生贴图不执行几何求解。扩展的正式纹理目录只接受 T1，其他机组须指定独立的 `--asset`。
+
+准备和打包都要求帧号为从 0 到 600 的连续整数。时间须为有限数值，满足 `abs(t - k/10) <= 1e-9` 秒。生成记录 `<输出目录>/generation_command.json` 绑定 `recon.json`、`input/input_bundle.json` 和 `texture/` 内的全部产物。`--package-only` 要求记录完整且与当前文件一致。记录缺失或不匹配时，使用新的输出目录重新生成纹理。
 
 以下双相机示例使用已有掩码，画面中有雷达光束显示。
 
@@ -151,7 +155,7 @@ blade_recon/.venv-trial/bin/python scripts/reconstruction/solve_mappo_two_camera
 
 ### 多帧轮廓联合求解
 
-[refine_window.py](../scripts/reconstruction/refine_window.py) 以已有重建的逐帧 13 维状态为初值，读取配套输入中的相机、轮廓及可用的未知区域标注。窗口内联合拟合轮廓，使用桨距和形变的绝对先验、相邻帧差分以及方位角加速度约束。图像项按初值确定各方向是否参与，未参与图像项的状态仍受先验约束。
+[refine_window.py](../scripts/reconstruction/refine_window.py) 以已有重建的逐帧 13 维状态为初值，读取配套输入中的相机、轮廓及可用的未知区域标注。求解前按所选帧核对重建中保存的相机顺序、尺寸、内参和外参，标定不一致时不创建输出目录。窗口内联合拟合轮廓，使用桨距和形变的绝对先验、相邻帧差分以及方位角加速度约束。图像项按初值确定各方向是否参与，未参与图像项的状态仍受先验约束。
 
 在仓库根目录运行。以下示例使用上方双相机驱动的输出，`--output` 指向尚不存在的目录。
 
@@ -162,7 +166,7 @@ blade_recon/.venv-trial/bin/python scripts/reconstruction/refine_window.py \
   --output outputs/mappo-t1-window-example/reconstruction
 ```
 
-默认处理全部帧。`--frames FIRST LAST` 按源帧号选取闭区间，两端都须存在。帧号和时间须严格递增。每窗最多 80 帧，相邻窗口重叠 40 帧，重叠区前后各 20 帧分别取自前窗和后窗，每帧只输出一次。默认 `--workers 4`，单窗直接在主进程求解。`--max-nfev` 默认每窗 60 次函数评估。
+默认处理全部帧。`--frames FIRST LAST` 按源帧号选取闭区间，两端都须存在。帧号和时间须严格递增。每窗最多 80 帧，相邻窗口重叠 40 帧，重叠区前后各 20 帧分别取自前窗和后窗，每帧只输出一次。拼接时取重叠帧方位角差的中位数，按最接近的整数圈对齐后窗，再按相邻保留帧的时间差计算 RPM。默认 `--workers 4`，单窗直接在主进程求解。`--max-nfev` 默认每窗 60 次函数评估。
 
 `solver_manifest.json` 记录各窗的求解和保留范围、耗时及收敛状态。`recon.json` 保存拼接后的状态，帧内的 `cost` 和 `nfev` 属于所在窗口。未收敛窗口的保留帧标为 `window_not_converged`，观测秩为零的帧也无效。无效帧仍输出，`observed_sections` 全为假。窗口求解不计算状态标准差，整体运行完成不保证每窗收敛。
 

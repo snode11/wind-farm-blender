@@ -11,7 +11,9 @@ import argparse
 import copy
 import hashlib
 import importlib.util
+import io
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -25,7 +27,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'blender_frontend'), str(ROOT)]
-from scripts.reconstruction.solve_mappo_two_camera import camera_names
+from scripts.reconstruction.solve_mappo_two_camera import camera_names, capture_turbine_id
 
 DEFAULT_SOURCE = ROOT / "outputs/mappo-bundled-20261228-a01/solve"
 DEFAULT_OUTPUT = ROOT / "outputs/mappo-bundled-20261228-a01/data"
@@ -206,6 +208,21 @@ def compatibility(source_recon, source_model, texture_model, vendor_model, atlas
             "uv_float32_bit_identical": True, "atlas": atlases[0].meta()}
 
 
+def valid_sample(row, k):
+    t = row.get('t')
+    return (type(row.get('frame')) is int and row['frame'] == k
+            and type(t) in (int, float) and math.isfinite(t) and abs(t - k / 10) <= 1e-9)
+
+
+def texture_turbine(capture, asset, *records):
+    turbine_id = capture_turbine_id(capture)
+    if any(row.get("turbine_id", turbine_id) != turbine_id for row in records):
+        raise ValueError("Inconsistent source turbine_id")
+    if asset.resolve() == DEFAULT_ASSET.resolve() and turbine_id != "T1":
+        raise ValueError("The bundled MAPPO texture requires T1")
+    return turbine_id
+
+
 def _prepare(args, final_output):
     source, out = args.source.resolve(), args.output.resolve()
     inp = source / "input"
@@ -214,6 +231,7 @@ def _prepare(args, final_output):
     calibration = read_json(inp / "calibration.json", identities=identities)
     solver = read_json(source / "reconstruction/solver_manifest.json", identities=identities)
     capture = read_json(inp / "capture_report.json", identities=identities)
+    turbine_id = texture_turbine(capture, getattr(args, "asset", DEFAULT_ASSET), solver, original.get("source", {}))
     if len(original["frames"]) != 601 or len(calibration["frames"]) != 601:
         raise ValueError("this delivery requires the complete 601-frame source")
     names = camera_names(calibration)
@@ -276,8 +294,7 @@ def _prepare(args, final_output):
             raise ValueError("solver camera declaration differs from calibration")
     for k, (saved, cal, row) in enumerate(zip(original["frames"], calibration["frames"], bundle["frames"])):
         for frame in (saved, cal, row):
-            if (type(frame["frame"]) is not int or frame["frame"] != k
-                    or type(frame["t"]) not in (int, float) or abs(frame["t"] - k / 10) > 1e-9):
+            if not valid_sample(frame, k):
                 raise ValueError(f"source clock mismatch at {k}")
         for frame in (saved, cal):
             if (type(frame["blender_frame"]) is not int or frame["blender_frame"] != 1 + 6 * k
@@ -321,7 +338,7 @@ def _prepare(args, final_output):
     write_json(out / "recon.json", {**original, "fps": 10.0})
     identities[source / 'REPORT.md'] = record(source / 'REPORT.md')
     sources = {str(p.relative_to(source)): identity for p, identity in identities.items()}
-    report = {"status": "PREPARED", "source_run": str(source), "source_files": sources,
+    report = {"status": "PREPARED", "turbine_id": turbine_id, "source_run": str(source), "source_files": sources,
         "input_files": source_files, "input_file_count": len(source_files), "input_copy_modes": sorted(copy_modes),
         "solver_model_sha256_verified": True, "playback_fps": 10.0,
         "original_states_and_observed_sections_preserved": True, "original_time_and_model_transforms_preserved": True,
@@ -356,13 +373,32 @@ def engine_directory(out, integrity):
     return engine
 
 
-def _package(args, out, report_output):
-    asset = args.asset.resolve()
+def generation_inputs(out):
+    return {name: digest(out / name) for name in ("recon.json", "input/input_bundle.json")}
+
+
+def texture_files(directory, identities=None):
+    """Include auxiliary maps as well as the atlas files consumed by the package."""
+    identities = identities or {}
+    return {p.relative_to(directory).as_posix(): identities[p]["sha256"] if p in identities else digest(p)
+            for p in sorted(directory.rglob("*")) if p.is_file()}
+
+
+def _package(args, out, report_output, asset):
+    command_path = out / "generation_command.json"
+    try:
+        generation = read_json(command_path)
+    except ValueError as exc:
+        raise ValueError(f"Missing or invalid {command_path}. Please regenerate the texture without --package-only.") from exc
+    if not isinstance(generation, dict) or not generation.get("inputs") or not generation.get("texture_files"):
+        raise ValueError(f"Incomplete {command_path}. Please regenerate the texture.")
     identities = {}
     texture = read_json(out / "texture/texture.json", identities=identities)
     data_path = out / "texture/texture_data.npz"
     try:
-        with np.load(data_path, allow_pickle=False) as archive:
+        raw = data_path.read_bytes()
+        identities[data_path] = record(data_path, raw)
+        with np.load(io.BytesIO(raw), allow_pickle=False) as archive:
             data = {name: archive[name] for name in ('has', 'nview', 'val', 'raw', 'wmax')}
     except (OSError, ValueError, KeyError) as exc:
         raise ValueError(f'{data_path}: {exc}') from exc
@@ -379,7 +415,8 @@ def _package(args, out, report_output):
         if png is None or png.shape != (atlas["H"], atlas["W"], 4):
             raise ValueError(f'{path}: texture PNG shape/channel mismatch')
         images.append(png)
-        image_identities[path.name] = record(path, raw)['sha256']
+        identities[path] = record(path, raw)
+        image_identities[path.name] = identities[path]['sha256']
         known = png[..., 3] > 0
         if not np.array_equal(known, data["has"][b]):
             raise ValueError("PNG unknown alpha disagrees with retained sampling coverage")
@@ -392,6 +429,8 @@ def _package(args, out, report_output):
     integrity = read_json(out / "source_integrity.json", identities=identities)
     reconstruction = read_json(out / 'recon.json', identities=identities)
     input_bundle = read_json(out / 'input/input_bundle.json', identities=identities)
+    turbine_id = texture_turbine(integrity["source_capture"], args.asset, integrity,
+                                 reconstruction.get("source", {}))
     contribution_path = out / "sampling_diagnostics.json"
     contributions = read_json(contribution_path) if contribution_path.exists() else None
     identity_frames = texture["input_contract"]["frames"]
@@ -405,10 +444,13 @@ def _package(args, out, report_output):
     if contributions is not None and set(contributions["views_by_camera"]) != set(names):
         raise ValueError("camera names differ from sampling diagnostics")
     for k, (identity, saved, source) in enumerate(zip(identity_frames, reconstruction['frames'], input_bundle['frames'])):
-        if (any(row.get('frame') != k or row.get('t') != k / 10 for row in (identity, saved, source))
+        if (any(not valid_sample(row, k) for row in (identity, saved, source))
                 or identity.get('cameras') != names
                 or any([camera.get('name') for camera in row['cameras']] != names for row in (saved, source))):
             raise ValueError(f'{out}: texture/input/reconstruction frame or clock mismatch at {k}')
+    inputs = {name: identities[out / name]["sha256"] for name in ("recon.json", "input/input_bundle.json")}
+    if generation["inputs"] != inputs or generation["texture_files"] != texture_files(out / "texture", identities):
+        raise ValueError("Texture generation inputs or outputs differ. Please regenerate the texture.")
     if not texture["input_contract"]["reconstruction_input_provenance_checked"]:
         raise ValueError("texture input hashes were not checked")
     quality = {"status": "GENERATED_SAME_SOURCE", "blades": stats,
@@ -468,7 +510,8 @@ def _package(args, out, report_output):
     design = "healthy_template" in reconstruction.get("turbine", {})
     camera_label = {2: "两", 3: "三"}[len(names)]
     manifest = {"schema": "wfrl.blade-recon-provenance.v1", "source_classification": "SAME_SOURCE_SIMULATION",
-        "source_label": f"MAPPO同源模拟图像纹理 · T1{camera_label}相机 · 601样本 · 精度NOT_ACCEPTED",
+        "turbine_id": turbine_id,
+        "source_label": f"MAPPO同源模拟图像纹理 · {turbine_id}{camera_label}相机 · 601样本 · 精度NOT_ACCEPTED",
         "description": f"MAPPO {len(names)}-camera appearance fusion uses eligible observations from the 601 saved samples. All states and validity flags are retained.",
         "files": {name: {**record(asset / name), "source_path": str(file_sources[name])} for name in files},
         "model": {"bundled_path": "../../_vendor/blade_recon/model.py", "sha256": integrity["model_compatibility"]["vendor_model"]["sha256"],
@@ -493,12 +536,11 @@ def _package(args, out, report_output):
 def package(args, out):
     with tempfile.TemporaryDirectory(prefix='mappo-package-') as directory:
         staged = Path(directory)
-        staged_args = copy.copy(args)
-        staged_args.asset = staged / 'asset'
+        asset = staged / 'asset'
         reports = staged / 'reports'
-        stats, count = _package(staged_args, out, reports)
-        files = {args.asset.resolve() / p.relative_to(staged_args.asset): p
-                 for p in staged_args.asset.rglob('*') if p.is_file()}
+        stats, count = _package(args, out, reports, asset)
+        files = {args.asset.resolve() / p.relative_to(asset): p
+                 for p in asset.rglob('*') if p.is_file()}
         files.update({out / p.name: p for p in reports.iterdir()})
         _publish_files(files)
     print(json.dumps({'asset': str(args.asset.resolve()), 'quality': stats, 'files': count}, ensure_ascii=False), flush=True)
@@ -634,13 +676,16 @@ def main():
                     "--recon", str(out / "recon.json"), "--out", str(root / "texture"),
                     "--atlas-dr", str(args.atlas_dr), "--atlas-cols", str(args.atlas_cols),
                     "--fusion", "best"]
-        # The record names the published locations; rerunning it there
-        # regenerates this texture directory and its diagnostics.
-        write_json(staged / "generation_command.json", {
+        command = {
             "argv": command_for(out, out / runner.name), "python": sys.executable,
             "purpose": "saved-state texture postprocess only",
-            "engine_sources": {p.name: record(p) for p in engine.glob("*.py")}})
+            "engine_sources": {p.name: record(p) for p in engine.glob("*.py")},
+            "inputs": generation_inputs(out)}
         subprocess.run(command_for(staged, runner), cwd=ROOT, check=True)
+        if command["inputs"] != generation_inputs(out):
+            raise ValueError("Inputs changed during texture generation. Please regenerate the texture.")
+        command["texture_files"] = texture_files(staged / "texture")
+        write_json(staged / "generation_command.json", command)
         _publish_files({out / p.relative_to(staged): p for p in staged.rglob('*') if p.is_file()})
     package(args, out)
     print("same-source texture delivery completed in %.1f s" % (time.time() - started), flush=True)

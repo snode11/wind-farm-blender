@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build masks from calibrated two- or three-camera MAPPO T1 RGB frames.
+"""Build masks from calibrated two- or three-camera MAPPO RGB frames.
 
 Blades enter these views from outside the image. Isolated regions are replay
 annotations or noise. Only original foreground pixels can anchor a group.
@@ -7,6 +7,8 @@ annotations or noise. Only original foreground pixels can anchor a group.
 import argparse
 import json
 from pathlib import Path
+import sys
+import tempfile
 
 import cv2
 import numpy as np
@@ -15,6 +17,9 @@ if __package__:
     from .solve_mappo_two_camera import camera_names
 else:
     from solve_mappo_two_camera import camera_names
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from wfrl.camera_video.publication import commit_exclusive
 
 
 def keep_edge_connected(mask):
@@ -67,21 +72,23 @@ def prepare_masks(capture):
     samples = [frame for frame in frames if frame % 10 == 0]
     if not samples:
         raise ValueError("Missing temporal background frames (frame number divisible by 10)")
-    output.mkdir()
-    for name in names:
-        target = output / name
-        target.mkdir()
-        background = None
-        if name != "RoofUp":
-            stack = np.stack([read_rgb(source / name / f"{k:06d}.png") for k in samples])
-            background = np.median(stack, axis=0, overwrite_input=True).astype(np.uint8)
-            del stack
-        for k in frames:
-            filename = f"{k:06d}.png"
-            mask = segment(read_rgb(source / name / filename), background)
-            if not cv2.imwrite(str(target / filename), mask):
-                raise OSError(f"Cannot write mask: {target / filename}")
-        print(f"{name}: {len(frames)} masks", flush=True)
+    with tempfile.TemporaryDirectory(prefix=".masks-", dir=source) as directory:
+        staged = Path(directory)
+        for name in names:
+            target = staged / name
+            target.mkdir()
+            background = None
+            if name != "RoofUp":
+                stack = np.stack([read_rgb(source / name / f"{k:06d}.png") for k in samples])
+                background = np.median(stack, axis=0, overwrite_input=True).astype(np.uint8)
+                del stack
+            for k in frames:
+                filename = f"{k:06d}.png"
+                mask = segment(read_rgb(source / name / filename), background)
+                if not cv2.imwrite(str(target / filename), mask):
+                    raise OSError(f"Cannot write mask: {target / filename}")
+            print(f"{name}: {len(frames)} masks", flush=True)
+        commit_exclusive(staged, output)
 
 
 if __name__ == "__main__":

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Solve a complete two- or three-camera MAPPO T1 capture with the dynamic contour CLI."""
+"""Solve a complete two- or three-camera MAPPO capture with the dynamic contour CLI."""
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -15,6 +16,29 @@ ENGINE = ROOT / "blade_recon"
 DEFAULT_SOURCE = ROOT / "outputs/blade-recon-mappo-two-camera-20261004-a02"
 CAMERAS = ["T1Down", "NacelleT1"]
 THREE_CAMERAS = [*CAMERAS, "RoofUp"]
+
+
+def capture_turbine_id(report):
+    """Slot names are shared by all turbines. Only mount identities identify legacy captures."""
+    if not isinstance(report, dict):
+        raise ValueError("Invalid capture report for turbine identification")
+    if "turbine" in report:
+        turbine = report["turbine"]
+        if not isinstance(turbine, str) or not re.fullmatch(r"T[1-9][0-9]*", turbine):
+            raise ValueError("Invalid capture turbine")
+        return turbine
+    mounts = set()
+    cameras = report.get("cameras")
+    if not isinstance(cameras, list) or not all(isinstance(c, dict) for c in cameras):
+        raise ValueError("Missing camera mounts for turbine identification")
+    for camera in cameras:
+        for field in ("parent", "object", "object_name"):
+            match = re.match(r"WFRL\.(?:Turbine|Camera)\.(T[1-9][0-9]*)\.", str(camera.get(field, "")))
+            if match:
+                mounts.add(match[1])
+    if len(mounts) != 1:
+        raise ValueError("Cannot determine a unique capture turbine from camera mounts")
+    return mounts.pop()
 
 
 def camera_names(calibration):
@@ -85,6 +109,7 @@ def static_polygons(config, calibration):
 
 def prepare_input(source, target, calibration, static_occluders=None, *, design_sections=False):
     camera_names(calibration)
+    turbine_id = capture_turbine_id(json.loads((source / "capture_report.json").read_text(encoding="utf-8")))
     polygons = static_polygons(static_occluders, calibration) if static_occluders is not None else None
     if design_sections:
         sys.path[:0] = [str(ROOT), str(ROOT / "blender_frontend")]
@@ -128,10 +153,11 @@ def prepare_input(source, target, calibration, static_occluders=None, *, design_
     if polygons is not None:
         bundle["annotations"] = "annotations.json"
         write_json(target / bundle["annotations"], {
-            "schema": "blade-surface-annotations.v1", "author": "MAPPO T1",
+            "schema": "blade-surface-annotations.v1", "author": f"MAPPO {turbine_id}",
             "method": "Static image-space polygons and radar beam bands", "source": "RGB and masks",
             "pixel_coordinates": bundle["pixel_coordinates"], "tracks": [], "regions": regions})
     write_json(target / "input_bundle.json", bundle)
+    return turbine_id
 
 
 def main():
@@ -164,7 +190,7 @@ def main():
         if not isinstance(occluders, dict):
             parser.error("--static-occluders requires a JSON object")
     output.mkdir(parents=True)
-    prepare_input(cal_path.parent, inp, calibration, occluders, design_sections=args.design_sections)
+    turbine_id = prepare_input(cal_path.parent, inp, calibration, occluders, design_sections=args.design_sections)
     dest.mkdir()
     cmd = [sys.executable, "-B", "-u", str(ENGINE / "recon.py"), "--data", str(inp), "--out", str(dest)]
     if args.flap2_prior:
@@ -198,7 +224,8 @@ def main():
             camera.update(camera=camera["name"], rgb_sha256=accesses[rgb],
                           mask_sha256=accesses["masks/" + rgb])
     count = "THREE" if names == THREE_CAMERAS else "TWO"
-    source_info = {"kind": f"MAPPO_T1_{count}_CAMERA_IMAGE_EXPERIMENT", "input": str(inp),
+    source_info = {"kind": f"MAPPO_{turbine_id}_{count}_CAMERA_IMAGE_EXPERIMENT", "turbine_id": turbine_id,
+                   "input": str(inp),
                    "camera_names": names, "input_camera_count": len(names),
                    "calibration_sha256": identity(cal_path)["sha256"], "dynamic_extrinsics": True,
                    "coordinate_frame": calibration["coordinate_frame"], "fit_scale": 1.0}
