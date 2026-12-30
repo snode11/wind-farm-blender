@@ -268,12 +268,28 @@ def main():
     args = ap.parse_args()
     if args.frames is not None and not args.png:
         ap.error('--frames requires --png')
+    for name, value in vars(args).items():
+        values = value if isinstance(value, list) else [value]
+        if any(isinstance(v, float) and not math.isfinite(v) for v in values):
+            ap.error('--%s must be finite' % name.replace('_', '-'))
+    for name in ('fps', 'scale'):
+        if getattr(args, name) <= 0:
+            ap.error('--%s must be positive' % name)
+    for name in ('seconds', 'rpm', 'noise', 'exposure_ms', 'seed'):
+        if (getattr(args, name) or 0) < 0:
+            ap.error('--%s must not be negative' % name.replace('_', '-'))
+    if args.frames and min(args.frames) < 0:
+        ap.error('--frames must not be negative')
+    if args.seconds > 0 and not args.frames and round(args.seconds * args.fps) == 0:
+        ap.error('--seconds is shorter than one frame at this --fps')
 
-    os.makedirs(args.out, exist_ok=True)
     cfg = TurbineConfig(spin=args.spin)
     rotor = Rotor(cfg)
     cams = build_rig(rotor, args.back, args.down, args.pitch_down)
     cams_s = [c.scaled(args.scale) for c in cams]
+    if min(min(c.W, c.H) for c in cams_s) == 0:
+        ap.error('--scale leaves an image without pixels')
+    os.makedirs(args.out, exist_ok=True)
     faces = rotor.tpl.faces()
     light = np.array([0.3, -0.5, 0.8]); light /= np.linalg.norm(light)
     rng = np.random.default_rng(args.seed)

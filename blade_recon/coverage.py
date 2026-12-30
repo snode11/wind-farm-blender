@@ -43,6 +43,9 @@ def main():
     ap.add_argument('--pitch-down', type=float, default=0.0)
     ap.add_argument('--yaw-step', type=float, default=50.0)
     args = ap.parse_args()
+    for name, value in vars(args).items():
+        if not np.isfinite(value):
+            ap.error('--%s must be finite' % name.replace('_', '-'))
     rotor = Rotor(TurbineConfig())
     cams = build_rig(rotor, args.back, args.down, args.pitch_down, args.yaw_step)
     psis, r, vis, pix = coverage(rotor, cams)
