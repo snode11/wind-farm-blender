@@ -1,4 +1,5 @@
 """Local sampler requests and independently launched FAST.Farm sampler processes."""
+import math
 import os
 import random
 import shutil
@@ -64,8 +65,23 @@ class LocalSampler:
 
 
 _TOKEN = "WFRL_FASTFARM_WORKER_TOKEN"
+_CONNECT_TIMEOUT_ENV = "WFRL_SAMPLER_CONNECT_TIMEOUT"
 _CONNECT_TIMEOUT_SECONDS = 60.0
 _CANCEL_GRACE_SECONDS = 5.0
+
+
+def _connect_timeout():
+    """Seconds all workers share to connect, counted from the end of the launches."""
+    text = os.environ.get(_CONNECT_TIMEOUT_ENV)
+    if text is None:
+        return _CONNECT_TIMEOUT_SECONDS
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not (math.isfinite(value) and value > 0):
+        raise ValueError(f"{_CONNECT_TIMEOUT_ENV} must be a positive number of seconds: {text!r}")
+    return value
 
 
 def _worker_command(mpi, address, seed):
@@ -89,6 +105,7 @@ class SamplerPool:
     """One authenticated local connection per worker, with ordered batch replies."""
 
     def __init__(self, n_envs, *, mpi, seed, cancel_requested=None):
+        connect_timeout = _connect_timeout()
         self._cancel_requested = cancel_requested
         self.owners = []
         self.connections = {}
@@ -112,7 +129,7 @@ class SamplerPool:
                 worker_seed = (seed + index) % 2**32
                 owner.start(_worker_command(mpi, address, worker_seed), env=env,
                             cwd=Path(__file__).resolve().parents[1], stdin=subprocess.DEVNULL)
-            connect_deadline = time.monotonic() + _CONNECT_TIMEOUT_SECONDS
+            connect_deadline = time.monotonic() + connect_timeout
             for index, address in enumerate(addresses):
                 owner = self.owners[index]
                 while owner.process.poll() is None:
@@ -120,7 +137,7 @@ class SamplerPool:
                         raise KeyboardInterrupt(f"Training cancelled waiting for sampler worker {index} to connect")
                     if time.monotonic() >= connect_deadline:
                         raise TimeoutError(f"Timed out waiting for sampler worker {index} to connect "
-                                           f"({_CONNECT_TIMEOUT_SECONDS:g} seconds)")
+                                           f"({connect_timeout:g} seconds; set {_CONNECT_TIMEOUT_ENV} to allow more)")
                     try:
                         self.connections[index] = Client(address, authkey=owner.token.encode())
                         break

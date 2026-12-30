@@ -318,8 +318,29 @@ def test_worker_launch_uses_one_mpi_rank(monkeypatch):
     assert workers._worker_command(False, "address", 17) == argv[3:]
 
 
+@pytest.mark.parametrize("text", ["", "soon", "0", "-5", "nan", "inf"])
+def test_invalid_connect_timeout_is_refused_before_launching(monkeypatch, text):
+    monkeypatch.setenv("WFRL_SAMPLER_CONNECT_TIMEOUT", text)
+    launch = Mock()
+    monkeypatch.setattr(workers, "OwnedProcesses", launch)
+    with pytest.raises(ValueError, match="WFRL_SAMPLER_CONNECT_TIMEOUT"):
+        workers.SamplerPool(2, mpi=False, seed=0)
+    launch.assert_not_called()
+
+
+def test_connect_timeout_comes_from_the_environment(monkeypatch):
+    monkeypatch.delenv("WFRL_SAMPLER_CONNECT_TIMEOUT", raising=False)
+    assert workers._connect_timeout() == 60.
+    monkeypatch.setattr(workers, "_worker_command", lambda mpi, address, seed:
+                        [sys.executable, "-c", "from threading import Event; Event().wait()"])
+    monkeypatch.setenv("WFRL_SAMPLER_CONNECT_TIMEOUT", "0.2")
+    with pytest.raises(TimeoutError, match=r"0\.2 seconds"):
+        workers.SamplerPool(2, mpi=False, seed=0)
+
+
 @pytest.mark.parametrize("cancel", [True, False], ids=["cancel", "timeout"])
 def test_initial_connection_without_listener_reaps_workers(monkeypatch, cancel):
+    monkeypatch.delenv("WFRL_SAMPLER_CONNECT_TIMEOUT", raising=False)
     monkeypatch.setattr(workers, "_worker_command", lambda mpi, address, seed:
                         [sys.executable, "-c", "from threading import Event; Event().wait()"])
     timeout = .1

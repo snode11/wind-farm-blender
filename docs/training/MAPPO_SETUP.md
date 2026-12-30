@@ -197,7 +197,7 @@ python scripts/train/train_fastfarm.py --n-envs 2 \
 
 `--n-envs N` 指独立风场数，最小值和默认值都是 1。`--n-steps` 是每轮**每个风场**的控制步数。一次更新使用 `n_steps × N` 个全场样本，再乘每个风场的机组数即为 agent 步数。例如上面的双环境命令每轮采集 128 个控制步、384 个 agent 步。训练历史每轮写一条，风场功率和奖励在全部样本上取均值，`episodes` 合计各环境该轮的截断次数。
 
-单环境 FAST.Farm 的 learner 由 `mpiexec -n 1` 启动，直接持有采样器。多环境时直接用 Python 启动 learner。它为每个风场分别运行 `mpiexec -n 1 <python> -m wfrl.fastfarm_workers …`，通过本机连接发完一批动作再收取结果。每个 worker 管理自己的 FAST.Farm 子进程。启动器优先取 `WFCRL_MPIEXEC`，否则从 `PATH` 查找 `mpiexec`。每个 worker 默认使用 `OMP_NUM_THREADS=1`，显式设置的值优先。每个运行中的三机算例约占 37 MB，N 个约占 `37 × N` MB。默认在回合排空并关闭后清理算例，`--no-purge` 会逐回合累积这些目录。
+单环境 FAST.Farm 的 learner 由 `mpiexec -n 1` 启动，直接持有采样器。多环境时直接用 Python 启动 learner。它为每个风场分别运行 `mpiexec -n 1 <python> -m wfrl.fastfarm_workers …`，通过本机连接发完一批动作再收取结果。每个 worker 管理自己的 FAST.Farm 子进程。启动器优先取 `WFCRL_MPIEXEC`，否则从 `PATH` 查找 `mpiexec`。每个 worker 默认使用 `OMP_NUM_THREADS=1`，显式设置的值优先。全部 worker 启动后共用 60 秒的连接时限，较慢的机器可用环境变量 `WFRL_SAMPLER_CONNECT_TIMEOUT` 设置其他秒数，须为有限正数，无效值在启动 worker 前拒绝。该变量不计入实验身份。每个运行中的三机算例约占 37 MB，N 个约占 `37 × N` MB。默认在回合排空并关闭后清理算例，`--no-purge` 会逐回合累积这些目录。
 
 `SamplerPool.close()` 分别关闭各 worker 的连接、回收各自的进程，并清理池的临时目录，单项失败仍继续处理其余资源。清理错误汇总为 `_CleanupError`（启动或请求已失败时，清理详情附在原异常上），所有资源确认释放后才标记 `closed`，再次调用 `close()` 只处理未完成项，已发出的关闭请求不会重发。[采样池实现](../../wfrl/fastfarm_workers.py) · [关闭与重试用例](../../tests/test_fastfarm_parallel.py)
 
