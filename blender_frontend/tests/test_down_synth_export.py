@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import tracemalloc
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -27,6 +27,11 @@ def staged_job(export, tmp_path, fmt):
         (render / name).write_bytes(b'new ' + name.encode())
     return dict(temp=str(render), output=output, format=fmt, sidecar_path=sidecar,
                 sidecar=dict(format=fmt, output=Path(output).name, frames=2))
+
+
+def stage_and_publish(export, job):
+    export._stage_sidecar(job)
+    export._finish_outputs(job)
 
 
 def previous_outputs(job):
@@ -82,7 +87,7 @@ def test_streamed_sidecar_matches_materialized_json(export, tmp_path, monkeypatc
     monkeypatch.setattr(export.geometry, 'exposure_outline', outline)
     job['sidecar'] = export.sidecar(scene, job['output'], fmt)
     prepared_calls = outline.call_count
-    export._finish_outputs(job)
+    stage_and_publish(export, job)
     published = json.loads(Path(job['sidecar_path']).read_bytes())
     expected = json.loads(reference_path.read_bytes())
     # Encoding the parsed objects also compares key order and JSON number types.
@@ -107,7 +112,7 @@ def test_long_sidecar_peak_memory(export, tmp_path, monkeypatch, record_property
                 export.atomic_json.write_json(tmp_path / 'materialized.json', sidecar)
             else:
                 job['sidecar'] = sidecar
-                export._finish_outputs(job)
+                stage_and_publish(export, job)
             return tracemalloc.get_traced_memory()[1]
         finally:
             tracemalloc.stop()
@@ -131,7 +136,7 @@ def test_invalid_frame_stream_preserves_previous_outputs(export, tmp_path, last_
     before = contents(path.parent)
     job['sidecar']['frames_state'] = iter([{'frame': 1}, *last_rows])
     with pytest.raises(error, match=message):
-        export._finish_outputs(job)
+        stage_and_publish(export, job)
     assert contents(path.parent) == before
 
 
@@ -158,7 +163,7 @@ def test_png_frame_mismatch_preserves_previous_export_and_allows_retry(export, t
             job['sidecar'] = dict(metadata, frames_state=iter(metadata['frames_state']))
             for name in staged_names:
                 (Path(job['temp']) / name).write_bytes(b'new ' + name.encode())
-            export._finish_outputs(job)
+            stage_and_publish(export, job)
 
     staged = names.copy()
     if missing:
@@ -184,24 +189,46 @@ def test_png_frame_mismatch_preserves_previous_export_and_allows_retry(export, t
 
 def test_png_mismatch_report_uses_planned_numbers_and_limits_list_length(export, tmp_path, monkeypatch):
     job = staged_job(export, tmp_path, 'PNG')
-    job['sidecar'].update(frames=10099, frames_state=iter(()))
+    job['sidecar'].update(frames=10099, frames_state=({'frame': n} for n in range(1, 10100)))
     actual = {f'frame_{n:04d}.png' for n in range(1, 10000)}
     actual.update(('frame_00001.png', 'frame_00002.png'))
     entries = (SimpleNamespace(name=name, is_file=lambda: True) for name in actual)
     monkeypatch.setattr(Path, 'glob', lambda directory, pattern: entries)
     with pytest.raises(RuntimeError) as raised:
-        export._finish_outputs(job)
+        stage_and_publish(export, job)
     message = str(raised.value)
     assert '缺失' in message and 'frame_10000.png' in message and 'frame_10099.png' not in message
     assert '多余' in message and 'frame_00001.png' in message and 'frame_00002.png' in message
     assert '共 100' in message and len(message) < 500
 
 
+@pytest.mark.parametrize('rows', [[{'frame': 1}], [{'frame': 1}, {'frame': 2, 'tip_px': object()}]],
+                         ids=['too-few', 'not-serializable'])
+def test_annotation_error_is_reported_before_the_first_frame_renders(export, tmp_path, monkeypatch, rows):
+    job = staged_job(export, tmp_path, 'MP4')
+    previous_outputs(job)
+    destination = Path(job['output']).parent
+    before = contents(destination)
+    monkeypatch.setattr(export.synth, 'validate', lambda scene: (True, ''))
+    monkeypatch.setattr(export.synth, 'rebuild_plan', lambda scene: {})
+    for name in ('prepare_backgrounds', 'apply_look'):
+        monkeypatch.setattr(export.synth, name, Mock())
+    monkeypatch.setattr(export, 'sidecar', lambda *args: dict(job['sidecar'], frames_state=iter(rows)))
+    temporary = tmp_path / 'temporary'
+    temporary.mkdir()
+    monkeypatch.setattr(export.tempfile, 'mkdtemp', lambda **kwargs: str(temporary))
+    render = export.bpy.ops.render.render
+    ok, message = export.start(Mock(), MagicMock(), job['output'], 'MP4')
+    assert not ok and ('标注' in message or 'JSON' in message)
+    render.assert_not_called()
+    assert not export.busy() and not temporary.exists() and contents(destination) == before
+
+
 def test_png_rejects_duplicate_frame_annotations(export, tmp_path):
     job = staged_job(export, tmp_path, 'PNG')
     job['sidecar']['frames_state'] = [{'frame': 1}, {'frame': 1}]
     with pytest.raises(RuntimeError, match='标注'):
-        export._finish_outputs(job)
+        stage_and_publish(export, job)
     assert not contents(Path(job['output']).parent)
 
 
@@ -243,7 +270,7 @@ def test_publish_failure_restores_previous_outputs(export, tmp_path, monkeypatch
 
         monkeypatch.setattr(export.os, 'rename', fail_backup)
     with pytest.raises(OSError) as raised:
-        export._finish_outputs(job)
+        stage_and_publish(export, job)
     assert raised.value is error
     assert contents(path.parent) == before
 
@@ -252,7 +279,7 @@ def test_publish_failure_restores_previous_outputs(export, tmp_path, monkeypatch
 def test_same_format_replaces_media_and_sidecar_together(export, tmp_path, fmt):
     job = staged_job(export, tmp_path, fmt)
     previous_outputs(job)
-    export._finish_outputs(job)
+    stage_and_publish(export, job)
     path = Path(job['sidecar_path'])
     files = contents(path.parent)
     assert json.loads(files.pop('clip.json')) == job['sidecar']
@@ -269,7 +296,7 @@ def test_same_format_replaces_media_and_sidecar_together(export, tmp_path, fmt):
 def test_cross_format_rejected_before_render(export, frontend_module, stub_module, monkeypatch, tmp_path,
                                              submit, previous):
     job = staged_job(export, tmp_path, previous)
-    export._finish_outputs(job)
+    stage_and_publish(export, job)
     path = Path(job['sidecar_path'])
     before = contents(path.parent)
     stub_module('bpy_extras.io_utils', ExportHelper=type('ExportHelper', (), {}))
@@ -317,7 +344,7 @@ def test_failed_new_png_publication_removes_frames_directory(export, tmp_path, m
 
     monkeypatch.setattr(export.os, 'replace', fail_replace)
     with pytest.raises(OSError, match='sidecar failed'):
-        export._finish_outputs(job)
+        stage_and_publish(export, job)
     assert not contents(path.parent)
 
 
@@ -329,7 +356,7 @@ def test_publish_rechecks_annotation_created_during_render(export, tmp_path):
     path.write_bytes(b'{"format":"MP4","output":"other_frames"}')
     before = contents(path.parent)
     with pytest.raises(ValueError, match='请更换文件名'):
-        export._finish_outputs(job)
+        stage_and_publish(export, job)
     assert contents(path.parent) == before
 
 
@@ -353,7 +380,7 @@ def test_unrestored_backup_survives_rollback_failure(export, tmp_path, monkeypat
     monkeypatch.setattr(export.os, 'rename', fail_restore)
     monkeypatch.setattr(export.os, 'replace', fail_sidecar)
     with pytest.raises(RuntimeError, match='media restore blocked') as raised:
-        export._finish_outputs(job)
+        stage_and_publish(export, job)
     backup_dir, = (entry for entry in path.parent.iterdir() if entry.is_dir())
     assert str(backup_dir) in str(raised.value)
     assert path.read_bytes() == old_json and not output.exists()

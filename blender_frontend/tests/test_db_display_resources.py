@@ -69,10 +69,17 @@ class Pool(list):
         return block
 
     def remove(self, block, **kwargs):
+        if block not in self:
+            raise ReferenceError('Data-block was removed')
         super().remove(block)
         if isinstance(block, MeshObject):
             block.data = None
             block.deleted = True
+
+
+class SceneObjects(list):
+    def items(self):
+        return [(obj.name, obj) for obj in self]
 
 
 def fittings(monkeypatch, stub_module, *, material_failure=False):
@@ -81,9 +88,9 @@ def fittings(monkeypatch, stub_module, *, material_failure=False):
     source.materials = [object()]
     source['wfrl_root_fitting_digest'] = 'reference'
     scene = ID('Scene', objects=[])
-    parent = ID('T1.PitchRoot')
-    scene.objects = [MeshObject(f'WFRL.Turbine.T{i}.RootFairing', source,
-                               users_scene=(scene,), parent=parent) for i in (1, 2)]
+    parent = ID('T1.PitchRoot', users_scene=(scene,))
+    scene.objects = SceneObjects(MeshObject(f'WFRL.Turbine.T{i}.RootFairing', source,
+                                            users_scene=(scene,), parent=parent) for i in (1, 2))
 
     def create(role, model):
         mesh = meshes.new(role)
@@ -115,6 +122,69 @@ def test_root_fitting_rollback_survives_a_deleted_object(monkeypatch, stub_modul
     bindings.rollback()
     assert scene.objects[0].data is source
     assert meshes == [source]
+
+
+def share(scene, *, assembly, model=None):
+    other = ID('Copy')
+    if model is not None:
+        other['wfrl_blade_model'] = model
+    for obj in scene.objects:
+        obj.users_scene = (scene, other)
+        if assembly:
+            obj.parent.users_scene = (scene, other)
+    return other
+
+
+def test_root_fittings_accept_a_linked_scene_copy_but_not_another_use(monkeypatch, stub_module):
+    scene, source, meshes = fittings(monkeypatch, stub_module)
+    other = share(scene, assembly=False)
+    with pytest.raises(ValueError, match='场景归属不符'):
+        blade_root_display.RootFittingBindings(scene, 'rootkink')
+    assert meshes == [source]
+    blade_root_display.refresh(scene, 'nrel5mw')
+    share(scene, assembly=True)
+    bindings = blade_root_display.RootFittingBindings(scene, 'rootkink')
+    bindings.apply()
+    bindings.commit()
+    assert {shared.name for shared in bindings.shared_scenes} == {other.name}
+    assert all(obj.data['wfrl_root_fitting_model'] == 'rootkink' for obj in scene.objects)
+
+
+@pytest.mark.parametrize('model', [None, 'nrel5mw', 'rootkink'])
+def test_root_fitting_refresh_keeps_the_shape_another_scene_shows(monkeypatch, stub_module, model):
+    scene, source, meshes = fittings(monkeypatch, stub_module)
+    share(scene, assembly=True, model=model)
+    if model == 'rootkink':
+        blade_root_display.refresh(scene, 'rootkink')
+        assert source not in meshes
+    else:
+        with pytest.raises(ValueError, match='共用：Copy'):
+            blade_root_display.refresh(scene, 'rootkink')
+        assert meshes == [source] and all(obj.data is source for obj in scene.objects)
+
+
+def test_only_the_scene_whose_shape_shared_fittings_show_may_drive_them(monkeypatch, stub_module):
+    scene, _source, _meshes = fittings(monkeypatch, stub_module)
+    other = share(scene, assembly=False, model='rootkink')
+    other.objects = scene.objects
+    # A scene holding only the fittings is another use of them, not a claim on their shape.
+    assert blade_root_display.scenes_with_other_shape(other) == []
+    for obj in scene.objects:
+        obj.parent.users_scene = obj.users_scene
+    assert blade_root_display.scenes_with_other_shape(scene) == []
+    assert blade_root_display.scenes_with_other_shape(other) == [scene.name]
+    with pytest.raises(ValueError, match='共用：' + scene.name):
+        blade_root_display.require_own_shape(other)
+
+
+def test_rolled_back_fittings_name_no_scene_to_update(monkeypatch, stub_module):
+    scene, _source, _meshes = fittings(monkeypatch, stub_module)
+    share(scene, assembly=True)
+    bindings = blade_root_display.RootFittingBindings(scene, 'rootkink')
+    assert bindings.shared_scenes
+    bindings.apply()
+    bindings.rollback()
+    assert not bindings.shared_scenes
 
 
 @pytest.mark.parametrize('fault', ['bmesh', 'geometry', 'link'])

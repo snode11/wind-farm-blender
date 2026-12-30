@@ -2,7 +2,7 @@
 from array import array
 import hashlib
 
-from .turbine_geometry import MODELS
+from .turbine_geometry import DEFAULT_MODEL, MODELS
 
 
 def mesh_fingerprint(mesh):
@@ -50,6 +50,7 @@ class RootFittingBindings:
         self.created = []
         self.bindings = []
         self.applied = []
+        self.shared_scenes = set()
         pool = {}
         try:
             for obj in scene.objects:
@@ -57,13 +58,19 @@ class RootFittingBindings:
                 if (not obj.name.startswith('WFRL.Turbine.')
                         or role not in ('RootFairing', 'RootFlange', 'PitchSeal')):
                     continue
-                if (obj.type != 'MESH' or obj.library or set(obj.users_scene) != {scene}
-                        or obj.parent is None or not obj.parent.name.endswith('.PitchRoot')):
-                    raise ValueError('叶根展示零件的装配或场景归属不符：' + obj.name)
+                if (obj.type != 'MESH' or obj.parent is None
+                        or not obj.parent.name.endswith('.PitchRoot')):
+                    raise ValueError('叶根展示零件的装配不符：' + obj.name)
                 source = obj.data
                 previous = source.get('wfrl_root_fitting_model', 'nrel5mw')
                 if previous == model:
                     continue
+                # A linked scene copy shares the whole assembly. A scene holding only
+                # the fitting is another use of it.
+                sharing = set(obj.users_scene) - {scene}
+                if obj.library or not sharing.issubset(obj.parent.users_scene):
+                    raise ValueError('叶根展示零件的场景归属不符：' + obj.name)
+                self.shared_scenes |= sharing
                 if (previous not in MODELS or source.library or source.use_fake_user
                         or source.shape_keys or source.animation_data):
                     raise ValueError('叶根展示网格含保留用户或自定义数据：' + obj.name)
@@ -132,6 +139,7 @@ class RootFittingBindings:
             self._release(mesh, verified=True)
         self.created.clear()
         self.bindings.clear()
+        self.shared_scenes.clear()
 
     def commit(self):
         for _obj, source, _mesh, _provenance in self.applied:
@@ -141,7 +149,36 @@ class RootFittingBindings:
         self.bindings.clear()
 
 
+def scenes_with_other_shape(scene, model=None):
+    """Name the scenes sharing this assembly whose saved shape its fittings already show."""
+    model = model or scene.get('wfrl_blade_model', DEFAULT_MODEL)
+    names = set()
+    for name, obj in scene.objects.items():
+        if (not name.startswith('WFRL.Turbine.')
+                or name.rsplit('.', 1)[-1] not in ('RootFairing', 'RootFlange', 'PitchSeal')
+                or obj.type != 'MESH' or obj.parent is None
+                or obj.data.get('wfrl_root_fitting_model', 'nrel5mw') == model):
+            continue
+        assembly = set(obj.parent.users_scene)
+        if scene in assembly:
+            names.update(other.name for other in assembly.intersection(obj.users_scene)
+                         if other != scene and other.get('wfrl_blade_model', DEFAULT_MODEL) != model)
+    return sorted(names)
+
+
+def require_own_shape(scene, model=None):
+    """Refuse a scene that would take shared parts from the scene they already match."""
+    others = scenes_with_other_shape(scene, model)
+    if others:
+        raise ValueError('叶根展示零件与其他外形的场景共用：' + '、'.join(others))
+
+
 def refresh(scene, model):
     bindings = RootFittingBindings(scene, model)
+    try:
+        require_own_shape(scene, model)
+    except ValueError:
+        bindings.rollback()
+        raise
     bindings.apply()
     bindings.commit()

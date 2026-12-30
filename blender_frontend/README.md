@@ -78,7 +78,7 @@
 - `manual_scene.py`、`manual_control.py`、`manual_motion.py`、`manual_pose.py`、`manual_down.py` 与 `panels/manual_control.py`：独立刚性场景、墙钟积分、限速变桨、姿态预设、按机组当前值微调、三机概览、严格姿态 JSON，以及手动场景的 Down 相机、叶片外形与 Down MP4 导出；`manual_dynamics.py` 提供视口实时与导出共用的示意性叶片挥舞弯曲与塔架运动。`manual_pose.py` 只使用标准库，定义 `wfrl.manual-pose.v1` 和角度边界；Blender 操作器先校验所选机组再写入参数、对象与时钟，导入后暂停。文件保存不暂停运行，运动相位以同一墙钟时刻采样；[操作说明](../docs/blender/风机手动控制.md)。
 - `manual_scene_links.py`：`Scene.wfrl_manual_scene` 是由 `bind()`／`resolve()` 实现的 Python 属性。原场景以稳定的手动归属标识（`wfrl_manual_scene_owner`）查找其独立场景，手动场景以 Scene 指针 `wfrl_manual_return_scene` 保存返回目标，避免双向 Scene ID 引用形成依赖环。名称改变不影响查找；候选手动场景须返回到该原场景，复制的原场景不能认领另一原场景的手动模型，归属不明确时不返回目标。`restore()` 在扩展 `load_post` 与手动控制的加载／撤销／重做恢复回调中规范存储关联；缺少标识的保存文件仅通过唯一返回关系恢复关联，显式解除的关联保持断开。
 - `live_stream.py` 与 `live_stream_view.py`：现场视频分屏。`live_stream.py` 校验流地址并以 FFmpeg 子进程解码为固定尺寸 RGBA 帧，只保留最新一帧，按完整帧的单调时钟判断停滞，收回直播帧率并在回收解码器后重连；`live_stream_view.py` 只切换并分割发起调用的 3D 视图，形成左侧手动场景 Down 相机与右侧图像编辑器，其他视口的相机、取景和绘制设置保持。缺少可用的调用视图时报告错误，不选择其他视口。启动前保存调用视图；Down 切换、分屏、解码器或绘制／计时器启动失败时回收已取得的分屏和资源，恢复原相机、透视／正交模式、视图矩阵、位置、旋转、距离、相机缩放偏移、裁剪、着色、叠加层与侧栏状态。图像编辑器以绘制回调显示最新帧，标题栏提供关闭按钮。每个 Blender 进程一个会话。停止、关闭右侧区域、加载文件或停用扩展时释放纹理并在后台结束 FFmpeg，确认进程及读取线程退出后释放占用。Blender 正常退出时回收仍由直播模块持有的 FFmpeg 进程。离开原布局也会停止拉流，返回时按布局标记收回直播区域。布局标记可随 `.blend` 重开。操作器为 `wfrl.live_stream_start`／`wfrl.live_stream_stop`。
-- `blade_root_display.py`：回放外形对应的叶根展示附件事务，`mesh_fingerprint()` 为叶根附件计算网格几何指纹。叶片切换失败时恢复接头，保留原材质及用户数据；不改写运动、载荷或测量资源。
+- `blade_root_display.py`：回放外形对应的叶根展示附件事务，`mesh_fingerprint()` 为叶根附件计算网格几何指纹。叶片切换失败时恢复接头，保留原材质及用户数据；不改写运动、载荷或测量资源。关联复制的场景共用整套装配，正在回放的场景切换外形时，共用场景的外形设置随之更新。只链接了接头的其他场景视为外部使用，切换会被拒绝。载入文件时，共用接头已符合某个场景的外形设置，就不会被设置不同的另一场景改动，提示只出现在后者。后者也不会先于前者接管共用风机的回放，结果与场景名称的排序无关。
 - `panels/farm_replay.py` 提供共享播放、单步、复位及功能页。普通三机回放提供进度定位，统一重建对照隐藏进度滑块。净空页提供各机 Down 和机舱相机，工具页的「机组、视角与云台」提供完整视角控制。切换视角保留回放时刻。T1 左右分屏在切换机组前保存相机及可见性。若异步取景失败，布局任务按原分区还原视口，并在发起窗口恢复场景相机及机组的视口和渲染可见性。
 - `split_reconstruction.py`、`split_reconstruction_timing.py`、`split_reconstruction_ui.py`：保存分屏生命周期、完整风机显示、独立视口、固定采样映射、统一入口、模式切换及左下角状态说明；底层样本步进工具保留，统一侧栏使用单帧步进。规范资源为 `assets/examples/mappo_reconstruction_split.blend`。
 - `split_mappo_texture.py` 与 `assets/blade_recon_mappo_tex/`：同源纹理同步回放，使用 T1Down、NacelleT1、RoofUp 的 601 个保存状态及动态标定生成三张固定 RGBA 图集，共用 MAPPO 的 60 Hz 时间轴。`split_texture_settings.py` 保存同源纹理的显示选择并在失败切换时回滚状态。来源、模型等价和安装边界见[发布状态与验证范围](../docs/blender/发布状态与验证范围.md)。
@@ -268,15 +268,17 @@
 | `segment_boundary` | 各行只采样该输出帧所属段的划过。 |
 | `pose_reference`、`tip_px` | 姿态取采到的最上方叶片截面的读出时刻，叶尖坐标取该截面裁切前的左端点。 |
 
+逐帧标注在渲染第一帧之前写入临时目录并核对帧数，出错时不渲染，已有的同名输出保持不变。渲染完成后，标注与视频或图片一起发布。
+
 | 逐帧标注 | 含义 |
 | --- | --- |
 | `visible` | 该帧的全局快门或逐行读出是否采到叶片轮廓。采到的轮廓也可能完全在输出画框外。 |
 | `tip_px` | 渲染所用轮廓最上方截面的左端点，含横向摆动与爬升，四舍五入至 0.01 px，可在画外。`climb_px` 单列该姿态的纵向爬升，向下为正。 |
 | `blade_bbox_px` | 同一渲染轮廓与输出画框相交部分的 `[x0, y0, x1, y1]`。卷帘按行裁切各条带，结果向外取整至 0.01 px。右、下边界可取输出宽、高。轮廓与画框没有交集时省略。 |
 
-主机测试覆盖轮廓与计划、像素标注与录制、灯光预设、雨雪投影速度与快门、水滴轨迹、18% 灰噪声与读出底噪，并将卷帘条带与每行时刻独立求得的轮廓比对。导出用例检查两种入口的格式冲突、同格式替换、部分写入回滚和恢复受阻时的备份。[计划测试](tests/test_down_synth_plan.py) · [标注与录制测试](tests/test_down_synth_labels.py) · [预设与降水测试](tests/test_down_synth_light.py) · [天气与曝光测试](tests/test_down_synth_weather.py) · [感测器噪声测试](tests/test_down_synth_post.py) · [卷帘与种子测试](tests/test_down_synth_shutter.py) · [导出发布与回滚测试](tests/test_down_synth_export.py)
+主机测试覆盖轮廓与计划、像素标注与录制、灯光预设、雨雪投影速度与快门、水滴轨迹、18% 灰噪声与读出底噪，并将卷帘条带与每行时刻独立求得的轮廓比对。导出用例检查标注错误在渲染前报告、两种入口的格式冲突、同格式替换、部分写入回滚和恢复受阻时的备份。[计划测试](tests/test_down_synth_plan.py) · [标注与录制测试](tests/test_down_synth_labels.py) · [预设与降水测试](tests/test_down_synth_light.py) · [天气与曝光测试](tests/test_down_synth_weather.py) · [感测器噪声测试](tests/test_down_synth_post.py) · [卷帘与种子测试](tests/test_down_synth_shutter.py) · [导出发布与回滚测试](tests/test_down_synth_export.py)
 
-Blender 后台回归比对实际网格顶点与 JSON 投影，检查成像预设与补光、MP4／PNG 输出、录制分段、序列化异常收尾和载入文件停止录制。界面回归检查无效场景的保留、重建与共享数据、图片适配与刷新、程序纹理回收、录制面板、场景改名后的快照归属和跨段曝光采样。[渲染与导出回归](tests/blender/down_synth_regression.py) · [界面与曝光回归](tests/blender/down_synth_ui_regression.py)
+Blender 后台回归比对实际网格顶点与 JSON 投影，检查成像预设与补光、MP4／PNG 输出、录制分段、标注异常与发布异常的收尾和载入文件停止录制。界面回归检查无效场景的保留、重建与共享数据、图片适配与刷新、程序纹理回收、录制面板、场景改名后的快照归属和跨段曝光采样。[渲染与导出回归](tests/blender/down_synth_regression.py) · [界面与曝光回归](tests/blender/down_synth_ui_regression.py)
 
 成像回归读取灰阶、色块、黑白边缘与文字，核对光学模糊随输出宽度的变化、暗角、调色、噪声统计和 OSD，并比对录制第二段指定帧的动画与单帧像素。照明与天气回归测量补光衰减、雾与红外受光、雨雪曝光长度及镜头水滴，并在 20 ms 卷帘下比对叶片边缘有无水滴的像素。卷帘回归测量跨行位移、叶尖与边界框、跨段读出和不同种子的噪声与雾纹。[成像像素回归](tests/blender/down_synth_look_regression.py) · [照明像素回归](tests/blender/down_synth_light_regression.py) · [天气像素回归](tests/blender/down_synth_weather_regression.py) · [卷帘与种子像素回归](tests/blender/down_synth_shutter_regression.py)
 

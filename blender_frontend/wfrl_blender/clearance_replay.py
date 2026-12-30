@@ -266,7 +266,11 @@ def on_load(_):
     _END_REQUEST = None
     _READERS.clear()
     import bpy
-    for scene in bpy.data.scenes:
+    from .blade_root_display import scenes_with_other_shape
+    # One scene drives shared turbines. A scene that asks for another shape than they show waits.
+    scenes = sorted(bpy.data.scenes, key=lambda scene: scene.get('wfrl_scene_kind') == 'clearance_replay'
+                    and bool(scenes_with_other_shape(scene)))
+    for scene in scenes:
         if scene.get('wfrl_scene_kind') == 'clearance_replay':
             demo = scene.get('wfrl_clearance_demo', 'normal')
             frame = scene.frame_current

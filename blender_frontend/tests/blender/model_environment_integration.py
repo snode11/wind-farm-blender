@@ -139,6 +139,30 @@ try:
         check_replay_fittings(source, model)
         assert source.frame_current == 151
         assert mesh_digest(source.objects['WFRL.Terrain'].data) == terrain_digest
+    print('CHECK linked scene copy', flush=True)
+    linked = source.copy()
+    linked.name, linked.use_fake_user = 'Linked replay copy', True
+    for model in ('nrel5mw', 'rootkink'):
+        source.wfrl_blade_model = model
+        check_replay_fittings(source, model)
+        assert not source['wfrl_blade_model_error'] and linked.wfrl_blade_model == model
+    # A refused switch leaves both scenes on the shape they show, and a completed one clears the copy's notice.
+    attempts.clear()
+    linked['wfrl_blade_model_error'] = 'Notice from an earlier load'
+    with patch.object(farm_flex, 'attach', reject_attachment):
+        source.wfrl_blade_model = 'nrel5mw'
+    assert len(attempts) == 2 and source.wfrl_blade_model == linked.wfrl_blade_model == 'rootkink'
+    assert linked['wfrl_blade_model_error'] == 'Notice from an earlier load'
+    check_replay_fittings(source, 'rootkink')
+    for model in ('nrel5mw', 'rootkink'):
+        source.wfrl_blade_model = model
+        assert linked.wfrl_blade_model == model and 'wfrl_blade_model_error' not in linked
+    # The copy asks for another shape than the one both scenes show, and the file holds an old notice.
+    # Its name sorts first, so it is also restored first.
+    linked['wfrl_blade_model'] = 'nrel5mw'
+    linked.name = 'A linked replay copy'
+    assert bpy.data.scenes[0] == linked
+    source['wfrl_blade_model_error'] = 'Notice from an earlier session'
     saved = OUT / 'integrated-models.blend'
     print('CHECK save and reopen', flush=True)
     # A copy of the source scene does not claim its manual scene; a legacy Scene pointer
@@ -152,6 +176,10 @@ try:
     source = bpy.data.scenes['Integrated replay source']
     manual = bpy.data.scenes['Integrated manual model']
     check_replay_fittings(source, 'rootkink')
+    linked = bpy.data.scenes['A linked replay copy']
+    assert bpy.data.scenes[0] == linked
+    assert farm_flex.active_for(source).model == 'rootkink' and farm_flex.active_for(linked) is None
+    assert not source.get('wfrl_blade_model_error') and source.name in linked['wfrl_blade_model_error']
     assert manual_control.validate_scene(manual)[0]
     assert source.wfrl_manual_scene == manual and manual.wfrl_manual_return_scene == source
     assert 'wfrl_manual_scene' not in source
@@ -161,7 +189,7 @@ try:
     result = dict(status='PASS', addon_file=addon.__file__, blender=bpy.app.version_string,
                   independent_materials_and_meshes=True,
                   independent_flexible_meshes=True, replay_root_fittings_follow_model=True,
-                  replay_root_rollback_and_edited_shared_protection=True,
+                  replay_root_rollback_and_edited_shared_protection=True, linked_scene_copy_fittings=True,
                   source_scene_copy_does_not_claim_manual=True, saved_scene_link_restore=True,
                   source_pose_cameras_environment_preserved=True,
                   saved_reopen=True, formal_assets_unchanged=len(asset_hashes),

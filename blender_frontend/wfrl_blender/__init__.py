@@ -175,6 +175,9 @@ def _update_blade_model(scene, context=None):
      scene.sync_mode, scene.use_preview_range) = clock
     scene.frame_set(frame, subframe=subframe)
     fittings.commit()
+    for other in fittings.shared_scenes:
+        other['wfrl_blade_model'] = chosen
+        other.pop('wfrl_blade_model_error', None)
     _resample_x100(scene)
 
 
@@ -203,6 +206,7 @@ def _on_load(_unused):
     for scene in bpy.data.scenes:
         cameras.clear_viewport_masks(scene)
         scene.pop('wfrl_home_load_error', None)
+        scene.pop('wfrl_blade_model_error', None)
         if scene.objects:
             refresh_saved_surface_style(scene)
             if scene.get('wfrl_scene_kind') in {'clearance_replay', 'demo'}:

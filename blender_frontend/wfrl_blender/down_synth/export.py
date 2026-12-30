@@ -6,7 +6,8 @@ frame passes through the ``frame_change_pre`` handler of :mod:`scene`. The
 window manager progress shows the rendered frame count. MP4 goes to a temporary
 prefix and is moved to the chosen path when the render completes. A JSON
 sidecar next to the output records the schedule, the imaging settings and the
-per-frame blade state in output pixels.
+per-frame blade state in output pixels. It is written to the temporary folder
+before the first frame renders, so an annotation error costs no render time.
 """
 from contextlib import contextmanager
 import json
@@ -217,6 +218,12 @@ def _write_sidecar(path, sidecar):
             raise RuntimeError(f'逐帧标注只有 {count} 条，计划需要 {expected} 帧')
 
 
+def _stage_sidecar(job):
+    staged = Path(job['temp']) / 'sidecar.json'
+    _write_sidecar(staged, job['sidecar'])
+    job['staged_sidecar'] = staged
+
+
 def _finish_outputs(job):
     path, output = Path(job['sidecar_path']), Path(job['output'])
     media = _media_outputs(job)
@@ -231,7 +238,8 @@ def _finish_outputs(job):
     try:
         _check_output_format(path, job['format'])
         staged_json = backup_dir / 'sidecar.tmp'
-        _write_sidecar(staged_json, job['sidecar'])
+        # The render folder can be on another filesystem; the final rename needs a neighbour.
+        shutil.copyfile(job['staged_sidecar'], staged_json)
         if job['format'] == 'MP4':
             previous = [output]
         else:
@@ -354,6 +362,7 @@ def _job(scene, filepath, fmt, summary=''):
 
 
 def _render(context, scene):
+    _stage_sidecar(_JOB)
     window_manager = context.window_manager
     if window_manager is not None and not bpy.app.background:
         window_manager.progress_begin(0, scene.frame_end - scene.frame_start + 1)

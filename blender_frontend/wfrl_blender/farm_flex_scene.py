@@ -487,7 +487,7 @@ def on_load_pre(_unused):
 
 def attach(scene,path,*,_package=None):
     import bpy
-    from . import tip_tracking
+    from . import blade_root_display, tip_tracking
     replacing = False
     retained = _farm._MeshBindings()
     handler_state = []
@@ -517,6 +517,8 @@ def attach(scene,path,*,_package=None):
                 continue
             if other.scene != scene and any(obj in scene.objects.values() for obj, *_ in other.blades):
                 raise ValueError('FarmFlex objects are already driven by scene: ' + other.scene.name)
+        # The blades follow this scene's shape, so its shared root fittings must match it.
+        blade_root_display.require_own_shape(scene)
         previous = _farm.active_for(scene)
         if previous is not None:
             # Restoring the outgoing pose must not write into externally shared

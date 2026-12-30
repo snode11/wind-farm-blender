@@ -292,7 +292,8 @@ assert (scene.render.resolution_x, scene.render.resolution_y) == (2688, 1520)
 assert settings.sequence == '4' and scene.frame_end == synth.current_plan(scene)['frames']
 results['recording'] = dict(frames=rec['frames'], segments=len(rec['segments']))
 
-# A JSON serialization error after rendering releases both export paths and restores the recording settings.
+# An annotation error before the first frame and a publication error after the last one both release the
+# export and restore the recording settings.
 settings.fps, settings.passes = 1, 1
 recorder.start_recording(scene)
 recorder.stop_recording(scene)
@@ -300,28 +301,38 @@ settings.gain = .75
 saved_settings = synth.settings_dict(settings)
 saved_plan = scene[synth.PLAN_KEY]
 saved_filepath = scene.render.filepath
-finish_outputs = export._finish_outputs
+stage_sidecar = export._stage_sidecar
 failed_dirs = []
 
 
 def unserializable_sidecar(job):
-    assert export.busy() and export._on_render_post in bpy.app.handlers.render_post
+    assert export.busy() and not job.get('rendered')
     failed_dirs.append(Path(job['temp']))
     job['sidecar']['invalid'] = object()
-    finish_outputs(job)
+    stage_sidecar(job)
 
 
-with patch.object(export, '_finish_outputs', unserializable_sidecar), patch.dict(export.EXPORT_SIZES, tiny=(64, 36)):
+def refused_publication(job):
+    assert export.busy() and export._on_render_post in bpy.app.handlers.render_post
+    assert job['rendered'] == job['sidecar']['frames'] and job['staged_sidecar'].is_file()
+    failed_dirs.append(Path(job['temp']))
+    raise OSError('publication refused')
+
+
+for fault, replacement, message in (('_stage_sidecar', unserializable_sidecar, 'not JSON serializable'),
+                                    ('_finish_outputs', refused_publication, 'publication refused')):
     for name, submit in (('plain', export.start), ('recorded', recorder.export_recording)):
         target = OUT / f'failed_{name}.mp4'
-        ok, error = submit(bpy.context, scene, str(target), 'MP4', 'tiny')
-        assert not ok and 'not JSON serializable' in error, error
+        with patch.object(export, fault, replacement), patch.dict(export.EXPORT_SIZES, tiny=(64, 36)):
+            ok, error = submit(bpy.context, scene, str(target), 'MP4', 'tiny')
+        assert not ok and message in error, error
         assert not export.busy() and export._on_render_post not in bpy.app.handlers.render_post
         assert not failed_dirs[-1].exists() and not target.exists() and not target.with_suffix('.json').exists()
         assert scene.render.filepath == saved_filepath and not scene['wfrl_down_synth_export_ok']
         assert (scene.render.resolution_x, scene.render.resolution_y) == (2688, 1520)
         assert saved_settings == synth.settings_dict(settings) and saved_plan == scene[synth.PLAN_KEY]
-results['serialization_failures_cleaned'] = len(failed_dirs)
+assert len(failed_dirs) == 4
+results['export_failures_cleaned'] = len(failed_dirs)
 
 # A file with the same scene name starts with an idle recorder, including after the handler is registered twice.
 recorder.register()

@@ -459,6 +459,7 @@ def test_pause_background_never_calls_window_operator(monkeypatch):
 
 def test_standalone_replay_restores_saved_fractional_frame(monkeypatch):
     class SavedScene(dict):
+        objects = {}
         frame_current = 61
         frame_subframe = .375
         wfrl_clearance_normal_path = '/fixture/normal'
@@ -480,6 +481,29 @@ def test_standalone_replay_restores_saved_fractional_frame(monkeypatch):
     assert (scene.frame_current, scene.frame_subframe) == (61, .375)
 
 
+@pytest.mark.parametrize('copy_first', [False, True])
+def test_scene_matching_the_shared_shape_is_restored_first(monkeypatch, copy_first):
+    from wfrl_blender import blade_root_display
+
+    class SavedScene(dict):
+        frame_current, frame_subframe = 1, 0.
+
+        def frame_set(self, frame, *, subframe=0.):
+            pass
+
+    source, linked = (SavedScene(wfrl_scene_kind='clearance_replay', role=role) for role in ('source', 'copy'))
+    monkeypatch.setitem(sys.modules, 'bpy', SimpleNamespace(
+        data=SimpleNamespace(scenes=[linked, source] if copy_first else [source, linked]),
+        path=SimpleNamespace(abspath=str)))
+    monkeypatch.setattr(clearance_replay, '_READERS', {})
+    monkeypatch.setattr(blade_root_display, 'scenes_with_other_shape',
+                        lambda scene: ['source'] if scene is linked else [])
+    restored = []
+    monkeypatch.setattr(clearance_replay, 'load', lambda scene, *args, **kwargs: restored.append(scene['role']))
+    clearance_replay.on_load(None)
+    assert restored == ['source', 'copy']
+
+
 @pytest.mark.parametrize('timebase,fps,base,expected', [
     (90., 30, 1., 117.325), (60., 30, 1., 117.4875), (None, 30, 1., 117.975),
     (90., 24, 1.001, 117.325), (60., 24, 1.001, 117.4875), (None, 24, 1.001, 118.21996875),
@@ -489,6 +513,7 @@ def test_farm_file_reopen_preserves_saved_clock_output_and_preview(
     from wfrl_blender import runtime
 
     class SavedScene(dict):
+        objects = {}
         render = SimpleNamespace(fps=24, fps_base=1.001)
         frame_start, frame_end, frame_step = 11, 101, 2
         frame_preview_start, frame_preview_end = 21, 81
