@@ -32,18 +32,45 @@ except ImportError:
     from raster import render_textured
 
 
-def true_state(t, rpm=12.1, pitch=(0.0, 0.0, 0.0), flap_mean=3.5, imb=(0.0, 0.0, 0.0), spin=1):
-    """一组物理合理的状态：额定转速，挥舞 = 平均推力弯曲 + 风切变 1P，摆振 = 重力 1P。"""
+def true_state(t, rpm=12.1, pitch=(0.0, 0.0, 0.0), flap_mean=3.5, imb=(0.0, 0.0, 0.0), spin=1,
+               *, psi0=0.0, flap_1p=0.35, flap_phase_deg=0.0, edge_1p=0.30, flap2_1p=0.15,
+               pitch_flap_gain=0.0, gust_terms=()):
+    """一组物理合理的状态：额定转速，挥舞 = 平均推力弯曲 + 风切变 1P (+ 可选变桨耦合与低频湍流)，摆振 = 重力 1P。"""
     s = np.zeros(N_STATE)
-    psi = (spin * rpm * 6.0 * t) % 360.0
+    psi = (psi0 + spin * rpm * 6.0 * t) % 360.0
     s[0] = psi
+    pitch_arr = np.asarray(pitch, float)
+    mean_pitch = float(np.mean(pitch_arr))
+    gust = sum(amp * math.sin(2.0 * math.pi * freq * t + phase) for amp, freq, phase in gust_terms)
+    shear_phase = math.radians(flap_phase_deg)
     for b in range(3):
         pb = math.radians(psi + 120 * b)
-        s[1 + b] = pitch[b]
-        s[4 + b] = flap_mean + imb[b] + 0.35 * math.cos(pb)       # 上方风大 → 朝上时弯得多
-        s[7 + b] = 0.30 * spin * math.sin(pb)                     # 重力摆振随转向变号                            # 叶片水平时重力摆振最大
-        s[10 + b] = 0.15 * math.cos(pb)
+        coupled_flap = pitch_flap_gain * (float(pitch_arr[b]) - mean_pitch)
+        s[1 + b] = pitch_arr[b]
+        s[4 + b] = flap_mean + gust + imb[b] + coupled_flap + flap_1p * math.cos(pb - shear_phase)
+        s[7 + b] = edge_1p * spin * math.sin(pb)                     # 重力摆振随转向变号，叶片水平时最大
+        s[10 + b] = flap2_1p * math.cos(pb - shear_phase)
     return s
+
+
+def sample_wind_condition(seed, *, rpm=None, psi0=None, flap_mean=None, flap_1p=None,
+                          edge_1p=None, flap2_1p=None):
+    """由独立子随机数流采样一段运行风况，避免改变 --seed 时仅改变画面噪声而叶片运动完全相同。"""
+    wrng = np.random.default_rng([int(seed), 2027])
+    gust_terms = [
+        [float(wrng.uniform(0.06, 0.18)), float(wrng.uniform(0.05, 0.13)), float(wrng.uniform(0.0, 2.0 * math.pi))],
+        [float(wrng.uniform(0.04, 0.12)), float(wrng.uniform(0.14, 0.24)), float(wrng.uniform(0.0, 2.0 * math.pi))],
+    ]
+    return {
+        'rpm': float(wrng.uniform(8.5, 12.5)) if rpm is None else float(rpm),
+        'psi0': float(wrng.uniform(0.0, 360.0)) if psi0 is None else float(psi0),
+        'flap_mean': float(wrng.uniform(2.2, 5.0)) if flap_mean is None else float(flap_mean),
+        'flap_1p': float(wrng.uniform(0.15, 0.65)) if flap_1p is None else float(flap_1p),
+        'flap_phase_deg': float(wrng.uniform(-18.0, 18.0)),
+        'edge_1p': float(wrng.uniform(0.24, 0.36)) if edge_1p is None else float(edge_1p),
+        'flap2_1p': float(wrng.uniform(0.08, 0.22)) if flap2_1p is None else float(flap2_1p),
+        'gust_terms': gust_terms,
+    }
 
 
 def render(cam, rotor, state, faces, light, rng=None, noise=2.0):
@@ -191,6 +218,24 @@ def render_exposure(cam, rotor, state_at, t, faces, atlas, albedo, height, light
     return acc / k, mm
 
 
+def render_plain_exposure(cam, rotor, state_at, t, faces, light, exposure_s, rng=None, noise=2.0, rpm=12.1):
+    """非纹理模式下的曝光积分(运动模糊)，用于成像退化对照实验。"""
+    if exposure_s <= 0:
+        return render(cam, rotor, state_at(t), faces, light, rng, noise=noise)
+    tip_px = rpm * 2 * math.pi / 60 * rotor.cfg.tip_radius_m * exposure_s * cam.K[0, 0] / 40.0
+    k = int(min(16, max(2, math.ceil(tip_px * 1.5))))
+    acc, mm = None, None
+    for j in range(k):
+        tj = t + exposure_s * ((j + 0.5) / k - 0.5)
+        img, m = render(cam, rotor, state_at(tj), faces, light, rng=None, noise=0.0)
+        acc = img.astype(np.float32) if acc is None else acc + img.astype(np.float32)
+        mm = m if mm is None else np.maximum(mm, m)
+    out = acc / k
+    if rng is not None and noise > 0:
+        out += rng.normal(0, noise, out.shape).astype(np.float32)
+    return np.clip(out, 0, 255).astype(np.uint8), mm
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default='data/synth')
@@ -202,8 +247,17 @@ def main():
     ap.add_argument('--pitch-down', type=float, default=45.0)
     ap.add_argument('--pitch', type=float, nargs=3, default=[2.0, 2.0, 2.0])
     ap.add_argument('--imb', type=float, nargs=3, default=[0.6, 0.0, 0.0],
-                    help='逐叶片额外挥舞(米)，模拟气动不平衡')
+                    help='逐叶片额外挥舞(米)，模拟气动不平衡；正常组须显式传 --imb 0 0 0')
     ap.add_argument('--seed', type=int, default=0)
+    ap.add_argument('--random-wind', action='store_true',
+                    help='按 --seed 随机采样转速、起始方位角、平均挥舞、风切变幅值/相位及低频湍流波动')
+    ap.add_argument('--rpm', type=float, default=None, help='叶轮转速(rpm)；未指定时默认 12.1 或由 --random-wind 采样')
+    ap.add_argument('--psi0', type=float, default=None, help='初始方位角(度)；未指定时默认 0 或由 --random-wind 采样')
+    ap.add_argument('--flap-mean', type=float, default=None, help='平均一阶挥舞(米)；未指定时默认 3.5 或由 --random-wind 采样')
+    ap.add_argument('--flap-1p', type=float, default=None, help='一阶挥舞 1P 幅值(米)；未指定时默认 0.35 或由 --random-wind 采样')
+    ap.add_argument('--pitch-flap-gain', type=float, default=0.0,
+                    help='单叶相对变桨耦合到平均挥舞的增益(m/deg)，默认 0 为纯几何解耦，顺桨减载典型值约 -0.35')
+    ap.add_argument('--noise', type=float, default=2.0, help='图像高斯噪声标准差(灰度级)，默认 2.0')
     ap.add_argument('--spin', type=int, default=1, choices=[1, -1], help='转向，见 model.TurbineConfig.spin')
     ap.add_argument('--write-masks', action='store_true',
                     help='同时写真值掩码(仅调试/评分用，重建默认不读)')
@@ -224,8 +278,29 @@ def main():
     light = np.array([0.3, -0.5, 0.8]); light /= np.linalg.norm(light)
     rng = np.random.default_rng(args.seed)
 
+    if args.random_wind:
+        wind = sample_wind_condition(
+            args.seed, rpm=args.rpm, psi0=args.psi0,
+            flap_mean=args.flap_mean, flap_1p=args.flap_1p)
+    else:
+        wind = {
+            'rpm': 12.1 if args.rpm is None else float(args.rpm),
+            'psi0': 0.0 if args.psi0 is None else float(args.psi0),
+            'flap_mean': 3.5 if args.flap_mean is None else float(args.flap_mean),
+            'flap_1p': 0.35 if args.flap_1p is None else float(args.flap_1p),
+            'flap_phase_deg': 0.0,
+            'edge_1p': 0.30,
+            'flap2_1p': 0.15,
+            'gust_terms': [],
+        }
+
     def state_at(t):
-        return true_state(t, pitch=args.pitch, imb=args.imb, spin=args.spin)
+        return true_state(
+            t, rpm=wind['rpm'], pitch=args.pitch, flap_mean=wind['flap_mean'],
+            imb=args.imb, spin=args.spin, psi0=wind['psi0'], flap_1p=wind['flap_1p'],
+            flap_phase_deg=wind['flap_phase_deg'], edge_1p=wind['edge_1p'],
+            flap2_1p=wind['flap2_1p'], pitch_flap_gain=args.pitch_flap_gain,
+            gust_terms=wind['gust_terms'])
 
     if args.texture:
         atlas = Atlas(rotor.tpl)
@@ -256,11 +331,14 @@ def main():
             for c in cams_s:
                 if args.texture:
                     img, m = render_exposure(c, rotor, state_at, t, faces, atlas, albedo, height, light,
-                                             args.exposure_ms / 1000.0)
-                    img = img + rng.normal(0, 2.0, img.shape).astype(np.float32)
+                                             args.exposure_ms / 1000.0, rpm=wind['rpm'])
+                    if args.noise > 0:
+                        img = img + rng.normal(0, args.noise, img.shape).astype(np.float32)
                     img = np.clip(img, 0, 255).astype(np.uint8)
                 else:
-                    img, m = render(c, rotor, s, faces, light, rng)
+                    img, m = render_plain_exposure(c, rotor, state_at, t, faces, light,
+                                                   args.exposure_ms / 1000.0, rng=rng,
+                                                   noise=args.noise, rpm=wind['rpm'])
                 if args.png:
                     path = os.path.join(args.out, c.name, '%06d.png' % k)
                     if not cv2.imwrite(path, img):
@@ -276,7 +354,21 @@ def main():
     save_json(os.path.join(args.out, 'cameras.json'),
               {'turbine': cfg.to_dict(), 'fps': args.fps,
                'cameras': [c.to_dict() for c in cams_s]})
-    tr = {'note': '仅评分使用，重建器不读', 'turbine': cfg.to_dict(), 'frames': truth}
+    tr = {
+        'note': '仅评分使用，重建器不读',
+        'turbine': cfg.to_dict(),
+        'wind_condition': {
+            **wind,
+            'random_wind': bool(args.random_wind),
+            'seed': int(args.seed),
+            'pitch': [float(v) for v in args.pitch],
+            'imb': [float(v) for v in args.imb],
+            'pitch_flap_gain': float(args.pitch_flap_gain),
+            'noise': float(args.noise),
+            'exposure_ms': float(args.exposure_ms),
+        },
+        'frames': truth,
+    }
     if args.texture:
         tr['atlas'] = atlas.meta()
         tr['defects'] = DEFECTS

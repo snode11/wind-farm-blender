@@ -50,7 +50,7 @@ texture/blade{1,2,3}_tex.png：每片叶片一张纹理图 → blender_view.py -
 | `preview.py` | 不依赖 Blender 的三维预览视频 |
 | `blender_view.py` | Blender 中逐帧播放重建结果，可叠加真值线框 |
 | `blender_export_cameras.py` | 从 Blender 场景导出 `cameras.json`，并换算到机组坐标系 |
-| `synth.py` | 生成三路合成视频，状态真值写入 `truth.json`。`--texture` 将缺陷描述写入同一 JSON，将反照率和高度图写入 `truth_texture.npz`。这些文件供独立评分使用 |
+| `synth.py` | 生成三路合成视频，状态与运行风况真值写入 `truth.json`。支持 `--random-wind` 随机采样独立风况、`--pitch-flap-gain` 变桨—挥舞耦合以及 `--exposure-ms` 运动模糊；`--texture` 另将缺陷描述写入同一 JSON，将反照率和高度图写入 `truth_texture.npz`。这些文件供独立评分使用 |
 | `run.py` | 从仓库根目录调用外部 Python 环境的统一入口 |
 | `input_adapter.py` / `input_bundle.py` | 静态与动态输入的统一帧、时钟和相机合同；动态清单由 `input_bundle.py` 严格校验 |
 | `surface_geometry.py` / `window_surface_fit.py` | 固定材料坐标绑定，以及多帧共享材料坐标的离线窗口联合拟合研究 |
