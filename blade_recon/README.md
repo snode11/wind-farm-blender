@@ -102,6 +102,29 @@ blender --python blender_view.py -- --recon <输出目录>/recon.json \
 静态轮廓输入的 YOLO 掩码按 `<masks>/C1/000000.png …` 存放，每帧一张与原图同尺寸的灰度 PNG。读入阈值为 127，二值图用 0 表示背景、255 表示叶片，可合并全部叶片。材料点对应另需核验固定 blade/face/bary 的可见性及同实例描述子支持。
 静态输入使用外部掩码时，重建与纹理命令都须用 `--masks` 指向同一组文件。使用自动分割时，两条命令采用相同极性，默认 `dark`，叶片比天空亮时均选 `--polarity bright`。动态包从清单读取逐帧掩码。
 
+### 合成数据参数
+
+`synth.py` 生成参数化的合成叶片运动与灰度成像，**不是气弹仿真**。显式传入的运动参数优先于 `--random-wind` 的随机采样，实际生效的参数统一写入 `truth.json` 的 `wind_condition`（包含 `rpm`、`psi0`、`flap_mean`、`flap_1p`、`flap_phase_deg`、`edge_1p`、`flap2_1p`、`gust_terms`、`random_wind`、`seed`、`pitch`、`imb`、`pitch_flap_gain`、`noise` 和 `exposure_ms`）。
+
+- `--random-wind`：布尔开关，默认关闭（`False`）。启用时按 `--seed` 的独立子随机数流采样转速（8.5–12.5 rpm）、初始方位角（0°–360°）、平均一阶挥舞（2.2–5.0 m）、一阶挥舞 1P 幅值（0.15–0.65 m）、风切变相位（−18° 至 18°）、一阶摆振 1P 幅值（0.24–0.36 m，关闭时固定 0.30 m）、二阶挥舞 1P 幅值（0.08–0.22 m，关闭时固定 0.15 m）及两项低频正弦波动（`gust_terms`）。
+- `--rpm`：叶轮转速，单位 `rpm`。未指定（`None`）时默认 `12.1` rpm，启用 `--random-wind` 时随机采样；显式给出时覆盖随机采样。
+- `--psi0`：初始方位角，单位 `°`。未指定（`None`）时默认 `0.0°`，启用 `--random-wind` 时随机采样；显式给出时覆盖随机采样。
+- `--flap-mean`：平均一阶挥舞，单位 `m`。未指定（`None`）时默认 `3.5` m，启用 `--random-wind` 时随机采样；显式给出时覆盖随机采样。
+- `--flap-1p`：一阶挥舞 1P 幅值，单位 `m`。未指定（`None`）时默认 `0.35` m，启用 `--random-wind` 时随机采样；显式给出时覆盖随机采样。
+- `--pitch-flap-gain`：单叶桨距相对三叶均值的差值耦合到一阶挥舞的增益，单位 `m/°`（代码注释 `m/deg`），默认 `0.0`（纯几何解耦）。
+- `--noise`：图像高斯噪声标准差，单位为灰度级（0–255），默认 `2.0`；为 0 时不叠加高斯噪声。
+- `--exposure-ms`：单帧曝光时间，单位 `ms`，默认 `0.0`（瞬时采样，无运动模糊）；大于 0 时按叶尖像面位移取 2–16 个子帧做曝光平均（`--texture` 模式另在 `truth.json` 顶层记录 `exposure_ms`）。
+
+浮点参数须为有限值，`--fps` 和 `--scale` 须大于 0，`--seconds`、`--rpm`、`--noise`、`--exposure-ms`、`--seed` 和 `--frames` 的帧号不得为负。`--seconds 0` 不渲染视频帧，仍写出相机参数和真值文件。参数无效时以退出码 2 结束，不创建输出目录。
+
+从 `blade_recon/` 执行的合成示例（使用新的输出目录）：
+
+```bash
+python synth.py --out data/new_synth_wind --seconds 20 --fps 10 --scale 0.25 \
+  --seed 7 --random-wind --rpm 10.5 --pitch 2 3.5 2 --imb 0 0 0 \
+  --pitch-flap-gain -0.35 --noise 3.0 --exposure-ms 1.0
+```
+
 ### 轮廓与隐藏叶片选项
 
 `recon.py` 的前两次有效图像求解默认各评估最多 150 次（`--initial-max-nfev`），后续跟踪和亚像素精修每次默认最多 240 次（`--tracking-max-nfev`）。达到上限不代表收敛。
@@ -171,6 +194,35 @@ blade_recon/.venv-trial/bin/python scripts/reconstruction/refine_window.py \
 `solver_manifest.json` 记录各窗的求解和保留范围、耗时及收敛状态。`recon.json` 保存拼接后的状态，帧内的 `cost` 和 `nfev` 属于所在窗口。未收敛窗口的保留帧标为 `window_not_converged`，观测秩为零的帧也无效。无效帧仍输出，`observed_sections` 全为假。窗口求解不计算状态标准差，整体运行完成不保证每窗收敛。
 
 该求解未通过 MAPPO 双相机开发数据的精度判准：15 个窗口中 11 个收敛，观测充分叶片的叶尖 RMSE 高于逐帧求解，超出允许增幅。它只用于离线研究，不作为默认重建流程，数值见本地报告 `outputs/mappo-window-13state-20261227-a01/REPORT.md`。
+
+### 隐藏叶片状态离线平滑
+
+[smooth_hidden_states.py](../scripts/reconstruction/smooth_hidden_states.py) 仅读取已完成的 `recon.json`，不使用原图、轮廓、参考轨迹或精度评分，在全序列上离线拟合三片叶片的周期运动并替换缺少有效图像观测的叶片状态。输入若已包含顶层 `hidden_state_smoothing` 字段会被拒绝，防止重复平滑；脚本同时校验 13 维 `state_names`、有限且严格递增的时间戳 `t`、有限输入 `state` 以及与机型截面数一致的二值 `observed_sections`。
+
+脚本只接受 `--recon` 和 `--output` 两个必需参数，`--output` 目标文件已存在时直接报错拒绝覆盖。从仓库根目录运行：
+
+```bash
+blade_recon/.venv-trial/bin/python scripts/reconstruction/smooth_hidden_states.py \
+  --recon outputs/mappo-t1-example/reconstruction/recon.json \
+  --output outputs/mappo-t1-example/smoothed/recon.json
+```
+
+某帧某叶片的通道须同时满足以下条件，才计为有效测量并保留原值：
+
+- `reconstruction_valid` 为 `true`，且外侧（`xi > 0.4`）截面至少 15% 被观测。
+- 所涉分量的 `observation_std` 有限且非负，距各自上下界均大于 `0.001`。`total_flap` 合并一阶与二阶挥舞，任一阶贴界即整项排除。
+
+其余样本用全序列拟合的预测值替换，预测值裁剪到上下界。拟合采用随机游走系数和零和的逐叶偏置，图像残差用 Huber 权重。
+
+| 通道 | 替换的状态下标 |
+|---|---|
+| `pitch` | 1–3 |
+| `edge` | 7–9 |
+| `total_flap` | 叶尖总挥舞写入一阶挥舞 4–6，二阶挥舞 10–12 置为 `0.0` |
+
+方位角不变。没有有效测量或全部已观测的通道保持原值。被替换项的 `posterior_std` 为 `null`，`observation_std` 和其余图像诊断保持不变。输出顶层的 `hidden_state_smoothing` 含 `parameters`（阈值与先验）、`channels`（各通道测量数与状态）和 `replacements`（逐条记录帧、叶片与被替换通道）。
+
+本地报告 `outputs/mappo-geometry-20261227-a01/REPORT.md` 中，两路（`2cam-design`）和三路（`3cam-design`）相机的离线平滑均未通过冻结判准 C，观测充分样本的叶尖三维距离 RMSE 分别从 0.316669 m 升至 0.319130 m、从 0.324519 m 升至 0.333790 m。该脚本只用于离线研究，不是默认流程。
 
 ### 评分模型与样本身份
 

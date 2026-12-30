@@ -34,6 +34,8 @@ Interactive 的 `episode_steps` 指每回合用于训练的控制步数，默认
 
 全场功率只有在同一步的所有预期机组都具有有限标量读数且合计有限时有效。缺测在 Trainer 内部保留为 `NaN`；迭代 `mean_power` 使用本轮实际收集窗口的全部控制步，任一步全场功率无效就将整轮统计通过协议输出为 `null / invalid`，不忽略缺测样本计算部分均值。实时功率通道完全未返回时保留 `unsupported`；真实零功率仍是有效数值。有效机组自己的通道不因其他机组缺测而被抹除。
 
+Interactive [Trainer](../../wfrl/studio/trainer.py) 初始化要求 `n_epochs` 为正整数（`type(n_epochs) is int` 且 `>= 1`，拒绝布尔值、浮点数或非正数）。采样期间在回合初始观测打包和每个控制步检查 `float32` 观测与奖励，遇到非有限观测或奖励时立即抛出 `NonFiniteSampleError` 并停止训练，记录异常并严格关闭 runtime；与正式 CLI `train_fastfarm.py` 写出 `interrupted` 检查点的行为不同，Interactive Trainer 异常停止时不写出 `interrupted` 检查点，也不调用保存。仅当训练循环正常结束且至少完成一次 PPO 更新时，`Trainer._save()` 才执行保存：写入前逐项检查 `actor` 和 `critic` `state_dict` 中全部张量参数的有限性，任一参数非有限即抛出 `ValueError`；采样、参数校验或 `save_checkpoint_atomic()` 失败时均不改动 `ckpt_path` 处已有的检查点文件。
+
 以上定义属于当前后端源码，不据此宣称 Blender 安装包、日常扩展或已有 checkpoint 的运行效果已验证；训练收敛、物理控制收益和跨平台运行须另有匹配证据。
 
 ### 奖励归一化要求与实际状态
@@ -56,6 +58,8 @@ Replay 在后端启动、预热和控制步边界响应暂停与停止。最终�
 
 研究探针 `FlexPolicy` 只接受可识别的 `Dec_Turb3_Row1_Fastfarm` yaw-only、非循环模型，可带 `obs_duty` 观测；固定动作边界为 ±5°、变换为 `clip`。它复用合同校验及 checkpoint 的 `obs_duty_limit`，并拒绝保存 `scene` 的模型及未知版本，不拓展普通 Replay 的模型适用域。
 
+`cfg.policy` 为 `zero` 的检查点是零动作基线（其中的 `actor` 未经策略更新，仅用于保存运行状态）；Studio Replay（`wfrl/studio/trainer.py:_replay_policy()`）、`scripts/experiments/rollout_ckpt.py` 和 `FlexPolicy`（`wfrl/blender_bridge/flex_policy.py`）均调用 [require_learned_policy()](../../wfrl/policy_actions.py)，拒绝将其当作策略回放。
+
 ### 执行机构占空比与观测余量
 
 [FastFarmDriver](../../wfrl/fastfarm_driver.py) 的测量同时提供逐机组 `duty` 与逐控制量 `duty_limit`。yaw 默认使用最近 20 个控制步的滑动窗口，上限直接读取运行配置 `yaw_duty_limit`（默认 `0.30`）；pitch 使用 env 累计版 `0.10`，关闭 yaw 滑动窗口时 yaw 也使用累计版 `0.10`。torque 不受该占空比约束，因此没有对应条目。清零判据为动作前的 `duty >= duty_limit`，不是按本步动作幅度提前限幅。
@@ -73,7 +77,7 @@ Studio Replay、`rollout_ckpt.py` 和 `FlexPolicy` 均读取 checkpoint 的 `obs
 | 入口 | 当前保存行为与限制 |
 | --- | --- |
 | 正式 CLI `train_fastfarm.py` | 定期和结束检查点均用 `save_checkpoint_exclusive()`，通过 Torch 重读校验；发布前若目标已存在则拒绝覆盖。保存完整软件恢复状态。 |
-| Studio / Interactive `Trainer._save()` | 用 `save_checkpoint_atomic()`，通过 Torch 重读校验后原子替换指定路径；失败保留原文件。内容为 actor、critic、观测统计、场景和动作合同，不等于正式 CLI 的完整恢复检查点。 |
+| Studio / Interactive `Trainer._save()` | 保存前检查 `actor` 与 `critic` 参数全部有限，再用 `save_checkpoint_atomic()` 通过 Torch 重读校验后原子替换指定路径；异常停止或保存失败均不写 `interrupted` 检查点且不改动原文件。内容为 actor、critic、观测统计、场景和动作合同，不等于正式 CLI 的完整恢复检查点。 |
 | SB3 参数共享 IPPO `wfrl/mappo_sb3.py` | 模型、归一化统计分别写入同目录临时文件并加载校验，以相同 `generation` 写为独立产物；两者就绪后原子替换清单，切换可读取的一代。 |
 | 集中式 FLORIS MAPPO `wfrl/mappo_central.py` | actor、critic 和观测统计保存在同一个 `.pt` 中；用 `save_checkpoint_atomic()` 写同目录临时文件，通过 Torch 重读校验后原子替换；失败保留原文件。 |
 | 单智能体 PPO、多模态 IPPO、HornsRev2 PPO | 共用 `train_ppo.CheckpointPair`，通过 `atomic_write()` 写入、加载校验同代模型与归一化统计，再原子切换清单；PPO 和 HornsRev2 的定期保存也使用此合同。多模态校验只要求标量与振动通道的归一化统计。 |

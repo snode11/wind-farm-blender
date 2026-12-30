@@ -19,7 +19,7 @@ Blender 的后端 Replay 模式加载 checkpoint，以确定性动作 `dist.mean
 
 ## 动作、显示与结果
 
-Replay 从 checkpoint 读取版本化动作合同。`tanh_scale` 与 `clip` 按训练入口确定，不按动作维度猜测；无版本模型仅接受来源可确认的元数据。规则见[动作合同](../training/MAPPO_SETUP.md)。
+Replay 从 checkpoint 读取版本化动作合同。`tanh_scale` 与 `clip` 按训练入口确定，不按动作维度猜测；无版本模型仅接受来源可确认的元数据。`cfg.policy` 为 `zero` 的检查点是零动作基线（所存 `actor` 未经训练），Replay、`scripts/experiments/rollout_ckpt.py` 和研究探针 `FlexPolicy` 均通过 [require_learned_policy()](../../wfrl/policy_actions.py) 拒绝将其当作策略回放。动作合同与基线限制详见[策略动作与 checkpoint](../training/MAPPO_SETUP.md#策略动作与-checkpoint)。
 
 画面消费 Bridge 的姿态、功率、测量和运行状态，各通道保留来源、单位、时间及有效性。保存柔性片段、合成示意、稳态 FLORIS 参考和实时 FAST.Farm 输出各按自身来源解释；显示本身不能证明控制收益。占空比窗口与阈值取实际环境配置。
 

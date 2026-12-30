@@ -9,7 +9,9 @@
 | 内容 | 入口 |
 | --- | --- |
 | 物理实验与保存数据 | [0.5.1 中文摘要、CSV 与来流下载](../publication/blender-0.5.1/experiment-summary.md) |
+| 平台定位与长期目标 | [风电场物理仿真平台能力、数据口径与长期关口](overview/风场物理仿真平台_功能列表与终极目标.md)：汇总当前控制环境、Blender 展示与传感器研究边界及长期目标实施关口。 |
 | 当前功能与限制 | [Blender 功能总览](blender/Blender前端功能总览与规划.md)、[发布状态与验证范围](blender/发布状态与验证范围.md) |
+| 跨平台协作开发 | [分支协作、扩展构建与后台检查](collab/cross-platform-dev.md)：说明功能分支流程、扩展 ZIP 构建与加载核对、生成副本约束及宿主与 Blender 后台测试入口。 |
 | 自动检查与本地复用 | [Python 合同、Blender 后台与发布身份检查](development/自动检查.md) |
 | 脚本与策略评估 | [脚本索引](../scripts/README.md)、[Blender checkpoint 评估](demos/Blender策略评估.md) |
 | 安装和用户操作 | [安装说明](blender/INSTALL.md)、[前端说明](../前端readme.md)、[用户手册](blender/用户使用手册.md) |
@@ -17,11 +19,13 @@
 | X100 毫米波雷达 | [单台四预设、机舱 XZ、塔距诊断与离线覆盖](blender/X100雷达.md)、[面积采样、安装搜索与叶片估计](blender/X100观测研究.md)、[数据与采集接口](../wfrl/radar_x100/README.md)、[融合要求](proposal/radar/CTSAI_X100_Blender融合方案.md) |
 | 实现与维护 | [前端维护说明](../blender_frontend/README.md)、[Blender 文档索引](blender/README.md) |
 | 待实施要求与验收 | [前端更新计划](../前端更新计划.md) |
+| 三机柔性叶片回放 | [三机九片柔性叶片回放要求与实现](development/叶片晃动方案.md)：规定内置 MAPPO 离线柔性叶片的数据职责、共同时钟与叶尖轨迹交互及 `REVIEW_ONLY` 验收边界。 |
 | 叶片重建算法 | [Blade Recon](../blade_recon/README.md)、[两条重建路线与内置资源](development/叶片三维重建算法.md)、[三叶片求解与纹理的算法细节](../blade_recon/docs/算法说明_三摄视频叶片三维重建_v0.2.md)、[材料点对应研究](../blade_recon/docs/材料点对应实验报告_2026-10-11.md) |
 | 叶片响应与载荷研究 | [九项响应、扭转输出要求及研究用 DEL](development/叶片响应与研究DEL.md)、[三机偏航疲劳与单机动态失速](development/偏航疲劳与动态失速复验.md)、[世界模型工况、三叶全场数据及本地证据](development/世界模型工况与叶片时空数据.md) |
 | 叶片可微世界模型 | [单机 10 秒预测、刚度梯度和反演](development/blade-world-model/README.md) · [种子 73 的 15 条原生轨迹与离线复算](development/blade-world-model/README.md#种子-73-的原生轨迹) · [固定控制软化的原生复核](development/blade-world-model/evidence/fixed/softening.json) · [现场健康参照与模型误差](development/blade-world-model/现场健康参照与模型误差.md) · [观测精度与最小可检刚度](development/blade-world-model/观测精度与最小可检刚度.md)。种子 91、137 的记录和计时可在仓库核对，重新运行可微模型需配套的本地 OpenFAST 研究工作树。模态特征辨识的停机灵敏度与网格收敛、独立梁及转动自由振动参照、运行模态识别、服务器运行包与运行后分析、网格成本及盲测预算见[模型与物理参考](development/blade-world-model/README.md#模型与物理参考)。 |
 | FAST.Farm 物理选项 | [塔架柔性、动态失速、塔影与短算例对比](development/FASTFarm物理选项.md)、[BeamDyn 叶片弹性扭转](development/BeamDyn叶片弹性扭转.md)、[OC3 海上单桩与波浪](development/OC3海上单桩与波浪.md) |
 | 表面与动态研究 | [表面研究入口](../research/blade-surface/README.md)、[动态研究模块](../wfrl/nrel_reconstruction/README.md) |
+| NREL 单叶片重建归档 | [2026-10-03 单叶片视频重建发布归档](research/nrel-video-single-blade/README.md)：记录正式 v2 模型、Release 完整附件恢复与离线评分复核命令及历史源码签名核验范围。 |
 | 雷达合同与计算 | [数据合同](../wfrl/lidar/REPLAY_FORMAT.md)、[雷达算法](../wfrl/lidar/README.md)、[TLS 研究](lidar/双束TLS候选实施与验证总报告.md) |
 | 训练与环境 | [算法与训练入口](training/MAPPO_SETUP.md)、[检查点保存](training/MAPPO_SETUP.md#检查点写入与产物选择)、[正式 CLI 中断与恢复](training/MAPPO_SETUP.md#正式-cli-的中断与恢复)、[参数共享 IPPO](training/IPPO_TRAINING_EXPLAINED.md)、[单智能体 PPO](training/PPO_算法执行细节.md)、[环境设置](setup/setup_local.md) |
 | Bridge 与正式进程 | [消息队列、fatal、等待年龄与停止清理](development/BlenderBridge协议.md)；工作区合同，Windows 实机尚未验证 |
