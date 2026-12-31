@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import itertools
 import json
 import math
@@ -195,6 +196,38 @@ def _write_manifest(path, data):
             temporary.unlink(missing_ok=True)
 
 
+@contextmanager
+def library_lock(root):
+    """Allow one writer per library."""
+    lock = root / ".generation.lock"
+    try:
+        descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError as exc:
+        raise RuntimeError(f"已有生成任务或未清理的锁文件: {lock}") from exc
+    os.close(descriptor)
+    try:
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def publish_box(root, manifest, entry, artifacts):
+    """Copy the artifacts into the library and record the entry, or leave the library unchanged."""
+    published = []
+    try:
+        for artifact in artifacts:
+            destination = root / artifact.name
+            with destination.open("xb") as stream, artifact.open("rb") as original:
+                published.append(destination)
+                shutil.copyfileobj(original, stream)
+        manifest["boxes"].append(entry)
+        _write_manifest(root / "manifest.json", manifest)
+    except BaseException:
+        for destination in published:
+            destination.unlink(missing_ok=True)
+        raise
+
+
 def generate_library(*, wind_speeds, intensities, seeds, output_dir=None,
                      turbsim=DEFAULT_TURBSIM, template=None, scratch_root=None,
                      duration=300.0, time_step=0.1, grid_spacing=10.0,
@@ -224,13 +257,7 @@ def generate_library(*, wind_speeds, intensities, seeds, output_dir=None,
         plans.append((speed, ti, seed, parameters, target_ti, replace_parameters(source, parameters)))
     root = turbulence_dir(output_dir)
     root.mkdir(parents=True, exist_ok=True)
-    lock = root / ".generation.lock"
-    try:
-        descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileExistsError as exc:
-        raise RuntimeError(f"已有生成任务或未清理的锁文件: {lock}") from exc
-    os.close(descriptor)
-    try:
+    with library_lock(root):
         manifest = load_turbulence_manifest(root)
         for speed, ti, seed, *_ in plans:
             name = turbulence_name(speed, ti, seed)
@@ -284,27 +311,13 @@ def generate_library(*, wind_speeds, intensities, seeds, output_dir=None,
                     "turbsim_version": version, "turbsim_executable_sha256": executable_hash,
                     "statistics": statistics, "coverage": coverage,
                 }
-                published = []
-                try:
-                    for artifact in (inp, summary, bts):
-                        destination = root / artifact.name
-                        with destination.open("xb") as stream, artifact.open("rb") as original:
-                            published.append(destination)
-                            shutil.copyfileobj(original, stream)
-                    manifest["boxes"].append(entry)
-                    _write_manifest(root / "manifest.json", manifest)
-                except BaseException:
-                    for destination in published:
-                        destination.unlink(missing_ok=True)
-                    raise
+                publish_box(root, manifest, entry, (inp, summary, bts))
                 print(f"Saved {bts.name}: U90={statistics['mean_speed_mps']:.4f} m/s, "
                       f"TI90={statistics['mean_ti_percent']:.3f}%, "
                       f"{entry['size_bytes']} bytes", flush=True)
                 for artifact in (inp, summary, bts):
                     artifact.unlink()
         return manifest
-    finally:
-        lock.unlink(missing_ok=True)
 
 
 def main(argv=None):

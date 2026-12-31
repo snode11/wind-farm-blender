@@ -617,6 +617,19 @@ def test_driver_selected_file_is_compared_to_actual_loaded_file(case):
     assert record["application"]["wind_time_series"]["status"] == "bts_determined"
 
 
+@pytest.mark.parametrize("margin,warned", [(-1., True), (0., False)])
+def test_driver_warns_when_the_episode_outlasts_a_ramp_box(case, monkeypatch, capsys, margin, warned):
+    from wfrl import inflow
+
+    case.edit(case.inflow, WindType=3)
+    driver = make_driver(case)
+    driver.wind_time_series = str(case.wind)
+    end = case.itf.max_iter * driver.dt
+    monkeypatch.setattr(inflow, "ramp_usable_until", lambda name: end + margin)
+    driver.reset()
+    assert ("渐变风盒" in capsys.readouterr().out) is warned
+
+
 def test_missing_bts_rejected_without_solver(case):
     case.edit(case.inflow, WindType=3, FileName_BTS='"missing.bts"')
     with pytest.raises(interface.WindRequestError) as rejected:

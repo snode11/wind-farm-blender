@@ -41,6 +41,46 @@ TurbSim 的 `HubHt=180` 用于扩展网格，不表示风机轮毂升高。其 I
 
 本地种子 42 的四个 680 m 盒在其 60 s 预算下，每隔 15° 检查一次时，各通过 60°–120°、240°–300° 内的十个角度。种子 91 的 1,240 m 盒（8 m/s、TI 8%、400 s、`ScaleIEC=2`）在 150 s 预算下覆盖全部 24 个采样方向；0°、180° 另有三机原生实跑。未采样角度仍由实际算例建网时核对。[几何清单与求解结果](../development/世界模型工况与叶片时空数据.md#风向与尾流)
 
+## 阵风盒
+
+[`generate_gust.py`](../../scripts/inflow/generate_gust.py) 在库中已有的湍流盒上叠加一个指定的阵风，生成新的盒子。背景盒不变，两者可作配对对照。不调用 TurbSim，拒绝覆盖已有组合。
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 /opt/anaconda3/envs/wfrl-mac/bin/python \
+  scripts/inflow/generate_gust.py \
+  --base ts_u8_ti8_s42 --amplitude 5 --duration 10 --start 130
+```
+
+生成的盒子名为 `ts_u8_ti8_s42_g5_d10_t130`，场景的 `inflow.turbulence` 直接填此名称，也可写 `bts:8,8,42,5,10,130`。
+
+- **幅度**（`g`，m/s）是叠加在背景纵向风速上的峰值增量。同一时刻整个截面的增量相同，横向和竖向分量不变。
+- **时长**（`d`，s）至少为 10 个风盒时间步。FAST.Farm 的高分辨率风场每 0.3 s 取样一次，过短的阵风会丢失细节。
+- **开始时间**（`t`，s）是阵风到达求解坐标 x=0 的求解器时间。场景默认预热到约 105 s 才开始控制，`--warmup-steps` 再增加每步 3 s，开始时间须晚于预热结束才能在控制阶段看到阵风。
+- **到达下游的时间**为开始时间加 `x / uRef`，`uRef` 是文件头中的传播速度。清单 `gust.arrival_s` 列出 `turb3_row` 三台机组的到达时间。
+- **最晚结束时间**由背景盒的时长决定，超出时生成器拒绝并给出上限。周期盒在仿真开始时已填满整个风场，更晚的阵风会一开始就出现在下游机组之间。仿真超过盒子时长后，阵风会重复出现。
+
+波形为对称的 `(1 - cos(2πp)) / 2` 脉冲（由 `gust_profile()` 定义，`p` 为阵风内从 0 到 1 的归一化时间，两端为 0、中点为 1、全程非负），清单 `gust.profile` 保存 21 个归一化采样点。`gust` 还记录背景盒的名称和 SHA-256。条目的 `wind_speed_mps`、`ti` 和 `seed` 属于背景，`statistics` 按叠加后的文件计算，因此平均风速和 TI 高于背景。阵风盒不是 IEC 61400-1 的设计工况。
+
+## 平均风速渐变盒
+
+[`generate_ramp.py`](../../scripts/inflow/generate_ramp.py) 在库中已有的湍流盒上改变平均风速，保留原有湍流的起伏，生成新的盒子。背景盒的风速就是起始风速，结束风速可以更高或更低，范围为 3–28 m/s。变化在生成时确定，运行中不能修改。
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 /opt/anaconda3/envs/wfrl-mac/bin/python \
+  scripts/inflow/generate_ramp.py \
+  --base ts_u8_ti8_s91 --end-speed 12 --duration 40 --start 110
+```
+
+生成的盒子名为 `ts_u8_ti8_s91_r12_d40_t110`，场景的 `inflow.turbulence` 直接填此名称。
+
+- **变化过程**：90 m 平均风速从开始时间（`t`，s）起，在过渡时长（`d`，s）内线性变到结束风速（`r`，m/s）。各高度按同一比例变化，风切变的形状不变。
+- **湍流**：起伏按恒定湍流强度缩放，乘以 `turbulence_factor()` 给出的 `speed / start_speed` 倍数（三维湍流起伏随平均风速成比例变化，TI 与背景盒保持一致），清单 `ramp.end_turbulence_factor` 记录结束风速下的数值。
+- **时间基准**与[阵风盒](#阵风盒)相同：开始时间是到达求解坐标 x=0 的求解器时间，须计入约 105 s 的场景预热。变化随盒子以 `uRef` 向下游传播，清单 `ramp.arrival_s` 列出 `turb3_row` 三台机组的开始时间。`uRef` 固定为背景盒的数值，不随平均风速改变。
+- **可用时长**：周期盒的末段在仿真开始时位于下游，所以盒子在末段之前用 10 s 回到起始风速。x=0 处的结束风速保持到 `ramp.usable_until_s`，仿真须在此之前结束。驱动在回合超出时打印警告，不拒绝运行。
+- **背景盒长度**：过渡晚于可用时长时生成器拒绝。末台机组来不及完成过渡时仍会生成，并在输出中提示。更长的回合需要先用 `generate_turbsim.py --duration` 生成更长的背景盒，同一风速和 TI 须换用新的种子。
+
+渐变盒的 `statistics` 和 `u_inf` 按整个文件计算，包含起始、过渡、结束和回落各段，不代表任一时刻的平均风速，`power_norm` 也因此不能与固定平均风速的盒子直接比较。一个盒子只能叠加阵风或渐变中的一种。
+
 ## Manifest 与统计
 
 `schema` 为 `wfrl-turbulence-library.v1`，`boxes` 中每项包括：
@@ -72,11 +112,13 @@ assert path == resolve_bts("ts_u8_ti8_s42.bts")
 assert path == resolve_bts((8, 8, 42))
 assert path == resolve_bts("bts:8,8,42")
 assert path == resolve_turbulence(wind_speed=8, ti=8, seed=42)
+# 阵风盒：gust 为 (幅度, 时长, 开始时间)，须先生成
+resolve_turbulence(wind_speed=8, ti=8, seed=42, gust=(5, 10, 130))
 ```
 
 `library_dir=` 可显式指定库目录。未知名称或组合报错并列出可选项；库选择校验文件大小和 SHA-256，损坏清单不会当作空库。既有模板文件名和显式绝对路径保持可用，不要求它们属于库。
 
-场景字段仍为字符串 `inflow.turbulence`。`create_ff_case` 可以解析库名称和 `bts:风速,TI,种子`，只将选中的 BTS 复制到算例 `FarmInputs/`，并写入相对文件名，使算例可以整体移动。`turbulence: null` 保持模板 BTS 复制行为和算例字节；原模板文件名 `90m_08mps.bts` 仍可直接使用。
+场景字段仍为字符串 `inflow.turbulence`。`create_ff_case` 可以解析库名称、`bts:风速,TI,种子` 和[阵风盒](#阵风盒)的六参数形式，只将选中的 BTS 复制到算例 `FarmInputs/`，并写入相对文件名，使算例可以整体移动。`turbulence: null` 保持模板 BTS 复制行为和算例字节；原模板文件名 `90m_08mps.bts` 仍可直接使用。
 
 `wfcrl/interface.py` 的启动前选择文件哈希核对调用同一个 `resolve_bts()`。YAML 可直接写库名称、`bts:风速,TI,种子`、既有模板文件名或绝对路径，经 `SceneRuntime → FastFarmDriver → MPI` 启动。`requested.wind_time_series` 保留原始选择字符串，`selected_wind_file` 记录解析后的实际路径与身份，并与算例复制件的 SHA-256 比较。文件缺失、清单损坏或内容变化时在 MPI 启动前拒绝；稳态模式不调用 BTS 解析器，存在的旧模板文件不依赖库清单。
 
@@ -102,7 +144,7 @@ TI 和种子只用于选择已生成的盒子，不作为 `reset()` 的新物理
 
 ## 验证入口
 
-软件合同测试在 `tests/test_turbulence_library.py`、`tests/test_turbsim_generation.py`、`tests/test_turbulence_cases.py` 和 `tests/test_turbulence_smoke.py`。算例测试用实际模板分别执行模板选择/复制合同与当前生成器，比较整个目录中文件路径及 SHA-256；覆盖稳态默认、原 BTS 默认和稳态多模板文件的字节一致性。启动检查覆盖原始选择保留、坏清单下旧模板兼容、稳态不查库、文件替换拒绝以及检查前后算例字节不变。
+软件合同测试在 `tests/test_turbulence_library.py`、`tests/test_gust_library.py`、`tests/test_ramp_library.py`、`tests/test_turbsim_generation.py`、`tests/test_turbulence_cases.py` 和 `tests/test_turbulence_smoke.py`。算例测试用实际模板分别执行模板选择/复制合同与当前生成器，比较整个目录中文件路径及 SHA-256；覆盖稳态默认、原 BTS 默认和稳态多模板文件的字节一致性。启动检查覆盖原始选择保留、坏清单下旧模板兼容、稳态不查库、文件替换拒绝以及检查前后算例字节不变。
 
 单机真实读取检查使用 [`smoke_turbulence.py`](../../scripts/inflow/smoke_turbulence.py)：
 

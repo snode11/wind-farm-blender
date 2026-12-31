@@ -45,15 +45,52 @@ def turbulence_key(wind_speed, ti, seed):
     return float(wind_speed), ti, int(seed)
 
 
-def turbulence_name(wind_speed, ti, seed):
-    """稳定文件名含风速、TI百分数或类别、种子；小数点写成 p。"""
+def _event_key(label, speed, duration, start):
+    for value, part in ((speed, "风速"), (duration, "时长"), (start, "开始时间")):
+        if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real) or not np.isfinite(value):
+            raise ValueError(f"{label}{part}必须为有限数值")
+    if speed <= 0 or duration <= 0 or start < 0:
+        raise ValueError(f"{label}风速和时长必须为正数，开始时间不能为负数")
+    return float(speed), float(duration), float(start)
+
+
+def gust_key(amplitude, duration, start):
+    """规范化阵风 (幅度 m/s, 时长 s, 开始时间 s)。"""
+    return _event_key("阵风", amplitude, duration, start)
+
+
+def ramp_key(end_speed, duration, start):
+    """规范化平均风速渐变 (结束风速 m/s, 过渡时长 s, 开始时间 s)。"""
+    return _event_key("渐变", end_speed, duration, start)
+
+
+def box_key(entry):
+    """清单条目的唯一组合：背景 (风速, TI, 种子)、阵风参数、渐变参数；没有的部分为 None。"""
+    gust, ramp = entry.get("gust"), entry.get("ramp")
+    return (turbulence_key(entry["wind_speed_mps"], entry["ti"], entry["seed"]),
+            None if gust is None else gust_key(gust["amplitude_mps"], gust["duration_s"], gust["start_s"]),
+            None if ramp is None else ramp_key(ramp["end_speed_mps"], ramp["duration_s"], ramp["start_s"]))
+
+
+def turbulence_name(wind_speed, ti, seed, gust=None, ramp=None):
+    """稳定文件名含风速、TI百分数或类别、种子；小数点写成 p。
+
+    阵风盒另含幅度、时长、开始时间，渐变盒另含结束风速、过渡时长、开始时间。
+    """
     speed, ti, seed = turbulence_key(wind_speed, ti, seed)
 
     def number(value):
         return str(float(value)).removesuffix(".0").replace(".", "p").replace("+", "")
 
     intensity = f"iec{ti}" if isinstance(ti, str) else f"ti{number(ti)}"
-    return f"ts_u{number(speed)}_{intensity}_s{seed}"
+    name = f"ts_u{number(speed)}_{intensity}_s{seed}"
+    if gust is not None and ramp is not None:
+        raise ValueError("一个风盒只能叠加阵风或风速渐变中的一种")
+    for mark, event in (("g", gust and gust_key(*gust)), ("r", ramp and ramp_key(*ramp))):
+        if event is not None:
+            speed, duration, start = map(number, event)
+            name += f"_{mark}{speed}_d{duration}_t{start}"
+    return name
 
 
 _SHA256_CACHE = {}
@@ -92,9 +129,9 @@ def load_turbulence_manifest(directory=None):
             raise ValueError("schema 或 boxes 无效")
         names, keys = set(), set()
         for entry in manifest["boxes"]:
-            key = turbulence_key(entry["wind_speed_mps"], entry["ti"], entry["seed"])
+            key = box_key(entry)
             name, filename = entry["name"], entry["file"]
-            if name != turbulence_name(*key) or filename != name + ".bts":
+            if name != turbulence_name(*key[0], gust=key[1], ramp=key[2]) or filename != name + ".bts":
                 raise ValueError("文件名与输入参数不一致")
             (root / filename).resolve().relative_to(root)
             if name in names or key in keys:
@@ -121,9 +158,10 @@ def template_dir(package_directory=None):
 
 
 def resolve_bts(name, *, library_dir=None, template_directory=None):
-    """路径、库名称或 (风速, TI百分数/IEC类别, 种子) → 绝对 BTS 路径。
+    """路径、库名称或 (风速, TI百分数/IEC类别, 种子[, 阵风幅度, 时长, 开始时间]) → 绝对 BTS 路径。
 
-    字符串 ``bts:8,8,42`` 对应三元组；``bts:8,A,42`` 选择类别 A。
+    字符串 ``bts:8,8,42`` 对应三元组；``bts:8,A,42`` 选择类别 A；
+    ``bts:8,8,42,5,10,60`` 选择叠加 5 m/s、10 s、第 60 s 开始的阵风盒。
     模板内的既有文件优先且不依赖清单；库选择校验文件大小及 SHA-256。
     """
     root = turbulence_dir(library_dir)
@@ -142,22 +180,22 @@ def resolve_bts(name, *, library_dir=None, template_directory=None):
     if isinstance(selection, str) and selection.startswith("bts:"):
         parts = selection[4:].split(",")
         try:
-            if len(parts) != 3:
-                raise ValueError("需要三个参数")
+            if len(parts) not in (3, 6):
+                raise ValueError("需要三个或六个参数")
             intensity = parts[1].strip().upper()
             selection = (float(parts[0]), intensity if intensity in ("A", "B", "C")
-                         else float(intensity), int(parts[2]))
+                         else float(intensity), int(parts[2]), *map(float, parts[3:]))
         except ValueError as exc:
-            raise ValueError("BTS 选择语法为 bts:风速,TI百分数或IEC类别,种子") from exc
+            raise ValueError("BTS 选择语法为 bts:风速,TI百分数或IEC类别,种子[,阵风幅度,时长,开始时间]") from exc
     key = None
-    if isinstance(selection, tuple) and len(selection) == 3:
-        key = turbulence_key(*selection)
+    if isinstance(selection, tuple) and len(selection) in (3, 6):
+        key = turbulence_key(*selection[:3]), gust_key(*selection[3:]) if selection[3:] else None, None
     elif not isinstance(selection, str) or not selection:
-        raise ValueError("BTS 选择必须为名称、路径或 (风速, TI, 种子)")
+        raise ValueError("BTS 选择必须为名称、路径或 (风速, TI, 种子[, 阵风幅度, 时长, 开始时间])")
     entries = load_turbulence_manifest(root)["boxes"]
     for entry in entries:
-        matches = (key == turbulence_key(entry["wind_speed_mps"], entry["ti"], entry["seed"])
-                   if key is not None else selection in (entry["name"], entry["file"]))
+        matches = (key == box_key(entry) if key is not None
+                   else selection in (entry["name"], entry["file"]))
         if matches:
             path = root / entry["file"]
             if not path.is_file():
@@ -170,6 +208,18 @@ def resolve_bts(name, *, library_dir=None, template_directory=None):
     choices.extend(p.name for p in sorted(template.glob("*.bts")))
     raise FileNotFoundError(
         f"未知湍流盒子 {name!r}；库 {root}；可选项：" + ("; ".join(choices) or "无，请先生成"))
+
+
+def ramp_usable_until(name):
+    """渐变盒在 x=0 保持结束风速的最晚求解器时间 (s)；不是渐变盒时为 None。"""
+    path = Path(resolve_bts(name))
+    try:
+        entries = load_turbulence_manifest(path.parent)["boxes"]
+    except ValueError:
+        # 绝对路径和模板文件不依赖清单。
+        return None
+    return next((entry["ramp"]["usable_until_s"] for entry in entries
+                 if entry["file"] == path.name and entry.get("ramp")), None)
 
 
 def bts_statistics(name, z_hub=90.0):

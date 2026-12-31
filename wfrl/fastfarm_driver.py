@@ -429,6 +429,12 @@ class FastFarmDriver:
         self.done = self._episode_ended()
         self._yaw_win.clear()          # 新回合：偏航占空比窗口清空
         self.u_inf = self._freestream(fallback=wind_speed)
+        if isinstance(itf, FastFarmInterface) and self.wind_time_series is not None:
+            from wfrl.inflow import ramp_usable_until
+            usable, end = ramp_usable_until(self.wind_time_series), itf.max_iter * self.dt
+            if usable is not None and end > usable:
+                print(f"[fastfarm-driver] 警告：回合到 {end:.0f}s 结束，渐变风盒只在 {usable:.0f}s 前"
+                      "保持结束风速，之后回到起始风速；请改用更长的背景风盒", flush=True)
         measurement = self._read(reward=0.0)
         self._started = True
         return measurement
