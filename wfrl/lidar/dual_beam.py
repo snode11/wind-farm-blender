@@ -5,7 +5,9 @@ import numpy as np
 
 from .physics import first_hit
 from .moving_tower import background_hit
-from .dual_beam_replay import instantaneous_pair
+from .dual_beam_replay import (
+    INNER_MOUNT_ERROR, instantaneous_pair, validate_inner_origins as _validate_inner_origins,
+)
 
 
 METHOD_VERSIONS = {
@@ -71,14 +73,9 @@ def validate_inner_origins(origins, hub_m, shaft_tilt_deg, nacelle_x_extent_m, n
     """
     points = np.asarray(origins, float)
     hub = vector(hub_m)
-    angle = math.radians(shaft_tilt_deg)
-    toward_nacelle = np.array([math.cos(angle), 0., math.sin(angle)])
-    lo, hi = nacelle_x_extent_m
-    if (points.ndim != 2 or points.shape[1] != 3 or not np.isfinite(points).all()
-            or np.any((points-hub) @ toward_nacelle <= 0)
-            or np.any(points[:, 0] < lo) or np.any(points[:, 0] > min(hi, 0.))
-            or np.any(np.abs(points[:, 1]) > nacelle_half_width_m)):
-        raise ValueError('Installation must remain on the inner side between rotor and tower, within the nacelle footprint')
+    if points.ndim != 2 or points.shape[1] != 3 or not np.isfinite(points).all():
+        raise ValueError(INNER_MOUNT_ERROR)
+    _validate_inner_origins(points, hub, shaft_tilt_deg, nacelle_x_extent_m, nacelle_half_width_m)
 
 
 def observe(time_s, origin, direction, blades, blade_triangles, tower, tower_triangles, limits=PairLimits()):

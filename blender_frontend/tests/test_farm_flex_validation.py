@@ -407,7 +407,8 @@ def dual_snapshot_package(packages, tmp_path):
 
 @pytest.mark.parametrize('fault', [None, 'rejected', 'status', 'sample_kind', 'source_digest',
     'source_inventory', 'source_manifest', 'required_result', 'segment', 'config_rejected',
-    'config_schema', 'hold', 'origins', 'angles', 'turbines', 'algorithm'])
+    'config_schema', 'hold', 'origins', 'outside_mount', 'mount_and_bad_coordinate',
+    'mount_and_bad_angles', 'angles', 'turbines', 'algorithm'])
 def test_captured_dual_resolver_preserves_path_validator_contract(dual_snapshot_package, fault):
     from wfrl_blender import farm_flex_package as module
 
@@ -433,6 +434,12 @@ def test_captured_dual_resolver_preserves_path_validator_contract(dual_snapshot_
         config['alarm_hold_s'] = 0
     elif fault == 'origins':
         config['origins_m'][0] = [0., 0.]
+    elif fault in ('outside_mount', 'mount_and_bad_coordinate', 'mount_and_bad_angles'):
+        config['origins_m'] = [[-7.3, -2., 89.6]] * 3
+        if fault == 'mount_and_bad_coordinate':
+            config['origins_m'][2] = [0., False, 90.]
+        elif fault == 'mount_and_bad_angles':
+            config['angles_deg'] = [30., 20., 10.]
     elif fault == 'angles':
         config['angles_deg'] = [30., 20., 10.]
     elif fault == 'algorithm':
@@ -456,3 +463,7 @@ def test_captured_dual_resolver_preserves_path_validator_contract(dual_snapshot_
         with module._snapshot(path) as captured, pytest.raises(ValueError) as actual:
             api.resolve_package(captured)
         assert str(actual.value) == str(expected.value)
+        if fault == 'mount_and_bad_coordinate':
+            assert str(expected.value) == 'Invalid dual-beam origins'
+        elif fault in ('outside_mount', 'mount_and_bad_angles'):
+            assert 'inner side between rotor and tower' in str(expected.value)

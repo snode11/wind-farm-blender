@@ -16,6 +16,28 @@ METHOD_ALGORITHM_VERSIONS = {
 # recomputed aggregate statistics; measurements, alarms and identities stay exact.
 STATISTICS_ROUNDOFF_TOLERANCE = 1e-12
 
+# Rest-frame geometry from nrel5mw_geometry.json, in metres and degrees.
+NREL5MW_HUB_M = (-5.00000080919228, 0., 90.00000338842476)
+NREL5MW_SHAFT_TILT_DEG = -5.
+NREL5MW_NACELLE_X_EXTENT_M = (-4.767865, 3.262135)
+NREL5MW_NACELLE_HALF_WIDTH_M = 1.65
+INNER_MOUNT_ERROR = ('Installation must remain on the inner side between rotor and tower, '
+                     'within the nacelle footprint')
+
+
+def validate_inner_origins(origins, hub_m=NREL5MW_HUB_M, shaft_tilt_deg=NREL5MW_SHAFT_TILT_DEG,
+                           nacelle_x_extent_m=NREL5MW_NACELLE_X_EXTENT_M,
+                           nacelle_half_width_m=NREL5MW_NACELLE_HALF_WIDTH_M):
+    """Check finite XYZ triples against the tilted rotor plane and nacelle footprint."""
+    angle = math.radians(shaft_tilt_deg)
+    nx, nz = math.cos(angle), math.sin(angle)
+    lo, hi = nacelle_x_extent_m
+    max_x = min(hi, 0.)
+    for x, y, z in origins:
+        if ((x - hub_m[0]) * nx + (z - hub_m[2]) * nz <= 0
+                or x < lo or x > max_x or abs(y) > nacelle_half_width_m):
+            raise ValueError(INNER_MOUNT_ERROR)
+
 
 def _finite(value):
     return type(value) in (int, float) and math.isfinite(value)
@@ -112,6 +134,7 @@ def resolve_package(path):
     if any(not isinstance(o, list) or len(o) != 3 or any(not _finite(x) for x in o)
            for o in config['origins_m']):
         raise ValueError('Invalid dual-beam origins')
+    validate_inner_origins(config['origins_m'])
     angles = config['angles_deg']
     if not all(_finite(a) and 0 < a < 90 for a in angles) or not angles[0] < angles[1] < angles[2]:
         raise ValueError('Invalid dual-beam directions')

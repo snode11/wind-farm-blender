@@ -303,9 +303,10 @@ class _DualBeamAPI:
             values = config[key]
             if not isinstance(values, list) or len(values) != count:
                 raise ValueError('Invalid dual-beam mounting: ' + key)
-        if any(not isinstance(o, list) or len(o) != 3 or any(not math.isfinite(x) for x in o)
+        if any(not isinstance(o, list) or len(o) != 3 or any(not self.core._finite(x) for x in o)
                for o in config['origins_m']):
             raise ValueError('Invalid dual-beam origins')
+        self.core.validate_inner_origins(config['origins_m'])
         angles = config['angles_deg']
         if not all(math.isfinite(a) and 0 < a < 90 for a in angles) or not angles[0] < angles[1] < angles[2]:
             raise ValueError('Invalid dual-beam directions')

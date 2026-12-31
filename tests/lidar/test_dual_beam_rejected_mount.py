@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from scripts.lidar import postprocess_dual_beam
+from wfrl.lidar import dual_beam_replay
 from wfrl.lidar.dual_beam import validate_calibration, validate_inner_origins
 from wfrl.lidar.dual_beam_replay import SCHEMA, digest, resolve_package
 
@@ -107,24 +108,51 @@ def inner_geometry():
     return hub, tilt, extent, shell['width'] / 2
 
 
+def test_replay_geometry_matches_nrel5mw_asset(inner_geometry):
+    hub, tilt, extent, half_width = inner_geometry
+    assert dual_beam_replay.NREL5MW_HUB_M == pytest.approx(hub, abs=1e-12)
+    assert dual_beam_replay.NREL5MW_SHAFT_TILT_DEG == pytest.approx(tilt, abs=1e-12)
+    assert dual_beam_replay.NREL5MW_NACELLE_X_EXTENT_M == pytest.approx(extent, abs=1e-12)
+    assert dual_beam_replay.NREL5MW_NACELLE_HALF_WIDTH_M == pytest.approx(half_width, abs=1e-12)
+
+
 def test_real_inner_calibration_satisfies_mount_region(inner_geometry):
     config = json.loads((CONFIG.parent / 'dual-beam-inner.json').read_text())
     assert config['installation']['region'] == 'INNER_NACELLE'
     validate_inner_origins(config['origins_m'], *inner_geometry)
 
 
-@pytest.mark.parametrize('placement', ('rotor_front', 'off_nacelle_lateral',
-                                      'behind_tower', 'past_front_footprint'))
-def test_inner_region_rejects_external_mounts(inner_geometry, placement):
+@pytest.fixture(params=('rotor_front', 'off_nacelle_lateral', 'behind_tower', 'past_front_footprint'))
+def external_origin(inner_geometry, request):
     _, _, extent, half_width = inner_geometry
-    point = {
+    return {
         'rotor_front': [-7.3, -2., 89.6],
         'off_nacelle_lateral': [-2.5, half_width + .01, 87.54756],
         'behind_tower': [.01, 0., 87.54756],
         'past_front_footprint': [extent[0] - .01, 0., 87.54756],
-    }[placement]
+    }[request.param]
+
+
+def test_inner_region_rejects_external_mounts(inner_geometry, external_origin):
     with pytest.raises(ValueError, match='inner side between rotor and tower'):
-        validate_inner_origins([point], *inner_geometry)
+        validate_inner_origins([external_origin], *inner_geometry)
+
+
+def test_review_only_sidecar_rejects_external_mounts(tmp_path, diagnostic, external_origin):
+    diagnostic['status'] = 'REVIEW_ONLY'
+    diagnostic['origins_m'] = [external_origin] * 3
+    _, sidecar = make_sidecar(tmp_path, diagnostic)
+    with pytest.raises(ValueError, match='inner side between rotor and tower'):
+        resolve_package(sidecar)
+
+
+def test_diagnostic_sidecar_rejects_third_origin_across_rotor_plane(tmp_path, diagnostic, inner_geometry):
+    hub, _, extent, _ = inner_geometry
+    diagnostic['common_origin_approximation'] = False
+    diagnostic['origins_m'][2] = [extent[0] + .01, 0., hub[2] + 4.]
+    _, sidecar = make_sidecar(tmp_path, diagnostic)
+    with pytest.raises(ValueError, match='inner side between rotor and tower'):
+        resolve_package(sidecar)
 
 
 def test_rotor_half_space_uses_actual_negative_shaft_tilt(inner_geometry):
