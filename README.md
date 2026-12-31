@@ -19,7 +19,7 @@
 
 ## main 分支的 FAST.Farm 源码
 
-公开 **0.5.2.3** 扩展对应 `v0.5.2.3` 标签，本机日常安装为本地构建的 **0.5.2.4**，未公开发布。[公开交付](publication/blender-0.5.2.3.json) · [本机安装](publication/daily-installation.json)
+公开 **0.5.2.3** 扩展对应 `v0.5.2.3` 标签，本机日常安装为本地构建的 **0.5.2.5**，未公开发布。[公开交付](publication/blender-0.5.2.3.json) · [本机安装](publication/daily-installation.json)
 
 | 功能 | 主分支提供什么 |
 | --- | --- |
@@ -45,7 +45,7 @@
 
 GitHub 默认分支为 [`merge/0.3.42.8`](https://github.com/snode11/wind-farm-blender/tree/merge/0.3.42.8)。默认分支与 [`main`](https://github.com/snode11/wind-farm-blender/tree/main) 均提供本版前端、后端、研究工具和文档。NREL 的 [v0.5.2.3 Release](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.2.3) 提供专用扩展 ZIP；安装使用 `wfrl_blender-0.5.2+3.zip`，发布源码使用 `v0.5.2.3` 标签。源码提交、构建 ZIP 与本机安装分别识别，GitHub 自动 Source code 用于源码查看与构建。
 
-开发机日常扩展模块为 `bl_ext.user_default.wfrl_blender`。Blender 5.2.1 LTS 加载本地构建的扩展 `0.5.2+4`。[内附示例](blender_frontend/wfrl_blender/assets/blade_recon_mappo_tex/manifest.json)采用 T1Down、NacelleT1、RoofUp 和封装叶片设计截面，保存 13 维轮廓求解结果。公开包、日常安装的版本与载荷分别取自下列身份记录；源码工作区的模块职责见[实现与维护](blender_frontend/README.md)。项目启动器、重建求解器和构建工具使用项目源码。
+开发机日常扩展模块为 `bl_ext.user_default.wfrl_blender`。Blender 5.2.1 LTS 加载本地构建的扩展 `0.5.2+5`。[内附示例](blender_frontend/wfrl_blender/assets/blade_recon_mappo_tex/manifest.json)采用 T1Down、NacelleT1、RoofUp 和封装叶片设计截面，保存 13 维轮廓求解结果。公开包、日常安装的版本与载荷分别取自下列身份记录；源码工作区的模块职责见[实现与维护](blender_frontend/README.md)。项目启动器、重建求解器和构建工具使用项目源码。
 
 公开扩展与本机安装的 X100 入口为 **N → X100**，支持同一台雷达的原安装位／机舱侧面切换、固定动静颜色与可切换速度色标、窄窗口显示和记录终态提示。安装对象或父级的约束、动画使标定失效时撤回观测；采样优化保留相同材料点与差分定义。操作见[X100 说明](docs/blender/X100雷达.md)，本机文件身份、后台注册与配置保留范围见[安装记录](publication/daily-installation.json)。
 
@@ -55,7 +55,7 @@ GitHub 默认分支为 [`merge/0.3.42.8`](https://github.com/snode11/wind-farm-b
 | 对象 | 版本 | 身份依据 |
 | --- | --- | --- |
 | NREL 公开安装包 | **0.5.2.3** | [wfrl_blender-0.5.2+3.zip](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.3/wfrl_blender-0.5.2%2B3.zip)；257 个文件；[交付身份](publication/blender-0.5.2.3.json) |
-| 开发机日常安装 | **0.5.2.4** | 独立载荷，按安装记录核对；257 个文件、180 个新进程模块已核对；[安装身份](publication/daily-installation.json) |
+| 开发机日常安装 | **0.5.2.5** | 独立载荷，按安装记录核对；257 个文件、168 个新进程模块已核对；[安装身份](publication/daily-installation.json) |
 <!-- release-identity:end -->
 
 身份、[发布核对](docs/blender/发布状态与验证范围.md#软件验证的适用对象)与[当前安装核对](publication/daily-installation.json)的适用范围见[发布状态与验证范围](docs/blender/发布状态与验证范围.md)。同一版本号不证明内容相同；升级后完全重启 Blender。

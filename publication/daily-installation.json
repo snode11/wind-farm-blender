@@ -1,11 +1,11 @@
 {
   "schema": "wfrl.daily-installation.v1",
   "status": "PASS",
-  "version": "0.5.2.4",
-  "extension_version": "0.5.2+4",
+  "version": "0.5.2.5",
+  "extension_version": "0.5.2+5",
   "installation_kind": "LOCAL_WORKSPACE_BUILD",
-  "source_archive": "/Users/eason/Desktop/wfcrl/wind farm RL/publication/blender-0.5.2.4/package/wfrl_blender-0.5.2+4.zip",
-  "archive_sha256": "c94d2628b80f880a9a53b1c4f8eae63e2d31e5097a192f9a72b71c5d29b5d10e",
+  "source_archive": "/Users/eason/Desktop/wfcrl/wind farm RL/publication/blender-0.5.2.5/package/wfrl_blender-0.5.2+5.zip",
+  "archive_sha256": "e7c176202c01962ac6f3766832d0282fd370f7956cd7f591960f015a697e8933",
   "installed_files_checked": 257,
   "file_mismatches": 0,
   "platform": "macOS",
@@ -21,16 +21,16 @@
   "physical_input_status": "NOT_RUN",
   "local_source_archive_available": true,
   "evidence": {
-    "installation": "publication/blender-0.5.2.4/installation.json"
+    "installation": "publication/blender-0.5.2.5/installation.json"
   },
   "backups": {
-    "previous_extension_and_config": "/Users/eason/Library/Application Support/WFRL/Backups/pre-install-0.5.2.4.8Ag0MeNn"
+    "previous_extension_and_config": "/Users/eason/Library/Application Support/WFRL/Backups/pre-install-0.5.2.5.CWHRxu4R"
   },
-  "limits": "安装清单核对及新进程后台验证覆盖模块来源、面板注册、MAPPO 回放加载、关联复制场景的叶片外形切换、同源重建回归、分屏整机参考与用户设置。未验证窗口、实体输入、性能或科学精度。",
+  "limits": "日常安装核对覆盖文件清单、扩展启用、模块来源、面板注册和配置保留。后台使用日常配置副本，验证双束随包结果读取与越界安装位拒绝、X100 仿真记录期间的叶片外形保护、MAPPO 同源纹理回放与保存重开、分屏整机参考。未验证可见窗口、GPU 绘制、实体输入、性能、真实设备或科学精度。",
   "module": "bl_ext.user_default.wfrl_blender",
   "module_file": "/Users/eason/Library/Application Support/Blender/5.2/extensions/user_default/wfrl_blender/__init__.py",
   "blender": "5.2.1 LTS",
-  "loaded_module_files_checked": 180,
+  "loaded_module_files_checked": 168,
   "enablement_persisted": true,
   "preference_fields_preserved": 11
 }
