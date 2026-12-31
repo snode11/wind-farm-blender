@@ -20,7 +20,7 @@
 
 默认 MAPPO 为保存的预弯 v3 三机 60 秒结果，视口绘制不启动 FAST.Farm。几何／纹理 `NOT_ACCEPTED`、雷达 `REVIEW_ONLY / PENDING_ACCEPTANCE` 保持；叶尖显示门槛的源码与安装结论见[验证范围](../docs/blender/发布状态与验证范围.md#研究与物理边界)。源采样频率、显示时间轴和实际绘制帧率分别报告。
 
-0.5.2.3 的 MAPPO 侧栏提供 **叶片外形**，默认 `nrel5mw`，可选择 `rootkink`（界面名“自改结构（叶根拐点改型）”）。工作区回放面板在顶层直接显示该选择；`_resample_x100()` 在外形切换成功后对无待应用修改、未记录的 X100 仿真会话重新调用 `runtime.start()`。公开 ZIP 包含该外形选择；运行来源按实际加载模块和[安装身份](../publication/daily-installation.json)识别。
+0.5.2.3 的 MAPPO 侧栏提供 **叶片外形**，默认 `nrel5mw`，可选择 `rootkink`（界面名“自改结构（叶根拐点改型）”）。工作区回放面板在顶层直接显示该选择。X100 仿真记录期间（包括写盘尚未完成时）或仿真会话正在关闭时，`_set_blade_model()` 拒绝切换到其他外形，`_load_demo_scene()` 在改变场景、播放状态或后端模式前拒绝重新加载 MAPPO 或双束结果包。`runtime.select_mode()` 在重置前端状态或关闭连接前拒绝切换后端模式，包括切回 Demo。面板显示拒绝原因，原有几何绑定和记录保持不变。外形切换成功后，`_resample_x100()` 对无待应用修改的 X100 仿真会话重新调用 `runtime.start()`，有待应用修改时则提示用户应用配置。公开 ZIP 包含该外形选择；运行来源按实际加载模块和[安装身份](../publication/daily-installation.json)识别。
 
 ## X100 雷达
 

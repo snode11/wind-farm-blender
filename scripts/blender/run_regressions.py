@@ -153,6 +153,8 @@ REGRESSIONS = (
                scope='Native radar capture guards, clock, visibility and shared object ownership.'),
     Regression('radar_x100_history_regression.py', 'X100_HISTORY_PASS', 'result.json',
                scope='Native undo/redo, FarmFlex rebinding and recording termination; no GPU drawing.'),
+    Regression('radar_x100_blade_shape.py', 'X100_BLADE_SHAPE_PASS', 'result.json',
+               scope='Native blade selection during X100 recording, finalization and simulation resampling.'),
     Regression('radar_x100_analysis.py', 'X100_ANALYSIS_PASS', 'result.json',
                package='builtin_mappo_and_dual_beam',
                scope='Native same-frame sidewall diagnostics, NumPy oracle and source validation; no GPU or device proof.'),

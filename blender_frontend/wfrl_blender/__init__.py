@@ -108,6 +108,12 @@ def _get_blade_model(scene):
     return _BLADE_MODEL_KEYS.index(model) if model in MODELS else 0
 
 
+def _x100_geometry_locked(scene):
+    from .radar_x100 import runtime as x100
+    radar = x100.session_for(scene)
+    return radar is not None and radar.mode == 'SIMULATION' and (radar.fanout is not None or radar.closing)
+
+
 def _set_blade_model(scene, index):
     from . import custom_camera_capture, native_camera_views, split_reconstruction
     from .panels import custom_cameras, stacked_camera_rig
@@ -124,6 +130,8 @@ def _set_blade_model(scene, index):
             if session is not None and getattr(session, 'scene', None) == scene:
                 reason = '请先结束相机编辑或观察会话，再切换叶片外形'
                 break
+    if not reason and model != scene.wfrl_blade_model and _x100_geometry_locked(scene):
+        reason = '请先结束 X100 记录，再切换叶片外形'
     scene['wfrl_blade_model_error'] = reason
     if not reason:
         scene['wfrl_blade_model'] = model
@@ -187,8 +195,8 @@ def _resample_x100(scene):
     session = x100.session_for(scene)
     if session is None or session.mode != 'SIMULATION':
         return
-    if session.fanout or session.closing or session.pending_configuration():
-        scene['wfrl_x100_error'] = '叶片外形已切换；请结束记录或应用 X100 配置后使用新外形'
+    if session.pending_configuration():
+        scene['wfrl_x100_error'] = '叶片外形已切换；请应用 X100 配置后使用新外形'
         return
     try:
         x100.start(scene)
@@ -451,6 +459,8 @@ def load_demo_scene(path=None, *, camera_rig=True, _package=None):
 
 def _load_demo_scene(path=None, *, camera_rig=True, _package=None):
     import bpy
+    if _x100_geometry_locked(bpy.context.scene):
+        raise ValueError('请先结束 X100 记录，再加载结果包')
     if bpy.context.scene.get("wfrl_scene_kind") == "manual":
         raise ValueError("请先返回原场景，再加载 MAPPO")
     from . import runtime, farm_flex, playback

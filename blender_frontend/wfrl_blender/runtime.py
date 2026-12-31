@@ -82,8 +82,11 @@ def select_mode(mode):
     if mode not in MODES or not configuration_editable():
         raise ValueError('Stop the active session before changing mode')
     import bpy
+    from . import _x100_geometry_locked
     from .scene_builder import validate_scene_build
     scene = bpy.context.scene
+    if _x100_geometry_locked(scene):
+        raise ValueError('请先结束 X100 记录，再切换后端模式')
     collection = validate_scene_build()
     _clear_backend_wake()
     if _client:
