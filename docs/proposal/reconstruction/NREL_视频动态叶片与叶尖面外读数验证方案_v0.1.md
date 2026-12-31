@@ -332,7 +332,7 @@ A 的“3 路×100 帧×1920×1080、20 fps、5 秒”是已知输入规模，�
 | 一致（2） | docs/proposal 下旧 v1.0 与 v1.1 两份 NREL5MW 方案 |
 | 不同（1） | wfrl/nrel_reconstruction/artifact_paths.py：固定归档有跨 checkout 的历史源码路径识别／同哈希快照查找扩展，当前文件没有同样的识别分支；该实验未修改 |
 
-归档的 [发布说明与历史签名边界](https://github.com/snode11/wind-farm-blender/blob/f3a0402fbc9417eab00e72d386d3759e2ed93084/docs/research/nrel-video-single-blade/README.md) 在固定提交内可读，当前工作区没有对应发布说明文件，故这里链接固定提交。其签名审计记录 74 项中 71 项匹配、3 项未找到同哈希历史快照；不能宣称所有历史运行已具备完整逐字节复现条件。该记录不影响本方案只读引用完成状态，但后续复用入口需重新冻结源码与输入身份。
+[发布说明与历史签名边界](../../research/nrel-video-single-blade/README.md)的签名审计记录 74 项中 71 项匹配、3 项未找到同哈希历史快照；不能宣称所有历史运行已具备完整逐字节复现条件。该记录不影响本方案只读引用完成状态，但后续复用入口需重新冻结源码与输入身份。
 
 补充读取：[SourceGeometry 数据接口](../../../wfrl/camera_video/data.py)、[媒体时间核验](../../../wfrl/camera_video/media.py)、现有 FarmFlex（本地文件：`blender_frontend/wfrl_blender/farm_flex.py`）、[挠度比较定义](../../../blender_frontend/wfrl_blender/deflection.py)、[现有叶尖轨迹](../../../blender_frontend/wfrl_blender/tip_tracking.py)。SourceGeometry 的 tip_reference 是 19 个求解气动截面中最外端截面的周界坐标均值；它是独立评分候选定义，需确认材料位置／坐标／时间映射，并非默认可向估计器开放的输入。现有正式表面评分真值只对应 t_ref，不能自动充当动态序列真值。
 

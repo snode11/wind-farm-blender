@@ -55,7 +55,8 @@ FAST.Farm 按物理时间推进尾流。来流是否含有湍流以及各机组�
 ### `env.step(yaw)` 的输出
 
 ```python
-obs, reward, terminated, truncated, info = env.step({"yaw": action})
+# env 为 WFCRLSB3Wrapper，action 为 (7,) 偏航动作
+obs, reward, terminated, truncated, info = env.step(action)
 ```
 
 | 字段 | 类型 | 含义 |
@@ -64,7 +65,7 @@ obs, reward, terminated, truncated, info = env.step({"yaw": action})
 | `obs["freewind_measurements"]` | (2,) | 上游来流 [风速 m/s, 风向°]，全场共享 |
 | `obs["wind_speed"]` | (7,) | 各机组的局部风速（m/s） |
 | `obs["wind_direction"]` | (7,) | 各机组的局部风向（°） |
-| `reward` | float | 环境奖励经 adapter squeeze；由平均功率/来流立方、可用载荷惩罚和奖励整形决定，不等于 7 台 MW 总功率 |
+| `reward` | float | 适配层把原始环境形状 (1,) 的奖励数组转为标量；由平均功率/来流立方、可用载荷惩罚和奖励整形决定，不等于 7 台 MW 总功率 |
 | `info["power"]` | (7,) | 各机组的功率（MW） |
 
 FLORIS 根据各转子的速度场计算局部风速与风向。机组间的差别由来流、机位和偏航决定。

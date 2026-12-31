@@ -17,7 +17,7 @@
 - 刚性运动不生成对应物理或雷达数据，界面范围不代表实体安全限值。
 - 批量编辑只传播当前字段，分别变桨仅初始化模式切换的机组；对象缺失、装配层级损坏或跨场景共享时停止控制并提示重建。相关操作见[风机手动控制](../../../../docs/blender/风机手动控制.md)。
 - 普通旋转按墙钟积分、变速保留方位、零 RPM 不运行；静止默认 90°，运行命令 0°，暂停／停转命令 90°，变桨速度 `wfrl_manual_pitch_rate_deg_s` 默认 5°/s，复位、预设与载入立即到位。每机 `pitch_actual_b{i}_deg`／`pitch_start_b{i}_deg` 保存实际桨距与本次起点，场景恢复不推进未显示姿态。
-- JSON 整体校验、按编号应用，保存同刻实际姿态；载入、重开、撤销／重做后暂停。
+- JSON 整体校验、按编号应用，保存同刻姿态，其中运行中的叶轮取实际方位，桨距取设定值而非变桨途中的实际值；载入、重开、撤销／重做后暂停。
 - `manual_down_cameras.py` 管理机位、标注和叶片外形；俯仰按手动叶片外形取 `MANUAL_DOWN_PITCH_DEG`（rootkink −78°，NREL −82.5°，也由 `manual_down` 导出），写入相机属性 `wfrl_down_pitch_deg` 并由 `cameras.down_gimbal()` 读取；左右侧视相机为 Down 静止位姿绕主轴 ±47°，位置与方向一起旋转。`wfrl.manual_down_view` 只切换调用的 3D 视图，无有效调用区域时取消。
 - 视口叶片摆动／塔架运动与相机抖动由 `manual_control.MOTION_HOOKS` 中的 `manual_dynamics.live_update`／`manual_down_motion.live_shake_update` 驱动，保存前恢复刚性模型与静止相机；`manual_down_jobs.py` 编排单路／三路导出，暂停视口运动并调用 `manual_down_motion.py` 按导出时钟逐帧生成。
 - 现场视频只分割调用的 3D 视图，其他视口保持；启动失败释放自有分屏和资源，并恢复调用视图的相机、取景与显示设置。流地址只在当前会话保留，不与仿真时钟同步。生命周期与恢复范围见[视频作业](video-jobs.md#现场视频分屏)。

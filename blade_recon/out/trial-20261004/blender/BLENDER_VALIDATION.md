@@ -30,8 +30,8 @@
 
 ## 保存文件与播放
 
-- `synth20_original_view_validation.blend`：原版导入的 frame1 快照，保留原版相机问题，用于复核。
-- `compat/synth20_compat_view_validation.blend`：兼容版 frame1 快照，活动相机 C2，可用于检查几何和相机位置。
+- `synth20_original_view_validation.blend`：原版导入的 frame1 快照，保留原版相机问题，用于复核（本地未保留）。
+- `compat/synth20_compat_view_validation.blend`：兼容版 frame1 快照，活动相机 C2，可用于检查几何和相机位置（本地未保留）。
 - **保存 .blend 不会保存本次 Python frame_change_pre 回调**。兼容版 .blend 的独立后台重开检查确认 handler 数量=0，frame1→51 的网格变化=0。因此单独打开 .blend 是静态快照；动画播放需要重新运行 wrapper。
 
 从工程目录重新加载播放（该命令会在它启动的 Blender 场景里按原版流程清空并重建对象；本次仅提供命令，没有启动前台）：

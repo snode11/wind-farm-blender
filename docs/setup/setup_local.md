@@ -104,7 +104,7 @@ scripts/blender/run_wfrl_macos.sh --help
 
 正式 CLI 接收 SIGINT，或平台提供的 SIGBREAK 后，在下一个完整更新边界保存检查点再退出；`save_interval=0` 也保存。恢复先核对模型、统计、实验身份及 `training_progress` 与 `recovery`／`run` 的计数，不一致时在启动后端前拒绝。恢复另起物理回合，不恢复 FAST.Farm 任意时刻的内部状态，见[中断与恢复](../training/MAPPO_SETUP.md#正式-cli-的中断与恢复)。
 
-Bridge 在 POSIX 上只向训练主进程发送协作式 SIGINT；超时后才终止所属进程树。停止后复核退出码，并分别报告 `STOPPED`、`FAILED` 和清理是否确认；强制退出不证明应用层已完成保存。未确认清理时不能启动下一任务，Driver 也不删除算例目录。Windows 的 CTRL_BREAK 失败与实机限制见[正式训练停止合同](../development/BlenderBridge协议.md#正式训练的停止与清理)。
+Bridge 在 POSIX 上只向训练主进程发送协作式 SIGINT；请求失败或等待超时后才终止所属进程树。停止后复核退出码，并分别报告 `STOPPED`、`FAILED` 和清理是否确认；强制退出不证明应用层已完成保存。未确认清理时不能启动下一任务，Driver 也不删除算例目录。Windows 的 CTRL_BREAK 失败与实机限制见[正式训练停止合同](../development/BlenderBridge协议.md#正式训练的停止与清理)。
 
 底层 `max_steps` 包含 reset 所需的初始观测交换，warmup 从剩余控制交换中扣除，详见[Driver 预算](../training/MAPPO_SETUP.md#交换预算与结束)。超速监测事件不停止训练或改变动作／奖励，正式 CLI 采样不调用该监测；reward 的同一步归一化要求也有当前保留的功率窗口偏差，分别见[安全监测](../training/MAPPO_SETUP.md#安全监测的范围)与[奖励要求及实际状态](../training/MAPPO_SETUP.md#奖励归一化要求与实际状态)。
 

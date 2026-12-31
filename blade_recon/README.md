@@ -115,7 +115,7 @@ blender --python blender_view.py -- --recon <输出目录>/recon.json \
 - `--noise`：图像高斯噪声标准差，单位为灰度级（0–255），默认 `2.0`；为 0 时不叠加高斯噪声。
 - `--exposure-ms`：单帧曝光时间，单位 `ms`，默认 `0.0`（瞬时采样，无运动模糊）；大于 0 时按叶尖像面位移取 2–16 个子帧做曝光平均（`--texture` 模式另在 `truth.json` 顶层记录 `exposure_ms`）。
 
-浮点参数须为有限值，`--fps` 和 `--scale` 须大于 0，`--seconds`、`--rpm`、`--noise`、`--exposure-ms`、`--seed` 和 `--frames` 的帧号不得为负。`--seconds 0` 不渲染视频帧，仍写出相机参数和真值文件。参数无效时以退出码 2 结束，不创建输出目录。
+浮点参数须为有限值，`--fps` 和 `--scale` 须大于 0，`--seconds`、`--rpm`、`--noise`、`--exposure-ms`、`--seed` 和 `--frames` 的帧号不得为负。未用 `--frames` 指定帧号时，`--seconds 0` 不渲染视频帧，仍写出相机参数和真值文件；`--png --frames` 给出帧号时按帧号渲染，与时长无关。参数无效时以退出码 2 结束，不创建输出目录。
 
 从 `blade_recon/` 执行的合成示例（使用新的输出目录）：
 
@@ -287,7 +287,7 @@ blade_recon/.venv-trial/bin/python scripts/reconstruction/smooth_hidden_states.p
 2. 每帧每路相机：纹素 → 三维点 → 投影到原图，经过 z-buffer 可见性、掠射角、离轮廓距离三项检查后取灰度；
 3. 质量权重：像素脚印（米/像素）、离轮廓距离，给出曝光时间时再加运动模糊；
 4. 光照归一化：除以展向 2 m × 弦向 0.6 m 的低频分量，只保留表面细节；
-5. 融合：每块区域（约 0.5 m）取最清楚的那**一个**视角。
+5. 融合：权重做约 0.5 m 尺度的平滑后，每个纹素取平滑权重最高的那**一个**视角。
 
 **输出**（`<recon 目录>/texture/`）：
 

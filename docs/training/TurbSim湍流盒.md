@@ -29,7 +29,7 @@ TurbSim 的 `HubHt=180` 用于扩展网格，不表示风机轮毂升高。其 I
 
 `--scale-iec` 默认 1，与基础模板一致：仅在人工中心高度统一缩放，90 m 的单点及横向平均 TI 会随种子和时长变化。显式设为 2 时，各网格点独立缩放标准差，适合要求 90 m 目标 TI 接近输入值的集合；该方式会改变空间相关性。0 不附加缩放。脚本不事后修改 BTS 的风速样本，不把目标值写成实测值。人工中心高度也影响相干模型和传播速度，标准差修正不能消除这些差异。[TurbSim 手册](https://openfast.readthedocs.io/en/main/_downloads/cb14d3e2d3533d76e405d730fea19846/TurbSim_v2.00.pdf) 与 [FAST.Farm 建模指导](https://openfast.readthedocs.io/en/main/source/user/fast.farm/ModelGuidance.html) 说明这些参数的含义与限制。
 
-`UsableTime="ALL"` 生成周期文件，默认分析时长 300 s。生成前按 `fastFarmBoxExtent` 预检，生成后按 `create_ff_case` 同参数的 `fastFarmTurbSimExtent` 核对实际网格：`D=126`、ElastoDyn `TowerHt=87.6`、`chord_max=5`、高分辨率范围系数 1.2、`Cmeander=1.9`。检查高分辨率域落在低分辨率域内，且低分辨率横向和竖向域未越出 BTS。时长保守要求为 `--simulation-seconds` 加完整低分辨率 X 域的平流时间，平流速度取 BTS 头中的人工中心速度。300 s 的集合按默认 60 s 预算检查，不自动保证长训练回合无周期重复。
+`UsableTime="ALL"` 生成周期文件，默认分析时长 300 s。生成前按 `fastFarmBoxExtent` 预检，生成后按 `create_ff_case` 同参数的 `fastFarmTurbSimExtent` 核对实际网格：`D=126`、ElastoDyn `TowerHt=87.6`、`chord_max=5`、高分辨率范围系数 1.2、`Cmeander=1.9`。检查横向和竖向的高分辨率域落在低分辨率域内，且低分辨率域未越出 BTS；指定 `--directions` 时逐风向另查 X 向嵌套。时长保守要求为 `--simulation-seconds` 加完整低分辨率 X 域的平流时间，平流速度取 BTS 头中的人工中心速度。300 s 的集合按默认 60 s 预算检查，不自动保证长训练回合无周期重复。
 
 `--grid-spacing` 必须整除所选盒宽、340、80 m，确保完整网格和 90 m 层；风速较低时可能需要更细网格。过粗空间/时间离散、时长不足或网格超出脚本资源上限会在调用 TurbSim 前拒绝。覆盖检查不证明载荷收敛，也不改变算例的控制步长；其他布局、海上位移或机型需要单独核对。
 
@@ -55,11 +55,11 @@ PYTHONDONTWRITEBYTECODE=1 /opt/anaconda3/envs/wfrl-mac/bin/python \
 
 - **幅度**（`g`，m/s）是叠加在背景纵向风速上的峰值增量。同一时刻整个截面的增量相同，横向和竖向分量不变。
 - **时长**（`d`，s）至少为 10 个风盒时间步。FAST.Farm 的高分辨率风场每 0.3 s 取样一次，过短的阵风会丢失细节。
-- **开始时间**（`t`，s）是阵风到达求解坐标 x=0 的求解器时间。场景默认预热到约 105 s 才开始控制，`--warmup-steps` 再增加每步 3 s，开始时间须晚于预热结束才能在控制阶段看到阵风。
+- **开始时间**（`t`，s）是阵风到达求解坐标 x=0 的求解器时间。场景默认预热到约 105 s 才开始控制，`--warmup-steps` 再增加每步 3 s，要在控制阶段看到完整阵风，开始时间须晚于预热结束；更早开始的阵风，其后段或到达下游机组的部分仍可能落入控制阶段。
 - **到达下游的时间**为开始时间加 `x / uRef`，`uRef` 是文件头中的传播速度。清单 `gust.arrival_s` 列出 `turb3_row` 三台机组的到达时间。
 - **最晚结束时间**由背景盒的时长决定，超出时生成器拒绝并给出上限。周期盒在仿真开始时已填满整个风场，更晚的阵风会一开始就出现在下游机组之间。仿真超过盒子时长后，阵风会重复出现。
 
-波形为对称的 `(1 - cos(2πp)) / 2` 脉冲（由 `gust_profile()` 定义，`p` 为阵风内从 0 到 1 的归一化时间，两端为 0、中点为 1、全程非负），清单 `gust.profile` 保存 21 个归一化采样点。`gust` 还记录背景盒的名称和 SHA-256。条目的 `wind_speed_mps`、`ti` 和 `seed` 属于背景，`statistics` 按叠加后的文件计算，因此平均风速和 TI 高于背景。阵风盒不是 IEC 61400-1 的设计工况。
+波形为对称的 `(1 - cos(2πp)) / 2` 脉冲（由 `gust_profile()` 定义，`p` 为阵风内从 0 到 1 的归一化时间，两端为 0、中点为 1、全程非负），清单 `gust.profile` 保存 21 个归一化采样点。`gust` 还记录背景盒的名称和 SHA-256。条目的 `wind_speed_mps`、`ti` 和 `seed` 属于背景，`statistics` 按叠加后的文件计算，平均风速高于背景，TI 以该统计值为准。阵风盒不是 IEC 61400-1 的设计工况。
 
 ## 平均风速渐变盒
 
@@ -76,14 +76,14 @@ PYTHONDONTWRITEBYTECODE=1 /opt/anaconda3/envs/wfrl-mac/bin/python \
 - **变化过程**：90 m 平均风速从开始时间（`t`，s）起，在过渡时长（`d`，s）内线性变到结束风速（`r`，m/s）。各高度按同一比例变化，风切变的形状不变。
 - **湍流**：起伏按恒定湍流强度缩放，乘以 `turbulence_factor()` 给出的 `speed / start_speed` 倍数（三维湍流起伏随平均风速成比例变化，TI 与背景盒保持一致），清单 `ramp.end_turbulence_factor` 记录结束风速下的数值。
 - **时间基准**与[阵风盒](#阵风盒)相同：开始时间是到达求解坐标 x=0 的求解器时间，须计入约 105 s 的场景预热。变化随盒子以 `uRef` 向下游传播，清单 `ramp.arrival_s` 列出 `turb3_row` 三台机组的开始时间。`uRef` 固定为背景盒的数值，不随平均风速改变。
-- **可用时长**：周期盒的末段在仿真开始时位于下游，所以盒子在末段之前用 10 s 回到起始风速。x=0 处的结束风速保持到 `ramp.usable_until_s`，仿真须在此之前结束。驱动在回合超出时打印警告，不拒绝运行。
+- **可用时长**：周期盒的末段在仿真开始时位于下游，所以盒子在末段之前用 10 s 回到起始风速。x=0 处从 `ramp.returned_s` 前 10 s 开始回落；`ramp.usable_until_s` 再扣除上游高分辨率域的传播时间，仿真应在此之前结束。驱动在回合超出时打印警告，不拒绝运行。
 - **背景盒长度**：过渡晚于可用时长时生成器拒绝。末台机组来不及完成过渡时仍会生成，并在输出中提示。更长的回合需要先用 `generate_turbsim.py --duration` 生成更长的背景盒，同一风速和 TI 须换用新的种子。
 
 渐变盒的 `statistics` 和 `u_inf` 按整个文件计算，包含起始、过渡、结束和回落各段，不代表任一时刻的平均风速，`power_norm` 也因此不能与固定平均风速的盒子直接比较。一个盒子只能叠加阵风或渐变中的一种。
 
 ## Manifest 与统计
 
-`schema` 为 `wfrl-turbulence-library.v1`，`boxes` 中每项包括：
+`schema` 为 `wfrl-turbulence-library.v1`，`boxes` 中直接生成的盒子包括下列字段。阵风盒和渐变盒没有 `input_parameters`、输入／摘要／模板文件和 TurbSim 身份字段，另有 `gust` 或 `ramp` 对象，按其中的 `background` 与 `background_sha256` 追溯背景盒：
 
 | 字段 | 含义 |
 | --- | --- |

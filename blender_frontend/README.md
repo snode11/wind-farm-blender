@@ -9,7 +9,7 @@
 | 对象 | 身份与范围 |
 | --- | --- |
 | 公开安装包 | [NREL 0.5.2.3](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.2.3)；载荷见[交付身份](../publication/blender-0.5.2.3.json)；WFRL 主入口、录制安全收尾、视口隔离、可取消后台 PNG 渲染、叶片外形选择、T1/T2/T3 Down 及独立风机手动控制、姿态预设、相对微调、三机概览、姿态 JSON、完整风机几何／同源纹理切换、三机柔性回放、默认三相机复位、六类合成缺陷，以及相机清理、稳定刷新、采集与播放保护。 |
-| 本地工作区 | manifest **0.5.2+3**，按实际检出提交和改动识别。扩展包含 X100 工程检测、安装报告导入及叶片估计，以及限速变桨、单路／三路 Down 视频、示意性叶片摆动与塔架运动和现场视频分屏。配套源码提供离线雷达研究工具、Bridge、训练与启动器。 |
+| 本地工作区 | manifest **0.5.2+4**，按实际检出提交和改动识别。扩展包含 X100 工程检测、安装报告导入及叶片估计，以及限速变桨、单路／三路 Down 视频、示意性叶片摆动与塔架运动和现场视频分屏。配套源码提供离线雷达研究工具、Bridge、训练与启动器。 |
 | 项目源码 | [`main`](https://github.com/snode11/wind-farm-blender/tree/main)；包含当前实现、测试与研究工具。公开扩展的匹配源码使用 `v0.5.2.3` 标签；当前分支、公开 ZIP 和日常安装分别识别。 |
 | 本地日常安装 | `bl_ext.user_default.wfrl_blender` 从开发机的用户扩展目录加载。文件核对、新进程模块来源、持久启用及配置保留见[身份摘要](../README.md#当前身份与安装来源)和[安装核对](../publication/daily-installation.json)。 |
 | GW184 | [0.4.0 独立运行包](../docs/blender/GW184三相机与缺陷编辑器.md)；184 m 尺寸合成刚性模型、固定三相机和六类缺陷。模型与配置不能直接替代 NREL。 |
@@ -42,7 +42,7 @@
 
 工作区源码通过 `radar_x100/core.py` 使用规范 `schema.PROFILE` 派生默认视场和点数上限；已应用视场 `wfrl_x100_field_of_view` 与视场形状 `wfrl_x100_field_of_view_shape`（`ANGULAR`／`PROJECTIVE`）由 `SceneSampler.field_of_view`／`field_of_view_shape` 传给 GEOMETRY／DETECTIONS，`view.install()`／`set_field_of_view()` 按形状生成视场线（`PROJECTIVE` 为直边矩形视锥），`display.frame_field_of_view()`／`frame_field_of_view_shape()` 供点云窗口读取帧视场，`display.fov_corners()` 给出四条角线。`scene.down_camera_installation()` 由 T1 Down 相机位姿与视场给出 `DOWN_CAMERA` 预设，`mount_presets` 为其设定 `PROJECTIVE`，其余预设为 `ANGULAR`；`scene.rear_hatch_installation()` 由静态机舱尾端、底面和横向偏移 `REAR_HATCH_LATERAL_M` 给出 `REAR_HATCH` 预设，视轴对准 6 点钟叶尖并保持方位轴水平；`schema.UNIT_ENVELOPE` 给出安装单元包络；`radar_x100/housing_model.py` 生成显示用雷达模型（外壳、支架、接头、线缆、安装板，多材质单网格，`wfrl_x100_role=physical`），`view.frame_unit()` 与 `wfrl.x100_frame_unit` 把 3D 视口对准安装中的雷达；`view.sync_housing_visibility()` 在会话建立与安装预设切换后检查场景相机光心，落在显示模型包围盒内时隐藏模型（视口与渲染），原可见性记在 `wfrl_x100_hidden_for_camera`，相机离开后按记录恢复，不改动用户自行设置的可见性；隐藏模型不参与求值，其世界矩阵由安装点推算；`schema.DISPLAY_DEFAULTS` 单独定义示意长度和画布余量。`configuration.py` 比较会话应用时的来源配置与当前编辑值，显示未应用差异；显示设置、下一新样本预算与下一次记录目录不属于待应用配置。安装快捷按钮成功后同步实际应用配置，不自动热切换编辑值。
 
-`Session.recording_health()` 委托 `session_recording.recording_health()`，把记录状态、失败原因、目录与已写帧数保存在所属场景；记录状态取自 `session_recording.recording_state()`，结束记录且写盘线程仍存活时为 `FINALIZING`，面板读取同一函数；结束失败记录后，常规刷新保留该终态，新记录启动才清除上次错误。所属场景已删除时不写入失效 RNA，写盘线程仍须完成关闭，随后释放会话归属。`Fanout` 的追加或关闭异常停止记录并置为 `FAILED`，保留 `INCOMPLETE`；正常关闭排空已接受工作，失败后释放待处理项，写盘前重新校验帧元数据。
+`Session.recording_health()` 委托 `session_recording.recording_health()`，把记录状态、失败原因、目录与已写帧数保存在所属场景；记录状态取自 `session_recording.recording_state()`，结束记录且写盘线程仍存活时为 `FINALIZING`，记录器已失败时直接为 `FAILED`，面板读取同一函数；结束失败记录后，常规刷新保留该终态，新记录启动才清除上次错误。所属场景已删除时不写入失效 RNA，写盘线程仍须完成关闭，随后释放会话归属。`Fanout` 的追加或关闭异常停止记录并置为 `FAILED`，保留 `INCOMPLETE`；正常关闭排空已接受工作，失败后释放待处理项，写盘前重新校验帧元数据。
 
 工作区源码的 `Session.stop_recording()`（委托 `session_recording.stop_recording()`）和 `runtime.stop()` 返回布尔完成状态；`False` 表示已停止接收记录、写盘线程仍在收尾，不等待线程或释放归属。`runtime.tick()` 自动确认终态；写盘未退出时拒绝新记录及会话替换。`Fanout.request_close()` 发出停止请求并释放待显示项，外部采集端的 `Fanout.close()` 则等待线程退出。加载／历史恢复按各自场景重绑；卸载时只保留必要的写盘收尾轮询，完成后停止计时器。
 
@@ -121,7 +121,7 @@
 
 每帧由 `apply_motion()` 依次执行 `apply_frame()`、`manual_dynamics.apply()`（导出参数 `dynamics=True`，对话框“叶片摆动与塔架运动”，默认取场景属性 `wfrl_manual_structural_motion`）和 `apply_shake()`。相机抖动幅度为 `SHAKE_MAX_DEG`·(min(rpm, `SHAKE_RPM_REF`)/`SHAKE_RPM_REF`)²（0.9°，14 RPM）。`_start_motion()` 先调用 `manual_dynamics.live_detach()` 撤下视口实时弯曲；`manual_dynamics.start()` 为所选风机的三片叶片换用一份临时网格（`.FlapBend`，已应用倒角等原有修改器，原修改器暂时隐藏），并添加 Geometry Nodes 修改器 `WFRL.ManualFlap`（节点组 `WFRL.ManualFlapBend`）：沿叶片局部 z 按 (3s²−s³)/2 的悬臂形状，把顶点向塔筒方向（叶片局部坐标中的水平顺风方向）偏移；同时以塔基为轴倾斜该机 Root，产生塔顶前后位移。偏移量由 `sample()` 按种子生成：三片共同分量、每片独立分量与 1P 风切变分量，乘以 `load_factor(rpm, pitch)`。`min_shake_tilt()` 用 `tip_offset()` 计入弯曲后的叶尖。Blender 只有在窗口重绘时才释放被替换的 GPU 网格缓冲，阻塞的离屏循环在结构运动开启时每 15 帧调用一次 `wm.redraw_timer`，否则内存会随帧数持续增长。`_end_motion()` 移除修改器，恢复共享网格、原修改器显示状态和 Root 姿态，并删除临时网格。逐帧数值写入 JSON 的 `structural_motion`。
 
-视口实时运动由 `manual_control.MOTION_HOOKS` 中的 `manual_dynamics.live_update(scene, now)` 在每次 `tick()` 的叶轮更新之后执行：每台风机的幅度以 2 s 一阶滞后趋向 `load_factor(rpm 或 0, 实际桨距)`，大于 0 时为三台风机共用一份 `.FlapBend` 网格并挂上同一修改器，回落到 0 后恢复。恢复所需的原网格名、原修改器显示状态和 Root 基准矩阵保存在对象自定义属性 `wfrl_flap_restore`／`wfrl_flap_base` 中；场景不再显示时由 `STOP_HOOKS` 中的 `live_stop()` 恢复，`save_pre` 在保存前恢复刚性模型，`load_post`／`undo_post`／`redo_post` 按自定义属性清理残留。`apply_blade_model()` 改写共享网格前同样撤下实时弯曲，下一次 tick 重新生成。叶尖偏移另含 `make_signals()` 按种子生成的每片固定偏差 `bias`（`BLADE_IMBALANCE_M`），使三片叶片经过塔筒时净空不同。
+视口实时运动由 `manual_control.MOTION_HOOKS` 中的 `manual_dynamics.live_update(scene, now)` 在每次 `tick()` 的叶轮更新之后执行：每台风机的幅度以 2 s 一阶滞后趋向 `load_factor(rpm 或 0, 实际桨距)`，大于 0 时该机组的叶片改用三台风机共用的 `.FlapBend` 网格，每片叶片各建一个几何节点修改器并引用同一节点组，回落到 0 后恢复。恢复所需的原网格名、原修改器显示状态和 Root 基准矩阵保存在对象自定义属性 `wfrl_flap_restore`／`wfrl_flap_base` 中；场景不再显示时由 `STOP_HOOKS` 中的 `live_stop()` 恢复，`save_pre` 在保存前恢复刚性模型，`load_post`／`undo_post`／`redo_post` 按自定义属性清理残留。`apply_blade_model()` 改写共享网格前同样撤下实时弯曲，下一次 tick 重新生成。叶尖偏移另含 `make_signals()` 按种子生成的每片固定偏差 `bias`（`BLADE_IMBALANCE_M`），使三片叶片经过塔筒时净空不同。
 
 视口相机抖动由 `manual_down_motion.live_shake_update()` 在 `MOTION_HOOKS` 中紧随 `live_update` 执行（场景属性 `wfrl_manual_camera_shake`），也可通过 `manual_down.live_shake_update()` 调用。幅度以同一 2 s 滞后趋向 `shake_amplitude(rpm)`。`_shake_shape()` 的实时 3P 相位为三倍叶轮方位角（弧度）加种子相位，其余正弦分量按视口经过时间推进。导出时 3P 由转速与导出时间决定。俯仰经 `min_shake_tilt()` 限制，作用于该机全部 Down／侧视相机。静止姿态与上次写入的抖动姿态存于相机自定义属性 `wfrl_shake_base`／`wfrl_shake_pose`；当前姿态与上次写入不同（复位、重算侧视相机、视图导航）时以当前姿态为新的静止姿态。`side_camera_matrix()` 使用 `rest_matrix()`。`_start_motion()`、`save_pre`、`STOP_HOOKS` 与 `load_post`／`undo_post`／`redo_post` 恢复静止姿态。
 
@@ -292,9 +292,9 @@ Blender 后台回归比对实际网格顶点与 JSON 投影，检查成像预设
 
 | 作业 | 中间状态与最终结果 |
 | --- | --- |
-| 普通PNG动画 | worker只写 `RENDERED`（声明帧已写完）或 `FAILING`（已记录错误，进程尚待退出）。控制端等待其退出后写 `COMPLETE`／`FAILED`／`CANCELLED`；成功须正常退出、帧数齐全且进度有效。FAILING保留失败原因，不因随后取消改为成功或取消 |
+| 普通PNG动画 | worker运行中写 `RUNNING` 和逐帧进度，结束时写 `RENDERED`（声明帧已写完）或 `FAILING`（已记录错误，进程尚待退出）。控制端等待其退出后写 `COMPLETE`／`FAILED`／`CANCELLED`；成功须正常退出、帧数齐全且进度有效。FAILING保留失败原因，不因随后取消改为成功或取消 |
 | 相机抓帧 | 请求结束后先恢复允许恢复的场景状态、释放GPU目标和UI计时器；PNG写入线程尚存活时保持 `FINALIZING` 与占用。线程实际退出后才释放写入器、写最终complete／incomplete清单及准确组数，按仍匹配的场景会话发布界面结果；done事件不能代替线程退出 |
-| X100 记录 | 结束记录后停止接收新帧；写盘线程关闭索引、原子写入含索引摘要的最终清单并删除 `INCOMPLETE` 后，记录器才进入 `COMPLETE`，此前为 `FINALIZING`。场景与面板在写盘线程退出前均显示 `FINALIZING`，退出后公布 `COMPLETE` 或 `FAILED`；清单或标记写盘失败进入 `FAILED`，保留原因和 `INCOMPLETE` |
+| X100 记录 | 结束记录后停止接收新帧；写盘线程关闭索引、原子写入含索引摘要的最终清单并删除 `INCOMPLETE` 后，记录器才进入 `COMPLETE`，此前为 `FINALIZING`。场景与面板在写盘线程退出前显示 `FINALIZING`，退出后公布 `COMPLETE`；清单或标记写盘失败进入 `FAILED` 并立即显示，保留原因和 `INCOMPLETE` |
 | 已有MP4导出／RTSP | MP4复制、私有暂存清理线程全部退出后，才公开 `SUCCEEDED`／`CANCELLED`／`FAILED` 和最终路径；提交期间为 `COMMITTING`。RTSP在 `STOPPING` 中等待自有FFmpeg／MediaMTX及停止线程收尾，再公开STOPPED或错误；若进程未退出，保留句柄与active占用，ERROR不构成清理完成证明 |
 
 普通动画恢复从场景保存的目录读取匹配job身份、帧数和状态。已有终态可恢复显示；残留RUNNING／FAILING／RENDERED若记录的进程仍存活或身份不可确认，进入 `RECOVERING` 并保留占用，只读轮询，不按保存PID认领控制或发送取消信号。进程确认退出后读取可信终态；若只剩中间状态则写FAILED，不能凭RENDERED或文件数补认成功。它不续渲染缺失帧。
@@ -478,10 +478,10 @@ scene_builder.py（本地文件：`blender_frontend/wfrl_blender/scene_builder.p
 
 ### 4.2 光束如何显示
 
-三束光线共用橙色带自发光材质，曲线起点为 `origin`，终点为：
+每束光线按活动状态选用自发光材质：空闲时为蓝色，最近 0.20 s 仿真时间内有有效观测时为橙色并加粗。提供 `beam_origins` 时各束从自己的起点画出，否则共用 `origin`。以 `beam_origin` 表示该束起点，终点为：
 
 ```text
-origin + 0.95 × TipRad × normalize(direction)
+beam_origin + 0.95 × TipRad × normalize(direction)
 ```
 
 默认预览方向相对向下竖直朝负 X 偏转；加载结果时由包内标定提供原点和方向。上述长度只是视觉示意，既不是理想首交斜距，也不是测距量程；前端不把曲线终点当作真实命中点。
@@ -711,7 +711,7 @@ S2/S3 按同一保存时刻、同一叶片的有效命中配对，S1 有效叶�
 
 当前后端源码的 `BridgeServer.poll()` 即使没有客户端也调用 `BackendSession.tick()`，继续读取训练进度、检测退出与失败并清理已结束会话的临时资源。快照保留最新状态，训练统计可以按类型合并；`lifecycle`、`safety_event` 和 `error` 使用独立有界可靠队列，不被统计挤出。可靠队列已满时先丢弃最旧的 `safety_event`，下次投递前发送非致命 `SAFETY_EVENTS_DROPPED`（`dropped_count` 为丢弃条数），之后是仍保留的最新事件，运行不因此失败；队列中没有可丢弃的安全事件而仍溢出时报告 `EVENT_OVERFLOW`、进入 `FAILED` 并停止会话。重连恢复当前状态、各类最新统计及仍保留的可靠事件，并计入等待期间的数据年龄；不承诺补回每个观察样本或完整观察历史。
 
-可靠事件优先于尚未发送的快照和训练统计。单帧能放入空队列、但剩余空间不足时，观察进入延后槽，重试时保留原等待年龄。若单帧超过协议上限或发送队列总容量，服务器丢弃该帧并尝试发送非致命 `FRAME_TOO_LARGE` 诊断。发送前重算年龄时也按此规则处理。已部分发送的帧继续使用原字节。
+可靠事件进入发送队列时，尚未发送的快照让位；尚未发送的训练统计仅在队列字节上限不足时让位。单帧能放入空队列、但剩余空间不足时，观察进入延后槽，重试时保留原等待年龄。若单帧超过协议上限或发送队列总容量，服务器丢弃该帧并尝试发送非致命 `FRAME_TOO_LARGE` 诊断。发送前重算年龄时也按此规则处理。已部分发送的帧继续使用原字节。
 
 工作区 `hello_ack` 与 `lifecycle` 使用可选的非负整数 `state_revision`。`BackendSession.synchronization_state()` 在生命周期锁内取得状态、失败原因、版本、作业、场景与通道元数据；握手版本覆盖的历史生命周期只进入前端最近 256 条 `backend_events` 诊断，不回退当前状态、作业、场景或仪表盘。握手之后的新生命周期必须具有递增版本并遵守状态迁移约束，可靠的安全与错误事件继续单独处理。工作区 Bridge 在命令拒绝中携带原命令序号；前端只用匹配的拒绝结束待确认命令。待确认期间收到无命令序号的拒绝时，前端断开连接并要求重连同步。无版本生产端保持严格迁移校验，不能据此安全识别重连历史；完整恢复语义需要匹配的 Bridge 源码及前端构建，既有公开 ZIP 与日常安装不自动获得这些源码行为。
 
@@ -776,7 +776,7 @@ ZIP 包括 MAPPO 源、旧法和 TLS 结果层、规范示例、NREL 缺陷编�
 
 ### Windows 支持范围
 
-- 扩展构建产物发布依赖硬链接及相应排他提交语义，目标卷需支持。见 [`_publish_outputs()`](../scripts/blender/build_extension.py#L61)。`test_extension_output.py`、`test_extension_package.py` 中依赖该发布语义的用例在 `os.name == 'nt'` 时跳过；这不表示 Windows 发布链路已验证，其他宿主用例仍运行。手动 Down 视频由 `manual_down_jobs.py` 在私有目录完成 MP4 与逐帧 JSON，经 `video_output.publish_staged()` 暂存至目标文件系统后排他提交；发布合同与失败回滚见[手动 Down 导出](#手动-down-相机与导出)。
+- 扩展构建产物发布依赖硬链接及相应排他提交语义，目标卷需支持。见 [`_publish_outputs()`](../scripts/blender/build_extension.py)。`test_extension_output.py`、`test_extension_package.py` 中依赖该发布语义的用例在 `os.name == 'nt'` 时跳过；这不表示 Windows 发布链路已验证，其他宿主用例仍运行。手动 Down 视频由 `manual_down_jobs.py` 在私有目录完成 MP4 与逐帧 JSON，经 `video_output.publish_staged()` 暂存至目标文件系统后排他提交；发布合同与失败回滚见[手动 Down 导出](#手动-down-相机与导出)。
 - `.command` 和 macOS shell 入口只适用于 macOS。见 [`.command` 入口示例](../scripts/blender/打开净空雷达演示.command#L4)、[`run_wfrl_macos.sh`](../scripts/blender/run_wfrl_macos.sh#L1) 和 [`verify_macos.sh`](../scripts/blender/verify_macos.sh#L1)。
 - 已有 MP4 导出在 Windows 上按设备、inode、大小和 mtime 判定源文件身份，不比较 ctime；POSIX 另比较 ctime，以发现保留 mtime 的内容修改。
 - Launcher 在 Windows 上以 `CREATE_NEW_PROCESS_GROUP` 启动并发送 `signal.CTRL_BREAK_EVENT` 请求停止，接收进程须与发送者共享控制台。Bridge 的 `__main__` 注册 SIGBREAK 并等待后端清理确认；前后端联合验收仍以进程退出和 `EMPTY_CONFIRMED` 为准，不能仅凭信号发送成功或某个退出码判断清理完成。
@@ -784,7 +784,7 @@ ZIP 包括 MAPPO 源、旧法和 TLS 结果层、规范示例、NREL 缺陷编�
 - `wfcrl` 优先检查 `WFCRL_FASTFARM_EXECUTABLE` 指定的文件。Windows 随后依次检查 Python 解释器所在目录、相对进程工作目录的 `simulators/fastfarm/bin/FAST.Farm_x64_OMP_2023.exe`、解释器目录下的 `Library/bin/FAST.Farm.exe` 和 `PATH` 中的候选文件。
 - [.gitattributes](../.gitattributes) 对 `wfrl_blender/assets/` 与 `wfrl_blender/_vendor/` 关闭换行转换，保证检出字节与完整性摘要一致。
 - 宿主测试的 venv 路径、Python 工具夹具和符号链接辅助位于 [tests/_platform.py](tests/_platform.py)；无法创建符号链接时相关用例跳过并附原因。
-- Windows 上的前端宿主测试在 `windows-host` 任务中非阻塞运行。见 [Windows 前端宿主检查](../docs/development/自动检查.md#windows-前端宿主检查)和[工作流任务](../.github/workflows/checks.yml#L165)。
+- Windows 上的前端宿主测试在 `windows-host` 任务中非阻塞运行。见 [Windows 前端宿主检查](../docs/development/自动检查.md#windows-前端宿主检查)和[工作流任务](../.github/workflows/checks.yml)。
 
 上述为本地实现与测试选择的支持范围，不表示 Windows 原生 Blender、GPU、真实媒体或 FAST.Farm／MPI 已完成联合验收。仓库根测试的统一入口与平台跳过范围见[自动检查](../docs/development/自动检查.md)。
 

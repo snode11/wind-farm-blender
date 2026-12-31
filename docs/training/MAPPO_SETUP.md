@@ -209,7 +209,7 @@ python scripts/train/train_fastfarm.py --n-envs 2 \
 
 多环境 worker 忽略 SIGINT。learner 在等待同一批回复时观察到停止请求后，给尚未应答的 worker 5 秒宽限。到期后强制终止仍未应答的 worker 及其归属子进程，关闭其他 worker，并抛出带有请求名称和 worker 编号的 `KeyboardInterrupt`。若采样或快照因此中止，只能从已有的完整检查点恢复。没有停止请求时，慢速回复可以继续等待。
 
-驱动对无效物理读数保留 NaN。采样器在回合初始观测和每个控制步检查送给 learner 的观测与奖励，出现非有限值时抛出 `NonFiniteSampleError`，写明回合、控制步、字段和机组编号，该值不进入观测／回报归一化、critic 自举或策略分布。多环境 worker 按类型回报该错误。learner 关闭采样器，舍弃当前未完成迭代，把最近一个已完成迭代（内容与该轮的定期检查点相同）写成 `interrupted` 检查点，`run.interruption` 记为 `non_finite_sample`，可直接用 `--resume-from` 续训；第一轮未完成时不写检查点。对应[训练完整性用例](../../tests/test_fastfarm_training_integrity.py)与[多环境用例](../../tests/test_fastfarm_parallel.py)。
+驱动对无效物理读数保留 NaN。采样器检查回合初始观测，以及每个控制步送给 learner 的观测与奖励，出现非有限值时抛出 `NonFiniteSampleError`，写明回合、发生位置（初始观测或控制步号）和字段，观测字段另列从 0 开始的机组索引，该值不进入观测／回报归一化、critic 自举或策略分布。多环境 worker 按类型回报该错误。learner 关闭采样器，舍弃当前未完成迭代，把最近一个已完成迭代（内容与该轮的定期检查点相同）写成 `interrupted` 检查点，`run.interruption` 记为 `non_finite_sample`，可直接用 `--resume-from` 续训；第一轮未完成时不写检查点。对应[训练完整性用例](../../tests/test_fastfarm_training_integrity.py)与[多环境用例](../../tests/test_fastfarm_parallel.py)。
 
 FAST.Farm MAPPO 的 `--resume-from` 使用明确的 `new_episode_segment`：从已完成训练迭代恢复模型、优化器、归一化、随机状态、奖励整形、累计控制步／agent 步及下一回合风况序号，并开始新的物理回合。恢复段记录父运行、父实验、父检查点摘要及起始计数，不冒充未中断的物理轨迹。未结束回合的物理状态不恢复，丢弃的回合内步数保留在恢复元数据中；这不支持任意控制步的 FAST.Farm 物理状态续接。
 
@@ -228,7 +228,7 @@ FAST.Farm MAPPO 的 `--resume-from` 使用明确的 `new_episode_segment`：从�
 - 多模态 IPPO：`mappo_mm_ablaincourt.manifest.json` 引用的同代产物；无清单时使用 `mappo_mm_ablaincourt.zip` 与 `vecnormalize_mappo_mm.pkl`。
 - HornsRev2 PPO：`ppo_hornsrev2.manifest.json` 引用的同代产物；无清单时使用 `ppo_hornsrev2.zip` 与 `vecnormalize_hr2.pkl`。
 - 集中式 FLORIS MAPPO：`mappo_central_ablaincourt.pt`；观测统计在 checkpoint 内。
-- FAST.Farm MAPPO：环境与可读标签、完整实验摘要及运行 UUID 共同命名的 `.pt`，检查其中 `obs_keys`、维度、机组顺序、控制量、观测统计及配置／来源身份；最终保存和定期检查点均包含完整软件恢复状态。
+- FAST.Farm MAPPO：由环境名、可读标签、实验摘要前 16 位及运行 UUID 共同命名的 `.pt`（完整摘要保存在 `run.experiment_id`），检查其中 `obs_keys`、维度、机组顺序、控制量、观测统计及配置／来源身份；最终保存和定期检查点均包含完整软件恢复状态。
 
 SB3 IPPO 的 `--eval-only` 自动加载模型与归一化文件，缺少任一文件或校验不兼容时明确失败。评估固定 `training=False`、`norm_reward=False`，冻结观测统计并报告原始奖励。`--resume` 恢复模型、观测及奖励统计和累计步数，设置 `training=True`、`norm_reward=True`；`--timesteps` 表示追加的 agent transitions，实际仍按完整 rollout 取整。
 

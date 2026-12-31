@@ -37,7 +37,7 @@
 - `create_ff_case({... , "direction": 300.}, output_dir=...)` 为直接算例生成接口。陆上算例省略 `direction` 或给270°及其等价值时，不写方向 sidecar，生成文件字节保持一致。
 - 场景 YAML 范围为 `[0, 360)`；接口接受有限实数并模360°规范化，与270°相差不超过 `1e-8°` 时按270°处理。
 
-`application.wind_direction` 保存实际方向与来源（`reset_request` / `case_direction`）；非270°算例还保存 `<主输入名>.direction.json`。该文件包含原始世界机位、求解机位、旋转矩阵、平移、偏航显示偏移、域覆盖和270°参考网格，重新加载或多次 reset 不累计旋转。保留该 sidecar 才能重新加载非270°算例的世界坐标身份。运行记录的 `loaded_inputs.direction_identity` 保存其摘要；`coordinates.transform` 保存相同坐标合同。FAST.Farm 主输入中的机位始终是实际求解坐标。旋转算例与270°算例使用同一套环境风场网格构造（模板 `dY_Low`／`dZ_Low`／`NY_Low`／`NZ_Low`、`DT_High/10` 采样、高分辨率域 `extent_YZ=1.2D`），因此方向改变只改变机位和低分辨率域长度，不改变网格分辨率；横向宽度在需要时按旋转后机位跨度加 2.4D 余量扩展。
+`application.wind_direction` 保存实际方向与来源（`reset_request` / `case_direction`）；非270°算例还保存 `<主输入名>.direction.json`。该文件包含原始世界机位、求解机位、旋转矩阵、平移、偏航显示偏移、域覆盖和270°参考网格，重新加载或多次 reset 不累计旋转。保留该 sidecar 才能重新加载非270°算例的世界坐标身份。运行记录的 `loaded_inputs.direction_identity` 保存其摘要；`coordinates.transform` 保存相同坐标合同。FAST.Farm 主输入中的机位始终是实际求解坐标。旋转算例与270°算例使用同一套环境风场网格构造（模板 `dY_Low`／`dZ_Low`／`NY_Low`／`NZ_Low`、`DT_High/10` 采样、高分辨率域 `extent_YZ=1.2D`），因此方向改变只改变机位和低分辨率域长度，不改变网格分辨率；稳态风的横向宽度在需要时按旋转后机位跨度加 2.4D 和 4 个 `dY_Low` 的余量扩展，BTS 算例按文件网格计算范围。
 
 固定来向场景的 `upstream_request.scene.wind_direction_role` 为 `case_generation`，未传显式方向时 `requested.wind_direction=None`，采用生成算例的初始值。解析风使用 `live_vtk`，初始来向由 reset 传入，运行时 `application.wind_direction` 随已消费时刻更新。BTS 的场景标量风速标为 `overridden_by_bts`。以 `application`、坐标记录和回读输入判定实际工况。
 
@@ -46,7 +46,7 @@
 按回合设置风况时使用 `Mod_AmbWind=2`，且 InflowWind 为稳态 `WindType=1` 或 BTS `WindType=3`，要求 `PropagationDir=0`、`VFlowAng=0`。`WindRequestError` 保存 `record` 和逐项 `not_applied` 原因，在启动求解器之前拒绝以下情况：
 
 - 风速为布尔、字符串、非有限、零或负数；BTS 模式指定任意标量风速，即使等于文件均值；调用方风速与环境转发值不一致。
-- 风向为布尔、字符串或非有限数值；调用方方向未转发或与环境转发值不一致；旋转后域覆盖不足，或非平地（`WT_Z != 0`）输入。
+- 风向为布尔、字符串或非有限数值；调用方方向未转发或与环境转发值不一致；旋转后域覆盖不足，或旋转到非 270° 时机位非平地（`WT_Z != 0`）。
 - TI、剪切、阵风、随机种子等额外物理参数，以及任何不支持的键，包括值为 `None` 的未知键；`reset()` 不执行对应的输入生成或修改。TI/种子组合和[叠加阵风](TurbSim湍流盒.md#阵风盒)、[平均风速渐变](TurbSim湍流盒.md#平均风速渐变盒)的盒子可在创建算例前通过 [TurbSim 湍流盒库](TurbSim湍流盒.md) 生成；场景可直接指定库名称、组合字符串、旧模板文件名或绝对 BTS 路径，算例生成和启动前身份核对共用 `resolve_bts()`。
 - 不支持的环境风模式、风类型或传播／垂向角；无效机组坐标／偏航、机组数量不符、非正或非有限的 `DT_Low`、`DT_High`、`TMax`。
 - 输入不可读、BTS 缺失／内容与选择不符、风速写入回读不符、准备时风场文件身份变化；BTS 网格／时间轴或统计高度无效、回合时长非正或非有限。
