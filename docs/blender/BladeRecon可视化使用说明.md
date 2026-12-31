@@ -1,12 +1,12 @@
 # Blade Recon 叶片三维重建可视化
 
-公开交付版本为 **0.5.2.3**（GitHub 标签 `v0.5.2.3`，Blender manifest 为 `0.5.2+3`）。安装与公开载荷身份以 `publication/daily-installation.json` 和发布交付记录为准。
+公开交付版本为 **0.5.2.5**（GitHub 标签 `v0.5.2.5`，Blender manifest 为 `0.5.2+5`）。安装与公开载荷身份以 `publication/daily-installation.json` 和发布交付记录为准。
 
-适用于 Blender 5.2+ 的公开 NREL **0.5.2.3**。从[专用 ZIP](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.3/wfrl_blender-0.5.2%2B3.zip)安装并重启；当前源码入口为 [`main`](https://github.com/snode11/wind-farm-blender/tree/main)。开发机日常安装的当前版本、实际来源与验证范围见[统一发布状态](发布状态与验证范围.md)和[安装核对](../../publication/daily-installation.json)。外部研究求解器不随扩展打包。
+适用于 Blender 5.2+ 的公开 NREL **0.5.2.5**。从[专用 ZIP](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.5/wfrl_blender-0.5.2%2B5.zip)安装并重启；当前源码入口为 [`main`](https://github.com/snode11/wind-farm-blender/tree/main)。开发机日常安装的当前版本、实际来源与验证范围见[统一发布状态](发布状态与验证范围.md)和[安装核对](../../publication/daily-installation.json)。外部研究求解器不随扩展打包。
 
 几何与纹理保持 **NOT_ACCEPTED**，叶尖显示门槛按[工作区源码与安装载荷](发布状态与验证范围.md#研究与物理边界)分别判定。外部材料点候选 Patch 2/8、Crack 7/8、跨相机 RGB 0/264，仍为 FAILED_GATE / NOT_ACCEPTED，same_material_error_m 与 primary_gains 均 null；该[研究结果](../../blade_recon/docs/材料点对应实验报告_2026-10-11.md)未替换正式 601 样本与图集。
 
-工作区前端的 **叶片三维重建** 与 **MAPPO** 页共用完整风机对照入口，仅提供几何和同源纹理模式。默认扩展运行时不加载或恢复独立合成三叶片画面。0.5.2.3 内附 T1Down、NacelleT1、RoofUp 三路仿真图像的重建，使用封装叶片设计截面。
+工作区前端的 **叶片三维重建** 与 **MAPPO** 页共用完整风机对照入口，仅提供几何和同源纹理模式。默认扩展运行时不加载或恢复独立合成三叶片画面。0.5.2.5 内附 T1Down、NacelleT1、RoofUp 三路仿真图像的重建，使用封装叶片设计截面。
 
 ## 同源 MAPPO 601 样本纹理同步对照
 
@@ -19,7 +19,7 @@
 
 ## 规范几何示例
 
-1. 使用 Blender 5.2+，在 Preferences → Get Extensions → Install from Disk 安装启用 [0.5.2.3 发布页](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.2.3) 的扩展附件 `wfrl_blender-0.5.2+3.zip`，升级后重启 Blender。
+1. 使用 Blender 5.2+，在 Preferences → Get Extensions → Install from Disk 安装启用 [0.5.2.5 发布页](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.2.5) 的扩展附件 `wfrl_blender-0.5.2+5.zip`，升级后重启 Blender。
 2. 三维视图按 **N → MAPPO → 打开几何重建示例…**。当前文件未保存时由 Blender 原生对话框提示保存；打开的是安装目录内 `assets/examples/mappo_reconstruction_split.blend`，原几何示例和同源 MAPPO 纹理均含 601 个保存样本。当前分屏用 **切换到同源纹理对照／切换到几何重建**双向切换；退出后用 **返回重建对照**恢复当前模式。建议另存到自己的文件，避免覆盖安装目录里的示例。
 3. 两侧均显示完整风机。在 MAPPO 侧栏可播放／暂停、单步或复位，也可直接用时间轴寻址。**单步**前进一个显示帧，六个显示帧对应一个保存样本。对照区提供模式切换与退出，同源纹理模式还可选择中段／叶尖观察点和原始／增强显示。样本步进、完整取景与恢复布局可由脚本调用。两侧可自由缩放和绕转，左侧相机切换保留右侧独立视图。
 4. **退出对照**保留数据和当前时间，可重新进入。另存自己的 `.blend` 后，启用匹配扩展即可原生重开恢复。

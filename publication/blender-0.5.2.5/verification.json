@@ -1,0 +1,33 @@
+{
+  "schema": "wfrl.release-verification.v1",
+  "version": "0.5.2.5",
+  "extension_version": "0.5.2+5",
+  "archive_sha256": "e7c176202c01962ac6f3766832d0282fd370f7956cd7f591960f015a697e8933",
+  "build": {
+    "status": "PASS",
+    "archive": "publication/blender-0.5.2.5/package/wfrl_blender-0.5.2+5.zip",
+    "bytes": 93199380,
+    "file_count": 257,
+    "inventory": "publication/blender-0.5.2.5/package/wfrl_blender-0.5.2+5.inventory.json",
+    "checksum": "publication/blender-0.5.2.5/package/wfrl_blender-0.5.2+5.zip.sha256"
+  },
+  "scope": "已核对发布版本、扩展 manifest、下载入口、文件清单和 SHA-256。macOS 上的 Blender 5.2.1 LTS 日常安装与发布 ZIP 一致。后台检查覆盖 X100 仿真记录保护、双束结果读取与越界安装位拒绝、MAPPO 同源纹理回放与保存重开、分屏整机参考。未运行隔离安装检查。",
+  "daily_installation_of_this_release": "PASS",
+  "tests": "PARTIAL",
+  "installed_background_regression": {
+    "status": "PASS",
+    "scope": "X100 仿真记录及收尾期间阻止叶片外形切换和结果加载，记录结束后恢复切换与加载。MAPPO 同源纹理回放、保存重开及分屏整机参考通过后台核对。双束读取器可读取随包结果，并拒绝超出机舱内侧范围的安装位。",
+    "scripts": [
+      "blender_frontend/tests/blender/radar_x100_blade_shape.py",
+      "blender_frontend/tests/blender/mappo_same_source_texture_regression.py",
+      "blender_frontend/tests/blender/split_turbine_context_regression.py"
+    ]
+  },
+  "isolated_installation": "NOT_RUN",
+  "isolated_background_regression": {
+    "status": "NOT_RUN"
+  },
+  "window_gpu": "NOT_RUN",
+  "performance": "NOT_RUN",
+  "scientific_accuracy": "NOT_RUN"
+}

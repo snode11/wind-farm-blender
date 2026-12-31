@@ -1,0 +1,38 @@
+{
+  "schema": "wfrl.extension-release.v1",
+  "version": "0.5.2.5",
+  "extension_version": "0.5.2+5",
+  "release_url": "https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.2.5",
+  "archive": {
+    "name": "wfrl_blender-0.5.2+5.zip",
+    "path": "publication/blender-0.5.2.5/package/wfrl_blender-0.5.2+5.zip",
+    "bytes": 93199380,
+    "file_count": 257,
+    "sha256": "e7c176202c01962ac6f3766832d0282fd370f7956cd7f591960f015a697e8933",
+    "download_url": "https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.5/wfrl_blender-0.5.2%2B5.zip",
+    "inventory_url": "https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.5/wfrl_blender-0.5.2%2B5.inventory.json",
+    "checksum_url": "https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.5/wfrl_blender-0.5.2%2B5.zip.sha256"
+  },
+  "source": {
+    "repository": "https://github.com/snode11/wind-farm-blender",
+    "branch": "main",
+    "synchronized_branch": "merge/0.3.42.8",
+    "tag": "v0.5.2.5",
+    "archive_name": "wind-farm-blender-0.5.2.5.zip",
+    "download_url": "https://github.com/snode11/wind-farm-blender/archive/refs/tags/v0.5.2.5.zip",
+    "identity_record_url": "https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.5/wfrl-delivery-0.5.2.5.json",
+    "archive_generator": "GitHub automatic source archive of v0.5.2.5"
+  },
+  "validation": {
+    "verification": "publication/blender-0.5.2.5/verification.json",
+    "daily_installation": "publication/blender-0.5.2.5/installation.json",
+    "scope": "已核对发布版本、扩展 manifest、下载入口、文件清单和 SHA-256。macOS 上的 Blender 5.2.1 LTS 日常安装与发布 ZIP 一致。后台检查覆盖 X100 仿真记录保护、双束结果读取与越界安装位拒绝、MAPPO 同源纹理回放与保存重开、分屏整机参考。未运行隔离安装检查。",
+    "package_build": "PASS",
+    "tests": "PARTIAL",
+    "isolated_installation": "NOT_RUN",
+    "window_gpu": "NOT_RUN",
+    "performance": "NOT_RUN",
+    "scientific_accuracy": "NOT_RUN"
+  },
+  "remote_asset_download_verification": false
+}
