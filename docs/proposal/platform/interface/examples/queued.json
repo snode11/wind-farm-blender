@@ -1,0 +1,10 @@
+{
+  "version": "windlab.draft.1",
+  "example_note": "待双方确认。示意已接受 T2 请求，尚无执行证据。",
+  "request_id": "demo-t2-yaw-01",
+  "run_id": "demo-run-01",
+  "revision": 1,
+  "state": "queued",
+  "result_ref": null,
+  "error": null
+}

@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "风场网页实验室 · 三机结果包（待双方确认）",
+  "description": "作业结果和内置回放摘录互斥。控制步指令与原生输出采样分别计时。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "request_id", "run_id", "source", "layout_m", "timing", "control", "power_basis", "samples"],
+  "properties": {
+    "version": { "const": "windlab.draft.1" },
+    "example_note": { "type": "string", "pattern": "^待双方确认" },
+    "request_id": { "oneOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
+    "run_id": { "$ref": "#/$defs/text" },
+    "source": { "oneOf": [{ "$ref": "#/$defs/job" }, { "$ref": "#/$defs/replay" }] },
+    "layout_m": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["T1", "T2", "T3"],
+      "properties": {
+        "T1": { "$ref": "#/$defs/xyz" },
+        "T2": { "$ref": "#/$defs/xyz" },
+        "T3": { "$ref": "#/$defs/xyz" }
+      }
+    },
+    "timing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["warmup_s", "control_interval_s", "sample_interval_s", "clip_start_s", "clip_end_s"],
+      "properties": {
+        "warmup_s": { "type": ["number", "null"], "minimum": 0 },
+        "control_interval_s": { "type": "number", "exclusiveMinimum": 0 },
+        "sample_interval_s": { "type": "number", "exclusiveMinimum": 0 },
+        "clip_start_s": { "$ref": "#/$defs/time" },
+        "clip_end_s": { "$ref": "#/$defs/time" }
+      }
+    },
+    "control": { "type": "object" },
+    "power_basis": { "const": "instantaneous_GenPwr" },
+    "samples": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/sample" } }
+  },
+  "if": { "properties": { "source": { "properties": { "kind": { "const": "job" } } } } },
+  "then": {
+    "properties": {
+      "request_id": { "$ref": "#/$defs/id" },
+      "run_id": { "$ref": "#/$defs/id" },
+      "timing": { "properties": { "warmup_s": { "type": "number" } } },
+      "control": {
+        "additionalProperties": false,
+        "required": ["operations", "commands"],
+        "properties": {
+          "operations": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/operation" } },
+          "commands": { "type": "array", "items": { "$ref": "#/$defs/command" } }
+        }
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "request_id": { "type": "null" },
+      "control": {
+        "additionalProperties": false,
+        "required": ["operations", "commands", "missing_reason"],
+        "properties": {
+          "operations": { "type": "null" },
+          "commands": { "type": "null" },
+          "missing_reason": { "$ref": "#/$defs/text" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
+    "text": { "type": "string", "pattern": "\\S" },
+    "time": { "type": "number", "minimum": 0 },
+    "xyz": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+    "job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "scene_id", "case_ref"],
+      "properties": {
+        "kind": { "const": "job" },
+        "scene_id": { "$ref": "#/$defs/id" },
+        "case_ref": { "$ref": "#/$defs/text", "description": "本次实际加载的工况和控制器配置记录的固定键。" }
+      }
+    },
+    "replay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "label", "manifest_sha256", "status", "acceptance_status", "segment", "first_index"],
+      "properties": {
+        "kind": { "const": "bundled_replay" },
+        "label": { "$ref": "#/$defs/text" },
+        "manifest_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "status": { "const": "REVIEW_ONLY" },
+        "acceptance_status": { "const": "FAILED_AVAILABILITY" },
+        "segment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["start_s", "end_s"],
+          "properties": { "start_s": { "$ref": "#/$defs/time" }, "end_s": { "$ref": "#/$defs/time" } }
+        },
+        "first_index": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operation_id", "turbine_id", "channel", "target_deg", "effective_time_s", "dispatch", "tracking", "reason"],
+      "properties": {
+        "operation_id": { "$ref": "#/$defs/id" },
+        "turbine_id": { "enum": ["T1", "T2", "T3"] },
+        "channel": { "enum": ["yaw", "collective_pitch"] },
+        "target_deg": { "type": "number" },
+        "effective_time_s": { "$ref": "#/$defs/time" },
+        "dispatch": { "enum": ["sent", "limited", "not_sent", "unverified"] },
+        "tracking": { "enum": ["reached", "not_reached", "unverified"] },
+        "reason": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/text" }] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "dispatch": { "enum": ["not_sent", "unverified"] } } },
+          "then": { "properties": { "tracking": { "const": "unverified" } } }
+        },
+        {
+          "if": { "properties": { "dispatch": { "const": "sent" }, "tracking": { "const": "reached" } } },
+          "else": { "properties": { "reason": { "$ref": "#/$defs/text" } } }
+        }
+      ]
+    },
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operation_id", "sim_time_s", "delta_deg", "command_deg"],
+      "properties": {
+        "operation_id": { "$ref": "#/$defs/id" },
+        "sim_time_s": { "$ref": "#/$defs/time" },
+        "delta_deg": { "$ref": "#/$defs/reading" },
+        "command_deg": { "$ref": "#/$defs/reading" }
+      }
+    },
+    "reading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "valid", "source"],
+      "properties": {
+        "value": { "type": ["number", "null"] },
+        "valid": { "type": "boolean" },
+        "source": { "oneOf": [{ "$ref": "#/$defs/text" }, { "type": "null" }] },
+        "reason": { "enum": ["missing", "invalid", "time_mismatch", "unverified", "incomplete_farm"] }
+      },
+      "if": { "properties": { "valid": { "const": true } } },
+      "then": {
+        "properties": { "value": { "type": "number" }, "source": { "$ref": "#/$defs/text" } },
+        "not": { "required": ["reason"] }
+      },
+      "else": { "properties": { "value": { "type": "null" } }, "required": ["reason"] }
+    },
+    "turbine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["yaw_measured_deg", "pitch_measured_deg", "power_mw", "torque_nm", "rotor_speed_rpm", "azimuth_deg", "wind_speed_mps", "wind_direction_deg"],
+      "properties": {
+        "yaw_measured_deg": { "$ref": "#/$defs/reading" },
+        "pitch_measured_deg": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/reading" } },
+        "power_mw": { "$ref": "#/$defs/reading" },
+        "torque_nm": { "$ref": "#/$defs/reading" },
+        "rotor_speed_rpm": { "$ref": "#/$defs/reading" },
+        "azimuth_deg": { "$ref": "#/$defs/reading" },
+        "wind_speed_mps": { "$ref": "#/$defs/reading" },
+        "wind_direction_deg": { "$ref": "#/$defs/reading" }
+      }
+    },
+    "sample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sim_time_s", "play_time_s", "turbines", "farm_power_mw"],
+      "properties": {
+        "sim_time_s": { "$ref": "#/$defs/time" },
+        "play_time_s": { "$ref": "#/$defs/time" },
+        "turbines": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["T1", "T2", "T3"],
+          "properties": {
+            "T1": { "$ref": "#/$defs/turbine" },
+            "T2": { "$ref": "#/$defs/turbine" },
+            "T3": { "$ref": "#/$defs/turbine" }
+          }
+        },
+        "farm_power_mw": { "$ref": "#/$defs/reading" }
+      },
+      "if": {
+        "properties": {
+          "turbines": {
+            "additionalProperties": { "properties": { "power_mw": { "properties": { "valid": { "const": true } } } } }
+          }
+        }
+      },
+      "then": { "properties": { "farm_power_mw": { "properties": { "valid": { "const": true } } } } },
+      "else": {
+        "properties": {
+          "farm_power_mw": { "properties": { "valid": { "const": false }, "reason": { "const": "incomplete_farm" } } }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "version": "windlab.draft.1",
+  "example_note": "待双方确认。T2 偏航输入示意，未提交计算。角度和时长不代表可用范围。",
+  "request_id": "demo-t2-yaw-01",
+  "scene_id": "turb3_row",
+  "inflow": { "kind": "steady", "speed_mps": 8, "direction_deg": 270 },
+  "timing": { "duration_s": 240, "warmup_s": 120, "sample_interval_s": 1 },
+  "control_mode": "manual_target",
+  "operations": [
+    {
+      "operation_id": "t2-yaw",
+      "turbine_id": "T2",
+      "channel": "yaw",
+      "target_deg": 10,
+      "effective_time_s": 120
+    }
+  ]
+}

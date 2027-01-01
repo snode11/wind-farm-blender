@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "风场网页实验室 · 任务状态（待双方确认）",
+  "description": "提交拒绝不分配运行编号。完成仅表示本次结果可访问，动作证据见结果包。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "request_id", "run_id", "revision", "state", "result_ref", "error"],
+  "properties": {
+    "version": { "const": "windlab.draft.1" },
+    "example_note": { "type": "string", "pattern": "^待双方确认" },
+    "request_id": { "oneOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
+    "run_id": { "oneOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
+    "revision": { "type": "integer", "minimum": 0 },
+    "state": { "enum": ["rejected", "queued", "running", "completed", "failed"] },
+    "result_ref": { "type": ["string", "null"], "pattern": "\\S" },
+    "error": { "oneOf": [{ "$ref": "#/$defs/error" }, { "type": "null" }] }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "state": { "const": "rejected" } } },
+      "then": {
+        "properties": {
+          "run_id": { "type": "null" },
+          "revision": { "const": 0 },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": { "enum": ["INVALID_REQUEST", "REQUEST_CONFLICT", "UNSUPPORTED_CASE", "UNSUPPORTED_CONTROL", "OUT_OF_RANGE", "INVALID_TIME"] }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "request_id": { "$ref": "#/$defs/id" },
+          "run_id": { "$ref": "#/$defs/id" },
+          "revision": { "minimum": 1 }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "state": { "const": "completed" } } },
+      "then": { "properties": { "result_ref": { "type": "string" } } },
+      "else": { "properties": { "result_ref": { "type": "null" } } }
+    },
+    {
+      "if": { "properties": { "state": { "const": "failed" } } },
+      "then": {
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": { "code": { "enum": ["RUN_FAILED", "EXPORT_FAILED", "RESULT_MISMATCH"] } }
+          }
+        }
+      },
+      "else": {
+        "if": { "properties": { "state": { "enum": ["queued", "running", "completed"] } } },
+        "then": { "properties": { "error": { "type": "null" } } }
+      }
+    }
+  ],
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message", "field"],
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "type": "string", "pattern": "\\S" },
+        "field": { "type": ["string", "null"], "pattern": "^(/([^~/]|~[01])*)*$" }
+      }
+    }
+  }
+}

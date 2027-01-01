@@ -1,0 +1,14 @@
+{
+  "version": "windlab.draft.1",
+  "example_note": "待双方确认。T2 请求的假设失败分支，与 completed 互斥。以下为错误文案示意。",
+  "request_id": "demo-t2-yaw-01",
+  "run_id": "demo-run-01",
+  "revision": 3,
+  "state": "failed",
+  "result_ref": null,
+  "error": {
+    "code": "EXPORT_FAILED",
+    "message": "无法读取本次运行的仿真时间列，未生成可播放的结果包。",
+    "field": null
+  }
+}

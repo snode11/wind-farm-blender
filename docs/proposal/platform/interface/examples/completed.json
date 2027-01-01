@@ -1,0 +1,10 @@
+{
+  "version": "windlab.draft.1",
+  "example_note": "待双方确认。T2 请求的假设成功分支，结果键仅示意，不指向 MAPPO 回放，不表示达到目标。",
+  "request_id": "demo-t2-yaw-01",
+  "run_id": "demo-run-01",
+  "revision": 3,
+  "state": "completed",
+  "result_ref": "result:demo-run-01",
+  "error": null
+}

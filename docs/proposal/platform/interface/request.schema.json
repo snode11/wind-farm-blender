@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "风场网页实验室 · 提交请求（待双方确认）",
+  "description": "固定三机、稳态来流和绝对目标。场景能力、动作唯一性、边界和时序另作语义校验。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "request_id", "scene_id", "inflow", "timing", "control_mode", "operations"],
+  "properties": {
+    "version": { "const": "windlab.draft.1" },
+    "example_note": { "type": "string", "pattern": "^待双方确认" },
+    "request_id": { "$ref": "#/$defs/id" },
+    "scene_id": { "$ref": "#/$defs/id" },
+    "inflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "speed_mps", "direction_deg"],
+      "properties": {
+        "kind": { "const": "steady" },
+        "speed_mps": { "type": "number", "exclusiveMinimum": 0 },
+        "direction_deg": { "type": "number", "minimum": 0, "exclusiveMaximum": 360 }
+      }
+    },
+    "timing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["duration_s", "warmup_s", "sample_interval_s"],
+      "properties": {
+        "duration_s": { "type": "number", "exclusiveMinimum": 0, "description": "自求解器零点起，包含预热。" },
+        "warmup_s": { "type": "number", "minimum": 0 },
+        "sample_interval_s": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "control_mode": { "const": "manual_target" },
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["operation_id", "turbine_id", "channel", "target_deg", "effective_time_s"],
+        "properties": {
+          "operation_id": { "$ref": "#/$defs/id" },
+          "turbine_id": { "enum": ["T1", "T2", "T3"] },
+          "channel": { "enum": ["yaw", "collective_pitch"] },
+          "target_deg": { "type": "number", "description": "求解系偏航角或集体桨距请求角，单位 °，非每步增量。" },
+          "effective_time_s": { "type": "number", "minimum": 0, "description": "请求开始施加目标的求解器时刻，单位 s。" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" }
+  }
+}

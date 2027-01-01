@@ -1,0 +1,272 @@
+{
+  "version": "windlab.draft.1",
+  "example_note": "待双方确认。截自扩展内置三机 MAPPO 离线回放，仅供格式与播放联调。不是 T2 示例请求的计算结果。原包未单列预热时长。",
+  "request_id": null,
+  "run_id": "FastFarm__208s__3T_1789663025.003069",
+  "source": {
+    "kind": "bundled_replay",
+    "label": "基于 NREL 5MW 的预弯改型 · BeamDyn · MAPPO 偏航 · 随机阵风 · 仿真回放",
+    "manifest_sha256": "d3002397dadf1e5351b9c9647add83f44b921a126dc800a97e1fc92897f71bde",
+    "status": "REVIEW_ONLY",
+    "acceptance_status": "FAILED_AVAILABILITY",
+    "segment": {"start_s": 117.0, "end_s": 177.0},
+    "first_index": 0
+  },
+  "layout_m": {"T1": [0, 0, 0], "T2": [504, 0, 0], "T3": [1008, 0, 0]},
+  "timing": {
+    "warmup_s": null,
+    "control_interval_s": 3.0,
+    "sample_interval_s": 0.025,
+    "clip_start_s": 117.0,
+    "clip_end_s": 117.1
+  },
+  "control": {"operations": null, "commands": null, "missing_reason": "无网页目标或动作判定。策略记录只有步号，无法核实与这些采样点对应的下发时刻及执行指令。"},
+  "power_basis": "instantaneous_GenPwr",
+  "samples": [
+    {
+      "sim_time_s": 117.0,
+      "play_time_s": 0.0,
+      "turbines": {
+        "T1": {
+          "yaw_measured_deg": {"value": -0.00514349714, "valid": true, "source": "YawPzn"},
+          "pitch_measured_deg": [
+            {"value": 2.44985819, "valid": true, "source": "BlPitch1"},
+            {"value": 2.44985819, "valid": true, "source": "BlPitch2"},
+            {"value": 2.44985819, "valid": true, "source": "BlPitch3"}
+          ],
+          "power_mw": {"value": 3.75765479, "valid": true, "source": "GenPwr"},
+          "torque_nm": {"value": 35953.968, "valid": true, "source": "GenTq"},
+          "rotor_speed_rpm": {"value": 10.9128857, "valid": true, "source": "RotSpeed"},
+          "azimuth_deg": {"value": 7689.709595000004, "valid": true, "source": "Azimuth"},
+          "wind_speed_mps": {"value": null, "valid": false, "source": null, "reason": "missing"},
+          "wind_direction_deg": {"value": null, "valid": false, "source": null, "reason": "missing"}
+        },
+        "T2": {
+          "yaw_measured_deg": {"value": -0.00127915561, "valid": true, "source": "YawPzn"},
+          "pitch_measured_deg": [
+            {"value": 1.20234013, "valid": true, "source": "BlPitch1"},
+            {"value": 1.20234013, "valid": true, "source": "BlPitch2"},
+            {"value": 1.20234013, "valid": true, "source": "BlPitch3"}
+          ],
+          "power_mw": {"value": 3.79041333, "valid": true, "source": "GenPwr"},
+          "torque_nm": {"value": 35249.1531, "valid": true, "source": "GenTq"},
+          "rotor_speed_rpm": {"value": 11.2005873, "valid": true, "source": "RotSpeed"},
+          "azimuth_deg": {"value": 7212.872747400003, "valid": true, "source": "Azimuth"},
+          "wind_speed_mps": {"value": null, "valid": false, "source": null, "reason": "missing"},
+          "wind_direction_deg": {"value": null, "valid": false, "source": null, "reason": "missing"}
+        },
+        "T3": {
+          "yaw_measured_deg": {"value": -0.00145085959, "valid": true, "source": "YawPzn"},
+          "pitch_measured_deg": [
+            {"value": 0.0, "valid": true, "source": "BlPitch1"},
+            {"value": 0.0, "valid": true, "source": "BlPitch2"},
+            {"value": 0.0, "valid": true, "source": "BlPitch3"}
+          ],
+          "power_mw": {"value": 1.6321804199999999, "valid": true, "source": "GenPwr"},
+          "torque_nm": {"value": 19117.660499999998, "valid": true, "source": "GenTq"},
+          "rotor_speed_rpm": {"value": 8.9020834, "valid": true, "source": "RotSpeed"},
+          "azimuth_deg": {"value": 7236.307945300004, "valid": true, "source": "Azimuth"},
+          "wind_speed_mps": {"value": null, "valid": false, "source": null, "reason": "missing"},
+          "wind_direction_deg": {"value": null, "valid": false, "source": null, "reason": "missing"}
+        }
+      },
+      "farm_power_mw": {"value": 9.18024854, "valid": true, "source": "sum:GenPwr"}
+    },
+    {
+      "sim_time_s": 117.025,
+      "play_time_s": 0.025,
+      "turbines": {
+        "T1": {
+          "yaw_measured_deg": {"value": -0.00495959818, "valid": true, "source": "YawPzn"},
+          "pitch_measured_deg": [
+            {"value": 2.44369197, "valid": true, "source": "BlPitch1"},
+            {"value": 2.44369197, "valid": true, "source": "BlPitch2"},
+            {"value": 2.44369197, "valid": true, "source": "BlPitch3"}
+          ],
+          "power_mw": {"value": 3.7575700700000003, "valid": true, "source": "GenPwr"},
+          "torque_nm": {"value": 35953.5942, "valid": true, "source": "GenTq"},
+          "rotor_speed_rpm": {"value": 10.9142723, "valid": true, "source": "RotSpeed"},
+          "azimuth_deg": {"value": 7691.346466000004, "valid": true, "source": "Azimuth"},
+          "wind_speed_mps": {"value": null, "valid": false, "source": null, "reason": "missing"},
+          "wind_direction_deg": {"value": null, "valid": false, "source": null, "reason": "missing"}
+        },
+        "T2": {
+          "yaw_measured_deg": {"value": -0.000616943755, "valid": true, "source": "YawPzn"},
+          "pitch_measured_deg": [
+            {"value": 1.24236941, "valid": true, "source": "BlPitch1"},
+            {"value": 1.24236941, "valid": true, "source": "BlPitch2"},
+            {"value": 1.24236941, "valid": true, "source": "BlPitch3"}
+          ],
+          "power_mw": {"value": 3.7886562500000003, "valid": true, "source": "GenPwr"},
+          "torque_nm": {"value": 35237.03, "valid": true, "source": "GenTq"},
+          "rotor_speed_rpm": {"value": 11.2019224, "valid": true, "source": "RotSpeed"},
+          "azimuth_deg": {"value": 7214.554012300004, "valid": true, "source": "Azimuth"},
+          "wind_speed_mps": {"value": null, "valid": false, "source": null, "reason": "missing"},
+          "wind_direction_deg": {"value": null, "valid": false, "source": null, "reason": "missing"}
+        },
+        "T3": {
+          "yaw_measured_deg": {"value": -0.00143892702, "valid": true, "source": "YawPzn"},
+          "pitch_measured_deg": [
+            {"value": 0.0, "valid": true, "source": "BlPitch1"},
+            {"value": 0.0, "valid": true, "source": "BlPitch2"},
+            {"value": 0.0, "valid": true, "source": "BlPitch3"}
+          ],
+          "power_mw": {"value": 1.6309187, "valid": true, "source": "GenPwr"},
+          "torque_nm": {"value": 19101.4633, "valid": true, "source": "GenTq"},
+          "rotor_speed_rpm": {"value": 8.90255642, "valid": true, "source": "RotSpeed"},
+          "azimuth_deg": {"value": 7237.643302900004, "valid": true, "source": "Azimuth"},
+          "wind_speed_mps": {"value": null, "valid": false, "source": null, "reason": "missing"},
+          "wind_direction_deg": {"value": null, "valid": false, "source": null, "reason": "missing"}
+        }
+      },
+      "farm_power_mw": {"value": 9.177145020000001, "valid": true, "source": "sum:GenPwr"}
+    },
+    {
+      "sim_time_s": 117.05,
+      "play_time_s": 0.05,
+      "turbines": {
+        "T1": {
+          "yaw_measured_deg": {"value": -0.00459294301, "valid": true, "source": "YawPzn"},
+          "pitch_measured_deg": [
+            {"value": 2.43772078, "valid": true, "source": "BlPitch1"},
+            {"value": 2.43772078, "valid": true, "source": "BlPitch2"},
+            {"value": 2.43772078, "valid": true, "source": "BlPitch3"}
+          ],
+          "power_mw": {"value": 3.7579960900000002, "valid": true, "source": "GenPwr"},
+          "torque_nm": {"value": 35953.1288, "valid": true, "source": "GenTq"},
+          "rotor_speed_rpm": {"value": 10.9151373, "valid": true, "source": "RotSpeed"},
+          "azimuth_deg": {"value": 7692.983505000004, "valid": true, "source": "Azimuth"},
+          "wind_speed_mps": {"value": null, "valid": false, "source": null, "reason": "missing"},
+          "wind_direction_deg": {"value": null, "valid": false, "source": null, "reason": "missing"}
+        },
+        "T2": {
+          "yaw_measured_deg": {"value": 7.18248775e-05, "valid": true, "source": "YawPzn"},
+          "pitch_measured_deg": [
+            {"value": 1.28073943, "valid": true, "source": "BlPitch1"},
+            {"value": 1.28073943, "valid": true, "source": "BlPitch2"},
+            {"value": 1.28073943, "valid": true, "source": "BlPitch3"}
+          ],
+          "power_mw": {"value": 3.78687793, "valid": true, "source": "GenPwr"},
+          "torque_nm": {"value": 35225.563, "valid": true, "source": "GenTq"},
+          "rotor_speed_rpm": {"value": 11.2023773, "valid": true, "source": "RotSpeed"},
+          "azimuth_deg": {"value": 7216.235412600003, "valid": true, "source": "Azimuth"},
+          "wind_speed_mps": {"value": null, "valid": false, "source": null, "reason": "missing"},
+          "wind_direction_deg": {"value": null, "valid": false, "source": null, "reason": "missing"}
+        },
+        "T3": {
+          "yaw_measured_deg": {"value": -0.0013472765, "valid": true, "source": "YawPzn"},
+          "pitch_measured_deg": [
+            {"value": 0.0, "valid": true, "source": "BlPitch1"},
+            {"value": 0.0, "valid": true, "source": "BlPitch2"},
+            {"value": 0.0, "valid": true, "source": "BlPitch3"}
+          ],
+          "power_mw": {"value": 1.6297141099999999, "valid": true, "source": "GenPwr"},
+          "torque_nm": {"value": 19086.1053, "valid": true, "source": "GenTq"},
+          "rotor_speed_rpm": {"value": 8.90383434, "valid": true, "source": "RotSpeed"},
+          "azimuth_deg": {"value": 7238.978767400004, "valid": true, "source": "Azimuth"},
+          "wind_speed_mps": {"value": null, "valid": false, "source": null, "reason": "missing"},
+          "wind_direction_deg": {"value": null, "valid": false, "source": null, "reason": "missing"}
+        }
+      },
+      "farm_power_mw": {"value": 9.17458813, "valid": true, "source": "sum:GenPwr"}
+    },
+    {
+      "sim_time_s": 117.075,
+      "play_time_s": 0.075,
+      "turbines": {
+        "T1": {
+          "yaw_measured_deg": {"value": -0.00397548638, "valid": true, "source": "YawPzn"},
+          "pitch_measured_deg": [
+            {"value": 2.43228006, "valid": true, "source": "BlPitch1"},
+            {"value": 2.43228006, "valid": true, "source": "BlPitch2"},
+            {"value": 2.43228006, "valid": true, "source": "BlPitch3"}
+          ],
+          "power_mw": {"value": 3.75888965, "valid": true, "source": "GenPwr"},
+          "torque_nm": {"value": 35952.3964, "valid": true, "source": "GenTq"},
+          "rotor_speed_rpm": {"value": 10.9168968, "valid": true, "source": "RotSpeed"},
+          "azimuth_deg": {"value": 7694.6207280000035, "valid": true, "source": "Azimuth"},
+          "wind_speed_mps": {"value": null, "valid": false, "source": null, "reason": "missing"},
+          "wind_direction_deg": {"value": null, "valid": false, "source": null, "reason": "missing"}
+        },
+        "T2": {
+          "yaw_measured_deg": {"value": 0.000801330025, "valid": true, "source": "YawPzn"},
+          "pitch_measured_deg": [
+            {"value": 1.31747067, "valid": true, "source": "BlPitch1"},
+            {"value": 1.31747067, "valid": true, "source": "BlPitch2"},
+            {"value": 1.31747067, "valid": true, "source": "BlPitch3"}
+          ],
+          "power_mw": {"value": 3.78513892, "valid": true, "source": "GenPwr"},
+          "torque_nm": {"value": 35214.756, "valid": true, "source": "GenTq"},
+          "rotor_speed_rpm": {"value": 11.2021399, "valid": true, "source": "RotSpeed"},
+          "azimuth_deg": {"value": 7217.9168148000035, "valid": true, "source": "Azimuth"},
+          "wind_speed_mps": {"value": null, "valid": false, "source": null, "reason": "missing"},
+          "wind_direction_deg": {"value": null, "valid": false, "source": null, "reason": "missing"}
+        },
+        "T3": {
+          "yaw_measured_deg": {"value": -0.000977497431, "valid": true, "source": "YawPzn"},
+          "pitch_measured_deg": [
+            {"value": 0.0, "valid": true, "source": "BlPitch1"},
+            {"value": 0.0, "valid": true, "source": "BlPitch2"},
+            {"value": 0.0, "valid": true, "source": "BlPitch3"}
+          ],
+          "power_mw": {"value": 1.62857251, "valid": true, "source": "GenPwr"},
+          "torque_nm": {"value": 19071.5389, "valid": true, "source": "GenTq"},
+          "rotor_speed_rpm": {"value": 8.90405846, "valid": true, "source": "RotSpeed"},
+          "azimuth_deg": {"value": 7240.314395900004, "valid": true, "source": "Azimuth"},
+          "wind_speed_mps": {"value": null, "valid": false, "source": null, "reason": "missing"},
+          "wind_direction_deg": {"value": null, "valid": false, "source": null, "reason": "missing"}
+        }
+      },
+      "farm_power_mw": {"value": 9.17260108, "valid": true, "source": "sum:GenPwr"}
+    },
+    {
+      "sim_time_s": 117.1,
+      "play_time_s": 0.1,
+      "turbines": {
+        "T1": {
+          "yaw_measured_deg": {"value": -0.00303788693, "valid": true, "source": "YawPzn"},
+          "pitch_measured_deg": [
+            {"value": 2.42768693, "valid": true, "source": "BlPitch1"},
+            {"value": 2.42768693, "valid": true, "source": "BlPitch2"},
+            {"value": 2.42768693, "valid": true, "source": "BlPitch3"}
+          ],
+          "power_mw": {"value": 3.7602038600000003, "valid": true, "source": "GenPwr"},
+          "torque_nm": {"value": 35951.2291, "valid": true, "source": "GenTq"},
+          "rotor_speed_rpm": {"value": 10.9206676, "valid": true, "source": "RotSpeed"},
+          "azimuth_deg": {"value": 7696.258377000004, "valid": true, "source": "Azimuth"},
+          "wind_speed_mps": {"value": null, "valid": false, "source": null, "reason": "missing"},
+          "wind_direction_deg": {"value": null, "valid": false, "source": null, "reason": "missing"}
+        },
+        "T2": {
+          "yaw_measured_deg": {"value": 0.00161472801, "valid": true, "source": "YawPzn"},
+          "pitch_measured_deg": [
+            {"value": 1.35267878, "valid": true, "source": "BlPitch1"},
+            {"value": 1.35267878, "valid": true, "source": "BlPitch2"},
+            {"value": 1.35267878, "valid": true, "source": "BlPitch3"}
+          ],
+          "power_mw": {"value": 3.78346704, "valid": true, "source": "GenPwr"},
+          "torque_nm": {"value": 35204.5746, "valid": true, "source": "GenTq"},
+          "rotor_speed_rpm": {"value": 11.2012596, "valid": true, "source": "RotSpeed"},
+          "azimuth_deg": {"value": 7219.598024400003, "valid": true, "source": "Azimuth"},
+          "wind_speed_mps": {"value": null, "valid": false, "source": null, "reason": "missing"},
+          "wind_direction_deg": {"value": null, "valid": false, "source": null, "reason": "missing"}
+        },
+        "T3": {
+          "yaw_measured_deg": {"value": -0.000355868862, "valid": true, "source": "YawPzn"},
+          "pitch_measured_deg": [
+            {"value": 0.0, "valid": true, "source": "BlPitch1"},
+            {"value": 0.0, "valid": true, "source": "BlPitch2"},
+            {"value": 0.0, "valid": true, "source": "BlPitch3"}
+          ],
+          "power_mw": {"value": 1.62746802, "valid": true, "source": "GenPwr"},
+          "torque_nm": {"value": 19057.6973, "valid": true, "source": "GenTq"},
+          "rotor_speed_rpm": {"value": 8.9019928, "valid": true, "source": "RotSpeed"},
+          "azimuth_deg": {"value": 7241.649864200003, "valid": true, "source": "Azimuth"},
+          "wind_speed_mps": {"value": null, "valid": false, "source": null, "reason": "missing"},
+          "wind_direction_deg": {"value": null, "valid": false, "source": null, "reason": "missing"}
+        }
+      },
+      "farm_power_mw": {"value": 9.17113892, "valid": true, "source": "sum:GenPwr"}
+    }
+  ]
+}
