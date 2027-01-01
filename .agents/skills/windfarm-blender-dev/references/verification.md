@@ -118,7 +118,7 @@ python3 scripts/blender/run_playback_benchmark.py --blender <Blender可执行文
 
 日常安装以[安装身份](../../../../publication/daily-installation.json)为准；相同 manifest 版本不代表与公开附件相同。安装记录的 `source_archive` 给出日常构建 ZIP 的路径，`archive_sha256` 给出其 SHA-256，inventory 路径见 `evidence.installation` 指向的详细记录；公开 ZIP 的位置按[发布身份](../../../../docs/blender/发布状态与验证范围.md)及其交付记录定位。运行来源及配置保护见安装记录中的证据链接。后台身份／注册、可见窗口和完整播放结论分别读取，其他候选载荷的性能记录不得转记到当前安装。
 
-安装包路径与可用性、安装前备份位置见[安装记录](../../../../publication/daily-installation.json)。原始日志和 JSON 中的临时路径保留测量时来源，不改写成当前路径；留存 `environment.json` 不表示隔离 profile 仍存在。使用安装验证或性能入口前核对 profile，缺失时须建立并验证匹配的新隔离环境，不能把历史目录当作可运行配置。
+安装包路径与可用性见[安装记录](../../../../publication/daily-installation.json)。原始日志和 JSON 中的临时路径与备份路径保留记录时来源，不改写成当前路径，也不表示该目录仍存在；留存 `environment.json` 不表示隔离 profile 仍存在。使用安装验证或性能入口前核对 profile，缺失时须建立并验证匹配的新隔离环境，不能把历史目录当作可运行配置。
 
 ## X100 观测模式
 

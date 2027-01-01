@@ -8,7 +8,7 @@ NREL 公开扩展 **0.5.2.5** 包含 NREL／rootkink 叶片外形选择、T1/T2/
 
 日常安装的版本、实际模块来源、启用状态、配置保护与验证范围以[安装记录](../../publication/daily-installation.json)为准；各载荷的 GPU、窗口、输入和性能结论分别识别。
 
-发布 ZIP 的本机路径为 `publication/blender-0.5.2.5/package/wfrl_blender-0.5.2+5.zip`。ZIP 大小为 93,200,322 字节，SHA-256 为 `e961fb7c7d0ae44e2737827cc47b37c3d06c8838be59d71167790c8348da7305`。安装目录中的 257 个文件与清单匹配。中间场景、图片、重复构建、临时 profile 和回退副本均非运行依赖。安装记录列有归档路径、验证结果和恢复备份位置。[安装身份](../../publication/daily-installation.json)
+发布 ZIP 的本机路径为 `publication/blender-0.5.2.5/package/wfrl_blender-0.5.2+5.zip`。ZIP 大小为 93,200,322 字节，SHA-256 为 `e961fb7c7d0ae44e2737827cc47b37c3d06c8838be59d71167790c8348da7305`。安装目录中的 257 个文件与清单匹配。中间场景、图片、重复构建、临时 profile 和回退副本均非运行依赖。安装记录列有归档路径和验证结果。[安装身份](../../publication/daily-installation.json)
 
 扩展通过 **N → X100** 提供四个互斥安装预设、几何与工程检测仿真、安装报告导入、点云窗口及记录。当前本机安装的版本、模块来源与配置保留按安装记录核对。操作见[X100 雷达](X100雷达.md)。
 
