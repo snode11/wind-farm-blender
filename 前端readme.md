@@ -2,7 +2,7 @@
 
 发布版本为 **0.5.2.5**（GitHub 标签 `v0.5.2.5`，Blender manifest 为 `0.5.2+5`）。安装与公开载荷身份以 `publication/daily-installation.json` 和发布交付记录为准。
 
-本页面向 **Blender 5.2+** 的 NREL 前端操作。
+本页介绍 NREL 前端操作。扩展声明的最低版本为 Blender 5.2.0。在 macOS 上，**5.2.1 LTS** 已通过 ZIP 安装和指定后台检查。**5.3.1** 已通过源码后台检查，尚未验证 ZIP 安装和可见窗口。
 
 公开安装版为 **0.5.2.5**（Release 标签 `v0.5.2.5`），使用专用 ZIP 安装。当前源码入口为 [`main`](https://github.com/snode11/wind-farm-blender/tree/main)。GW184 **0.4.0** 是独立运行包，模型、配置和入口与 NREL 分开。
 
@@ -75,14 +75,16 @@ WFRL 默认播放三台 NREL 5 MW 风机的 60 秒 MAPPO 保存仿真记录，�
 
 ### 2.1 只看离线演示
 
-1. 安装 Blender 5.2 或更新版本。
+1. 推荐安装 Blender 5.2.1 LTS。
 2. 从 NREL 0.5.2.5 发布页下载 **[wfrl_blender-0.5.2+5.zip](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.5/wfrl_blender-0.5.2%2B5.zip)**，保留 ZIP 格式。不要选择 GW184 独立运行 ZIP；GitHub 自动生成的 Source code 也不是这个扩展安装包。
 3. 打开 Blender → **Edit → Preferences → Get Extensions**，在菜单中选择 **Install from Disk**，选中 ZIP 并启用 **WFRL Blender**。
 4. 更新旧扩展后，保存自己的工作并退出、重启 Blender，使新代码和资源生效。
 5. 鼠标放在三维视图中，按 **N** 打开侧栏，在 **MAPPO** 中点击 **打开几何重建示例…**，打开扩展自带的便携几何分屏。当前文件未保存时，Blender 会先提示保存。
 6. 几何／同源纹理切换按第 2.2 节操作。点击 **退出对照** 返回普通三机回放，在未加载回放的场景中也可点击 **加载 MAPPO 离线回放** 打开普通回放。在 **N → View → 三相机 · T1 · 研发** 点击 **2×2 展示** 或 **三列对照**，查看推荐的三相机配置。
 
-ZIP 内置播放器、MAPPO 数据、`assets/examples/mappo_reconstruction_split.blend` 和四张 packed 天空／地表纹理。离线观看无需下载整个项目、保留作者本机路径、启动 Python 后端、PyTorch、MPI、FAST.Farm 或网络。相机及重建安装证据来自 macOS Blender 5.2.1 LTS，公开包和本地载荷的检查分别见发布状态；Windows/Linux 尚未实测。`.command` 启动文件仅适用于 macOS。
+ZIP 内置播放器、MAPPO 数据、`assets/examples/mappo_reconstruction_split.blend` 和四张 packed 天空／地表纹理。离线观看无需下载整个项目、保留作者本机路径、启动 Python 后端、PyTorch、MPI、FAST.Farm 或网络。重建分屏后台检查使用 macOS Blender 5.2.1 LTS 的配置副本，范围见发布状态；Windows/Linux 尚未实测。`.command` 启动文件仅适用于 macOS。
+
+**已知限制**　在同一文件中停用再启用扩展后，MAPPO 回放不会自动恢复。可点击 **加载 MAPPO 离线回放** 恢复。此现象在 Blender 5.2.1 LTS 和 5.3.1 的源码后台注册检查中复现，未验证偏好设置窗口操作。
 
 ### 2.2 使用 MAPPO＋重建分屏
 
@@ -324,7 +326,7 @@ T1/T2/T3 Down 和 C1/C2/C3 观察都使用 Blender 相机视图。三相机的�
 
 ## 7. 当前验证与播放表现
 
-公开 0.5.2.5 ZIP、源码标签与当前安装见[交付身份](publication/blender-0.5.2.5.json)和[安装核对](publication/daily-installation.json)。日常安装的后台检查覆盖 X100 仿真记录保护、双束安装位校验、MAPPO 同源纹理回放与保存重开、分屏整机参考。未运行隔离安装和窗口／GPU 检查，范围见[发布状态](docs/blender/发布状态与验证范围.md#软件验证的适用对象)，不替代真实输入、完整媒体、稳定 FPS、长期运行或科学精度验收。
+公开 0.5.2.5 ZIP、源码标签与当前安装见[交付身份](publication/blender-0.5.2.5.json)和[安装核对](publication/daily-installation.json)。在日常配置副本中安装 ZIP 后，X100 仿真记录保护、MAPPO 同源纹理回放与保存重开、分屏整机参考和中英文风场加载均通过后台检查。未运行窗口／GPU 检查，范围见[发布状态](docs/blender/发布状态与验证范围.md#软件验证的适用对象)，不替代真实输入、完整媒体、稳定 FPS、长期运行或科学精度验收。
 
 日常安装的版本、实际模块来源、启用状态、配置保护与验证范围以[安装记录](publication/daily-installation.json)为准；各载荷的 GPU、窗口、输入和性能结论分别识别。
 

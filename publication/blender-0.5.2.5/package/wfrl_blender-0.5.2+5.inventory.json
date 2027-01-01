@@ -1,6 +1,6 @@
 {
   "archive": "wfrl_blender-0.5.2+5.zip",
-  "archive_sha256": "e7c176202c01962ac6f3766832d0282fd370f7956cd7f591960f015a697e8933",
+  "archive_sha256": "e961fb7c7d0ae44e2737827cc47b37c3d06c8838be59d71167790c8348da7305",
   "files": [
     {
       "path": "__init__.py",
@@ -429,8 +429,8 @@
     },
     {
       "path": "blade_flex_preview.py",
-      "sha256": "6d49dd4e28c4c88c2c23bd571724537b74c0ba86573143e517d857309fcaf7fd",
-      "size": 19055
+      "sha256": "c73db4371537a464c7a70449e81d0f6705e8cf27e3385408f5cbd3a211fa67d4",
+      "size": 19102
     },
     {
       "path": "blade_recon_data.py",
@@ -444,13 +444,13 @@
     },
     {
       "path": "blade_recon_review.py",
-      "sha256": "2970eda6d6befe607ed942e44d24f35a127b6fb6f3afb33d7a77b424eef66349",
-      "size": 44481
+      "sha256": "e9cafc2124fbe30b04330220d9af78ef4cb8d3b9331d96b3180bb4b9b0605622",
+      "size": 44575
     },
     {
       "path": "blade_recon_surface.py",
-      "sha256": "c27886f900fec31675fdbfdb9f8b9826ac26e913841d611fd8224116f1cc992f",
-      "size": 16684
+      "sha256": "75b3fcc094db408452e506dace919bd3186a2cf020d3695401dc2abfb7d1ad3f",
+      "size": 16728
     },
     {
       "path": "blade_recon_template.py",
@@ -469,7 +469,7 @@
     },
     {
       "path": "build-info.json",
-      "sha256": "ac11a8d9db2cfb65815105301f5cc05d96d6aa451ce7959bad098f050505dae6",
+      "sha256": "a74f76cd884d6e3f0bee0f093b8f8094f4922591a1edc5186c729de6597ca93f",
       "size": 1432
     },
     {
@@ -479,8 +479,8 @@
     },
     {
       "path": "camera_video.py",
-      "sha256": "c74deece00ddfb1f6a12dd615937068f34ec146c66399a1b57db8ed4071cf4b3",
-      "size": 26704
+      "sha256": "f7f94f14f7d1f4a28a8f4bb5953269b19abfc7ee98578af62ff24fc6fecd1c54",
+      "size": 27257
     },
     {
       "path": "cameras.py",
@@ -499,13 +499,13 @@
     },
     {
       "path": "clearance_replay.py",
-      "sha256": "3d15260efda6bb09ef21c4ffdcee23c2ddc07a3e92752900dce89fb374f4359a",
-      "size": 16878
+      "sha256": "6b841fc7e9a1ae38992455368873453c77fcd7c949945b96b3442d16d98351b4",
+      "size": 18007
     },
     {
       "path": "clearance_visual.py",
-      "sha256": "2893b3e5df84f74925d9f7ee313235c14c6db5b9614003c4c0e4802c48425ccf",
-      "size": 10559
+      "sha256": "125a8f8dbae9da8cd57784ef6730aa1cf6cbb9e86fe5cb080ea382e82dd1da3e",
+      "size": 10606
     },
     {
       "path": "custom_camera_capture.py",
@@ -554,8 +554,8 @@
     },
     {
       "path": "deflection.py",
-      "sha256": "f5677f4e5178c31c324f2c371071078d5670b01678fbb812ffd3fcff769b0675",
-      "size": 25290
+      "sha256": "c95076bfb82a6eac55efb8193d3ef4c4150de93bc9c4f73cd2947fd9ade82c72",
+      "size": 25346
     },
     {
       "path": "diagnostics.py",
@@ -669,8 +669,8 @@
     },
     {
       "path": "landscape.py",
-      "sha256": "90c92c9b306bfda7d509a9acc7a45433990d2931cd9fc7d583c2571ba1ec895e",
-      "size": 41611
+      "sha256": "76aba3c1a070bcb8b13099eac80d23704ddfbdf04f0fd3aa1e57d6b0b2d432b5",
+      "size": 41656
     },
     {
       "path": "live_scene.py",
@@ -684,8 +684,8 @@
     },
     {
       "path": "live_stream_view.py",
-      "sha256": "16a804cd4f3f2adb95716fcdd2a10e0dca69af7dbb9bc82deeaecae38ed616ae",
-      "size": 24741
+      "sha256": "580dfe35c6142de285b7d96cab0083a4a8314c32edae3aec7147db91fcf25edc",
+      "size": 24759
     },
     {
       "path": "manual_control.py",
@@ -699,8 +699,8 @@
     },
     {
       "path": "manual_down_cameras.py",
-      "sha256": "0790948c454a270f48ba12b0b30b5f74ab1a0df18c5bf62170faad2704ca577a",
-      "size": 18622
+      "sha256": "d3beda5364e9fe5892fbef0de1bd2f9992eac9033bd302a68c9f8d7be7454629",
+      "size": 18672
     },
     {
       "path": "manual_down_jobs.py",
@@ -749,8 +749,8 @@
     },
     {
       "path": "materials.py",
-      "sha256": "02ddf7bda1fe4ee2be004d0550cf2b93c947d564b6ba4075d5542807fdc454d7",
-      "size": 12992
+      "sha256": "69f55b9f76edf58f8413ebe16d543991601d988d0a581d5747f52e7f8413e355",
+      "size": 13170
     },
     {
       "path": "mechanical_details.py",
@@ -799,8 +799,8 @@
     },
     {
       "path": "nrel_defects/defect_geometry.py",
-      "sha256": "f280dee6ead7b98d4eae2f859c98ad738ca2eae072b4310e14721597cead473a",
-      "size": 47594
+      "sha256": "b8db8a1bbdaafa587c2f2a2e191e8ecc979b301809c25279f191fd7cb89a5b7a",
+      "size": 47651
     },
     {
       "path": "nrel_defects/defect_outputs.py",
@@ -849,8 +849,8 @@
     },
     {
       "path": "nrel_defects/editor_persistence.py",
-      "sha256": "2c9f535ed565236086a905f2b881945a6553b476b86a490313527b3d0426b60d",
-      "size": 4449
+      "sha256": "e923cb509dbf5ed231a6575610d047146d985a2fd636deb69c403e512f9fefa4",
+      "size": 4661
     },
     {
       "path": "nrel_defects/editor_session.py",
@@ -859,8 +859,8 @@
     },
     {
       "path": "nrel_defects/editor_ui.py",
-      "sha256": "c97ae4afd275ed772fcbf80b20d4272e9409c8e939cd48e7dc8f0c2f57e32b68",
-      "size": 14350
+      "sha256": "1228dc6136f5189c91c6889fc0c154746233ecfd48a6fe6da6e9e666044b4c8b",
+      "size": 14387
     },
     {
       "path": "nrel_defects/reference_surface.py",
@@ -879,8 +879,8 @@
     },
     {
       "path": "operators/history_export.py",
-      "sha256": "40687e6c239cf1effc817c62620992b43d174fdc2fcdc5f82867ae2387b31cc5",
-      "size": 3050
+      "sha256": "e9f4b7a9da82637447192e8f785b2731a534e6ebb71bb8e64caa946c86fb5ca1",
+      "size": 3234
     },
     {
       "path": "operators/run.py",
@@ -914,8 +914,8 @@
     },
     {
       "path": "panels/clearance.py",
-      "sha256": "66793ef9a03982ed71a968c4d7069478c361555a616fe58dc090aa67e86d226f",
-      "size": 20546
+      "sha256": "c395e9a19d290b6abb894b45a20c71b29c47be2d65eeef95ce0e4b02a2b95a43",
+      "size": 20612
     },
     {
       "path": "panels/custom_camera_operators.py",
@@ -954,8 +954,8 @@
     },
     {
       "path": "panels/demo.py",
-      "sha256": "0ce1907f51b9126725275773e17ae52a10096611f4ac9bace2e369d38e7b4712",
-      "size": 9989
+      "sha256": "1a3c29980280f8ae3fce54347dd25688fccf08fceec82efedec57ac2c51dafdc",
+      "size": 10315
     },
     {
       "path": "panels/diagnostics.py",
@@ -989,8 +989,8 @@
     },
     {
       "path": "panels/presentation.py",
-      "sha256": "5f88bf7edaaf80f5c01b3ca915e31a4ea7d694daf6b97984ebf70108ac5d0cf0",
-      "size": 15417
+      "sha256": "2e41fff323f2299a9c68a2adc8ccfdf4495726832bc50b881a077ec72155cfa0",
+      "size": 15612
     },
     {
       "path": "panels/radar_x100.py",
@@ -1154,8 +1154,8 @@
     },
     {
       "path": "repair_marks.py",
-      "sha256": "0edf8ed683d9ae48d82fcf398c0540df4d5719c131a11b0183fe6faac4ae84c4",
-      "size": 16625
+      "sha256": "ab93dd6766006e41d51abbc57fd72aa5870cfc7cf949cf5446848280146a0a01",
+      "size": 16672
     },
     {
       "path": "runtime.py",
@@ -1209,8 +1209,8 @@
     },
     {
       "path": "split_reconstruction_ui.py",
-      "sha256": "1d2edcd4c3222e69b3cd49624423ff80cf8c17763f42c7993523f4d7ce6c15e3",
-      "size": 21678
+      "sha256": "d9e277ff678c782ac21d1b4dbd0f25652bc6a26ac13afd74789de401e6b70cbb",
+      "size": 21591
     },
     {
       "path": "split_reconstruction_views.py",
@@ -1229,8 +1229,8 @@
     },
     {
       "path": "stacked_camera_rig.py",
-      "sha256": "fe65b926955b32d064e89b7f84642e8c3968a48f4d213cb623293ede2e2c19ef",
-      "size": 30126
+      "sha256": "71ab50aeaefd6eee8c1e976e969250e6e8104407355db6770966bdee7152dfb7",
+      "size": 30172
     },
     {
       "path": "state.py",

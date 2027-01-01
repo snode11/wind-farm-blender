@@ -2,32 +2,51 @@
   "schema": "wfrl.release-verification.v1",
   "version": "0.5.2.5",
   "extension_version": "0.5.2+5",
-  "archive_sha256": "e7c176202c01962ac6f3766832d0282fd370f7956cd7f591960f015a697e8933",
+  "archive_sha256": "e961fb7c7d0ae44e2737827cc47b37c3d06c8838be59d71167790c8348da7305",
   "build": {
     "status": "PASS",
     "archive": "publication/blender-0.5.2.5/package/wfrl_blender-0.5.2+5.zip",
-    "bytes": 93199380,
+    "bytes": 93200322,
     "file_count": 257,
     "inventory": "publication/blender-0.5.2.5/package/wfrl_blender-0.5.2+5.inventory.json",
     "checksum": "publication/blender-0.5.2.5/package/wfrl_blender-0.5.2+5.zip.sha256"
   },
-  "scope": "已核对发布版本、扩展 manifest、下载入口、文件清单和 SHA-256。macOS 上的 Blender 5.2.1 LTS 日常安装与发布 ZIP 一致。后台检查覆盖 X100 仿真记录保护、双束结果读取与越界安装位拒绝、MAPPO 同源纹理回放与保存重开、分屏整机参考。未运行隔离安装检查。",
+  "scope": "macOS Blender 5.2.1 LTS。日常配置副本中安装发布 ZIP，X100 仿真记录保护、MAPPO 同源纹理回放与保存重开、分屏整机参考及中英文风场加载通过。日常安装核对了文件清单、扩展启用、新进程模块来源、面板注册和配置保留。",
   "daily_installation_of_this_release": "PASS",
   "tests": "PARTIAL",
   "installed_background_regression": {
+    "status": "NOT_RUN",
+    "scope": "日常配置仅核对安装身份、注册和配置保留。功能回归使用配置副本。"
+  },
+  "isolated_installation": "PASS",
+  "isolated_background_regression": {
     "status": "PASS",
-    "scope": "X100 仿真记录及收尾期间阻止叶片外形切换和结果加载，记录结束后恢复切换与加载。MAPPO 同源纹理回放、保存重开及分屏整机参考通过后台核对。双束读取器可读取随包结果，并拒绝超出机舱内侧范围的安装位。",
+    "profile": "COPY_OF_DAILY_PROFILE",
+    "blender": "5.2.1 LTS",
+    "platform": "macOS",
+    "module": "bl_ext.user_default.wfrl_blender",
+    "scope": "X100 仿真记录及收尾期间保护叶片外形、结果加载与后端模式，记录结束后恢复操作。MAPPO 同源纹理回放、保存重开和分屏整机参考通过。启用新数据名称翻译后，中英文风场加载均输出 LOAD_OK。",
     "scripts": [
       "blender_frontend/tests/blender/radar_x100_blade_shape.py",
       "blender_frontend/tests/blender/mappo_same_source_texture_regression.py",
       "blender_frontend/tests/blender/split_turbine_context_regression.py"
-    ]
-  },
-  "isolated_installation": "NOT_RUN",
-  "isolated_background_regression": {
-    "status": "NOT_RUN"
+    ],
+    "load_demo_scene": {
+      "en_US": "PASS",
+      "zh_HANS": "PASS"
+    },
+    "use_translate_new_dataname": true
   },
   "window_gpu": "NOT_RUN",
   "performance": "NOT_RUN",
-  "scientific_accuracy": "NOT_RUN"
+  "scientific_accuracy": "NOT_RUN",
+  "full_test_suite": "NOT_RUN",
+  "dual_beam_outside_mount_rejection": "NOT_RUN",
+  "factory_profile_validation": "NOT_RUN",
+  "blender_5_3_1_zip_installation": "NOT_RUN",
+  "physical_input": "NOT_RUN",
+  "hardware": "NOT_RUN",
+  "full_video": "NOT_RUN",
+  "other_platforms": "NOT_RUN",
+  "remote_asset_download": "NOT_RUN"
 }

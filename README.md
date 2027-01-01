@@ -2,7 +2,9 @@
 
 发布版本为 **0.5.2.5**（GitHub 标签 `v0.5.2.5`，Blender manifest 为 `0.5.2+5`）。安装与公开载荷身份以 `publication/daily-installation.json` 和发布交付记录为准。GitHub 主分支的后端、研究工具与依赖见 [main 分支的 FAST.Farm 源码](#main-分支的-fastfarm-源码)。
 
-面向风场仿真观察、相机数据制作和叶片重建研究的 Blender 工作台。公开扩展包含 [X100 仿真、文件回放与本地采集通道](docs/blender/X100雷达.md)，厂家设备解码与实测验收尚未完成。项目包含两个独立产品，均要求 **Blender 5.2+**。
+面向风场仿真观察、相机数据制作和叶片重建研究的 Blender 工作台。公开扩展包含 [X100 仿真、文件回放与本地采集通道](docs/blender/X100雷达.md)，厂家设备解码与实测验收尚未完成。GW184 独立运行包要求 Blender 5.2+。
+
+NREL 扩展声明的最低版本为 Blender 5.2.0。在 macOS 上，**5.2.1 LTS** 已通过 ZIP 安装和指定后台检查。**5.3.1** 已通过源码后台检查，尚未验证 ZIP 安装和可见窗口。
 
 | 产品 | 公开版本 | 用途与使用方式 |
 | --- | --- | --- |
@@ -55,10 +57,12 @@ GitHub 默认分支为 [`merge/0.3.42.8`](https://github.com/snode11/wind-farm-b
 | 对象 | 版本 | 身份依据 |
 | --- | --- | --- |
 | NREL 公开安装包 | **0.5.2.5** | [wfrl_blender-0.5.2+5.zip](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.5/wfrl_blender-0.5.2%2B5.zip)；257 个文件；[交付身份](publication/blender-0.5.2.5.json) |
-| 开发机日常安装 | **0.5.2.5** | 与公开包同一载荷；257 个文件、168 个新进程模块已核对；[安装身份](publication/daily-installation.json) |
+| 开发机日常安装 | **0.5.2.5** | 与公开包同一载荷；257 个文件、166 个新进程模块已核对；[安装身份](publication/daily-installation.json) |
 <!-- release-identity:end -->
 
-身份、[发布核对](docs/blender/发布状态与验证范围.md#软件验证的适用对象)与[当前安装核对](publication/daily-installation.json)的适用范围见[发布状态与验证范围](docs/blender/发布状态与验证范围.md)。同一版本号不证明内容相同；升级后完全重启 Blender。
+身份、[发布核对](docs/blender/发布状态与验证范围.md#软件验证的适用对象)与[当前安装核对](publication/daily-installation.json)的适用范围见[发布状态与验证范围](docs/blender/发布状态与验证范围.md)。升级后完全重启 Blender。
+
+**已知限制**　在同一文件中停用再启用扩展后，MAPPO 回放不会自动恢复。可点击 **加载 MAPPO 离线回放** 恢复。此现象在 Blender 5.2.1 LTS 和 5.3.1 的源码后台注册检查中复现，未验证偏好设置窗口操作。
 
 0.5.2.5 扩展提供三机三叶响应统计与曲线，并包含后台 PNG 完成确认、回合曲线边界、连接恢复及三相机共享资源保护；配套启动器与 Bridge 通过源码归档提供。合同与保存证据见[源码软件合同与验证](docs/blender/发布状态与验证范围.md#源码软件合同与验证)。日常安装的载荷与检查范围见[安装身份](publication/daily-installation.json)。
 
@@ -138,7 +142,7 @@ GW184 使用[独立包操作说明](docs/blender/GW184三相机与缺陷编辑�
 
 源码检查的命令、依赖、跳过条件与记录范围见[分发说明](docs/PUBLICATION.md#证据身份与限制)及其对应源码快照；各项结果只适用于记录的源码与输入，不作为当前公开 ZIP 或日常安装的重复验收。
 
-公开 ZIP 的文件、源码标签、SHA-256 和下载地址见[交付身份](publication/blender-0.5.2.5.json)。日常安装的后台检查覆盖 X100 仿真记录保护、双束安装位校验、MAPPO 同源纹理回放与保存重开、分屏整机参考。未运行隔离安装、窗口／GPU、性能或科学精度检查。详见[发布验证记录](publication/blender-0.5.2.5/verification.json)和[安装记录](publication/daily-installation.json)。
+公开 ZIP 的文件、源码标签、SHA-256 和下载地址见[交付身份](publication/blender-0.5.2.5.json)。在日常配置副本中安装 ZIP 后，X100 仿真记录保护、MAPPO 同源纹理回放与保存重开、分屏整机参考和中英文风场加载均通过后台检查。日常安装已核对文件、模块来源、面板注册和配置保留。未运行双束越界安装位专项、窗口／GPU、性能或科学精度检查。详见[发布验证记录](publication/blender-0.5.2.5/verification.json)和[安装记录](publication/daily-installation.json)。
 
 同源纹理是 **SAME_SOURCE_SIMULATION**：601 个 10 Hz 保存样本对应 117–177 s，60 Hz 时间轴每 6 帧保持一个样本。示例使用 T1Down、NacelleT1、RoofUp 三路图像。放大与增强不会补出未观测表面。几何／纹理仍为 **NOT_ACCEPTED**，图集模糊、条带、接缝和叶尖错贴限制保留。
 

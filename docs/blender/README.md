@@ -27,8 +27,8 @@
 
 | 文档 | 阅读范围 |
 | --- | --- |
-| [日常安装](../../publication/daily-installation.json) | 开发机使用 0.5.2.5 发布 ZIP。已核对 257 个文件、168 个模块的来源、扩展启用、四个面板和用户配置。后台验证覆盖双束安装位、X100 记录期间的叶片外形保护、MAPPO 同源纹理回放与分屏整机参考。0.5.1 归档样本的独立窗口读数范围见[叶片研究](../development/世界模型工况与叶片时空数据.md#三叶片全场样本)。 |
-| [0.5.2.5 公开包](../../publication/blender-0.5.2.5.json) | 公开 ZIP、标签源码与交付身份；[发布验证记录](../../publication/blender-0.5.2.5/verification.json)列出日常安装的后台检查。隔离安装、窗口／GPU 与性能检查未运行。 |
+| [日常安装](../../publication/daily-installation.json) | 开发机使用 0.5.2.5 发布 ZIP。已核对 257 个文件、166 个模块的来源、扩展启用、四个面板和用户配置。0.5.1 归档样本的独立窗口读数范围见[叶片研究](../development/世界模型工况与叶片时空数据.md#三叶片全场样本)。 |
+| [0.5.2.5 公开包](../../publication/blender-0.5.2.5.json) | 公开 ZIP、标签源码与交付身份；[发布验证记录](../../publication/blender-0.5.2.5/verification.json)列出配置副本中的三项回归及中英文风场加载检查。窗口／GPU 与性能检查未运行。 |
 | [FAST.Farm 工作区源码与原生验证](发布状态与验证范围.md#fastfarm-工作区源码与原生验证) | 当前分支的适用依赖、软件回归、实时风向、BeamDyn 对照及本机逐步计时。 |
 | [0.3.22](../../publication/blender-0.3.22.json) | 该版 ZIP、源码提交、文件身份与适用验证范围。 |
 | [0.3.21](../../publication/blender-0.3.21.json) | 该版 ZIP、173 文件身份与对应软件证据。 |

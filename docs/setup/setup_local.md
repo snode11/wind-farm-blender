@@ -4,7 +4,7 @@
 
 ## 1. Blender 离线演示
 
-使用 Blender **5.2+**，按[安装说明](../blender/INSTALL.md)取得公开扩展 ZIP，安装后完全重启。公开包与开发机日常安装分别按[发布状态](../blender/发布状态与验证范围.md)识别。
+推荐使用 Blender **5.2.1 LTS**，5.3.1 仅验证源码后台运行。请按[安装说明](../blender/INSTALL.md)取得公开扩展 ZIP，安装后完全重启。公开包与开发机日常安装分别按[发布状态](../blender/发布状态与验证范围.md)识别。
 
 通过 **N → MAPPO → 打开几何重建示例…** 在同一分屏切换几何／同源纹理，也可查看三机柔性回放、三相机和 NREL 缺陷编辑器。601 样本同源纹理与独立 120 样本合成资源使用不同来源和时钟；独立合成工具不在统一重建侧栏显示。随包查看无需 conda、Bridge、FAST.Farm 或网络。
 
@@ -81,7 +81,7 @@ openfast -v
 mpiexec -n 1 python scripts/experiments/smoke_fastfarm.py
 ```
 
-M 系列 Mac 的文件类型应包含 `arm64`，Intel 为 `x86_64`。短仿真须正常退出、打印测量数据并出现 `SMOKE_OK`；这些命令是安装与检查入口，不代表目标机器已经通过验收。生成新来流还需可用的 TurbSim，Blender 5.2+ 及扩展按[安装说明](../blender/INSTALL.md)准备。手动视频监管要求 `os.waitid` / `os.WNOWAIT`；已检查的 macOS Python 3.11 环境不具备这些接口，不能据此环境声明该功能可用。
+M 系列 Mac 的文件类型应包含 `arm64`，Intel 为 `x86_64`。短仿真须正常退出、打印测量数据并出现 `SMOKE_OK`；这些命令是安装与检查入口，不代表目标机器已经通过验收。生成新来流还需可用的 TurbSim，Blender 版本及扩展按[安装说明](../blender/INSTALL.md)准备。手动视频监管要求 `os.waitid` / `os.WNOWAIT`；已检查的 macOS Python 3.11 环境不具备这些接口，不能据此环境声明该功能可用。
 
 机组控制器 `wfcrl-env/wfcrl/simulators/fastfarm/src/DISCON/DISCON.F90` 的基线行为：未下发外部变桨指令时，集体变桨 PI 按 8 °/s 速率上限从上一指令推进，并限制在 0–90°；发电机转速达到额定，或原生桨距不小于 1° 时，转矩取恒功率段。下发外部变桨时，以外部指令与基线 PI 输出的较大值为目标，逐叶片指数滤波后输出桨距指令，转矩分段只按转速判定；下发外部转矩时以外部参考替代基线值，再执行共同的转矩上限和变化率限制。修改控制器源码后须在各平台重新编译 `DISCON_WT1.dll`。在本机 macOS arm64 单机算例的控制窗口中，8 m/s 为 9.04 rpm、0°、1.707 MW，12 m/s 为 12.10 rpm、约 3.0°、5.000 MW，28 m/s 为 12.10 rpm、约 25.9°、5.000 MW；这些是该平台的运行结果，不是其他平台的验收结论。
 

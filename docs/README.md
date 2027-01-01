@@ -40,7 +40,7 @@
 | NREL 公开安装包 | **0.5.2.5**；安装使用 [v0.5.2.5 专用扩展 ZIP](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.5/wfrl_blender-0.5.2%2B5.zip)，包身份与适用验证见[交付身份](../publication/blender-0.5.2.5.json)。 |
 | 项目源码 | [`main`](https://github.com/snode11/wind-farm-blender/tree/main) 提供前端、后端、研究、测试和文档。后端按[本地配置](setup/setup_local.md#2-macos-完整-python-环境)恢复对应依赖。验证数据见[FAST.Farm 工作区记录](blender/发布状态与验证范围.md#fastfarm-工作区源码与原生验证)。 |
 | 发布源码 | `v0.5.2.5` 源码标签及匹配归档；扩展 ZIP 可由该归档独立重建；软件合同、保存证据及适用范围见[源码软件合同与验证](blender/发布状态与验证范围.md#源码软件合同与验证)。 |
-| 本地日常安装 | 使用 **0.5.2.5** 发布 ZIP。实际模块 `bl_ext.user_default.wfrl_blender`；257 个文件与发布清单匹配。新后台进程从安装目录加载 168 个模块。扩展启用、配置保留与后台回归结果见[日常安装核对](../publication/daily-installation.json)。 |
+| 本地日常安装 | 使用 **0.5.2.5** 发布 ZIP。实际模块 `bl_ext.user_default.wfrl_blender`；257 个文件与发布清单匹配。新后台进程从安装目录加载 166 个模块。扩展启用与配置保留见[日常安装核对](../publication/daily-installation.json)。 |
 | X100 观测研究 | 扩展提供面积材料采样、工程检测、安装报告导入和有拒绝条件的叶片估计；配套源码提供有限候选搜索与离线评价。[安装排名](blender/X100观测研究.md#有限候选比较与本地证据)和[逐叶误差](blender/X100观测研究.md#三叶叶尖位置误差)仅适用于叶片与塔架仿真，未评价界面默认的 512 点预算。软件与画布证据见[研究验证](blender/发布状态与验证范围.md#x100-观测研究工作区验证)。 |
 | GW184 | **0.4.0 独立解压运行包**，模型、配置和 NREL 扩展分别使用。 |
 | 材料点研究 | Patch **2/8**、Crack **7/8**、跨相机 RGB **0/264**；真实同材料点三维误差 `null`，`FAILED_GATE / NOT_ACCEPTED`；未替换正式 601 样本资产。 |

@@ -6,9 +6,9 @@
   "archive": {
     "name": "wfrl_blender-0.5.2+5.zip",
     "path": "publication/blender-0.5.2.5/package/wfrl_blender-0.5.2+5.zip",
-    "bytes": 93199380,
+    "bytes": 93200322,
     "file_count": 257,
-    "sha256": "e7c176202c01962ac6f3766832d0282fd370f7956cd7f591960f015a697e8933",
+    "sha256": "e961fb7c7d0ae44e2737827cc47b37c3d06c8838be59d71167790c8348da7305",
     "download_url": "https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.5/wfrl_blender-0.5.2%2B5.zip",
     "inventory_url": "https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.5/wfrl_blender-0.5.2%2B5.inventory.json",
     "checksum_url": "https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.5/wfrl_blender-0.5.2%2B5.zip.sha256"
@@ -26,13 +26,24 @@
   "validation": {
     "verification": "publication/blender-0.5.2.5/verification.json",
     "daily_installation": "publication/blender-0.5.2.5/installation.json",
-    "scope": "已核对发布版本、扩展 manifest、下载入口、文件清单和 SHA-256。macOS 上的 Blender 5.2.1 LTS 日常安装与发布 ZIP 一致。后台检查覆盖 X100 仿真记录保护、双束结果读取与越界安装位拒绝、MAPPO 同源纹理回放与保存重开、分屏整机参考。未运行隔离安装检查。",
+    "scope": "macOS Blender 5.2.1 LTS。日常配置副本中安装发布 ZIP，X100 仿真记录保护、MAPPO 同源纹理回放与保存重开、分屏整机参考及中英文风场加载通过。日常安装核对了文件清单、扩展启用、新进程模块来源、面板注册和配置保留。",
     "package_build": "PASS",
     "tests": "PARTIAL",
-    "isolated_installation": "NOT_RUN",
+    "isolated_installation": "PASS",
     "window_gpu": "NOT_RUN",
     "performance": "NOT_RUN",
-    "scientific_accuracy": "NOT_RUN"
+    "scientific_accuracy": "NOT_RUN",
+    "isolated_profile": "COPY_OF_DAILY_PROFILE",
+    "daily_installation_check": "PASS",
+    "full_test_suite": "NOT_RUN",
+    "dual_beam_outside_mount_rejection": "NOT_RUN",
+    "factory_profile_validation": "NOT_RUN",
+    "blender_5_3_1_zip_installation": "NOT_RUN",
+    "physical_input": "NOT_RUN",
+    "hardware": "NOT_RUN",
+    "full_video": "NOT_RUN",
+    "other_platforms": "NOT_RUN",
+    "remote_asset_download": "NOT_RUN"
   },
   "remote_asset_download_verification": false
 }

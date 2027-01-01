@@ -5,7 +5,7 @@
   "extension_version": "0.5.2+5",
   "installation_kind": "LOCAL_WORKSPACE_BUILD",
   "source_archive": "/Users/eason/Desktop/wfcrl/wind farm RL/publication/blender-0.5.2.5/package/wfrl_blender-0.5.2+5.zip",
-  "archive_sha256": "e7c176202c01962ac6f3766832d0282fd370f7956cd7f591960f015a697e8933",
+  "archive_sha256": "e961fb7c7d0ae44e2737827cc47b37c3d06c8838be59d71167790c8348da7305",
   "installed_files_checked": 257,
   "file_mismatches": 0,
   "platform": "macOS",
@@ -16,7 +16,7 @@
   "same_as_public_archive": true,
   "matches_source_archive": true,
   "fresh_process_import": "PASS",
-  "native_background_status": "PASS_REGISTRATION_REPLAY_AND_RECONSTRUCTION",
+  "native_background_status": "PASS_REGISTRATION",
   "native_window_status": "NOT_RUN",
   "physical_input_status": "NOT_RUN",
   "local_source_archive_available": true,
@@ -24,13 +24,13 @@
     "installation": "publication/blender-0.5.2.5/installation.json"
   },
   "backups": {
-    "previous_extension_and_config": "/Users/eason/Library/Application Support/WFRL/Backups/pre-install-0.5.2.5.CWHRxu4R"
+    "previous_extension_and_config": "/Users/eason/Library/Application Support/WFRL/Backups/LY-0.5.2.5.VV8A4mU1"
   },
-  "limits": "日常安装核对覆盖文件清单、扩展启用、模块来源、面板注册和配置保留。后台使用日常配置副本，验证双束随包结果读取与越界安装位拒绝、X100 仿真记录期间的叶片外形保护、MAPPO 同源纹理回放与保存重开、分屏整机参考。未验证可见窗口、GPU 绘制、实体输入、性能、真实设备或科学精度。",
+  "limits": "日常安装已核对文件清单、扩展启用、新进程模块来源、四个面板和配置保留。三项功能回归和中英文风场加载只在日常配置副本中运行。未检查双束越界安装位、可见窗口、GPU、实体输入、性能、真实设备或科学精度。",
   "module": "bl_ext.user_default.wfrl_blender",
   "module_file": "/Users/eason/Library/Application Support/Blender/5.2/extensions/user_default/wfrl_blender/__init__.py",
   "blender": "5.2.1 LTS",
-  "loaded_module_files_checked": 168,
+  "loaded_module_files_checked": 166,
   "enablement_persisted": true,
   "preference_fields_preserved": 11,
   "inventory": "publication/blender-0.5.2.5/package/wfrl_blender-0.5.2+5.inventory.json",
@@ -41,14 +41,12 @@
     "blender": "5.2.1 LTS",
     "extension_version": "0.5.2+5",
     "enablement_persisted": true,
-    "loaded_module_files_checked": 168,
+    "loaded_module_files_checked": 166,
     "loaded_module_files": {
       "bl_ext.user_default.wfrl_blender": "__init__.py",
       "bl_ext.user_default.wfrl_blender._vendor": "_vendor/__init__.py",
       "bl_ext.user_default.wfrl_blender._vendor.blade_recon": "_vendor/blade_recon/__init__.py",
       "bl_ext.user_default.wfrl_blender._vendor.blade_recon.model": "_vendor/blade_recon/model.py",
-      "bl_ext.user_default.wfrl_blender._vendor.lidar": "_vendor/lidar/__init__.py",
-      "bl_ext.user_default.wfrl_blender._vendor.lidar.dual_beam_replay": "_vendor/lidar/dual_beam_replay.py",
       "bl_ext.user_default.wfrl_blender._vendor.radar_x100": "_vendor/radar_x100/__init__.py",
       "bl_ext.user_default.wfrl_blender._vendor.radar_x100.acquisition": "_vendor/radar_x100/acquisition.py",
       "bl_ext.user_default.wfrl_blender._vendor.radar_x100.analysis": "_vendor/radar_x100/analysis.py",
@@ -219,7 +217,7 @@
       "WFRL_PT_x100"
     ],
     "preference_fields_preserved": 11,
-    "dual_beam_outside_mount_rejected": true
+    "dual_beam_outside_mount_rejected": "NOT_RUN"
   },
   "installed": {
     "status": "PASS",
@@ -266,12 +264,25 @@
   },
   "installation_method": "Blender extension install-file --repo user_default --enable --no-prefs",
   "functional_regression": {
+    "status": "NOT_RUN",
+    "scope": "日常配置未运行功能回归。"
+  },
+  "isolated_background_regression": {
     "status": "PASS",
-    "scope": "X100 仿真记录及收尾期间阻止叶片外形切换和结果加载，记录结束后恢复切换与加载。MAPPO 同源纹理回放、保存重开及分屏整机参考通过后台核对。",
+    "profile": "COPY_OF_DAILY_PROFILE",
+    "blender": "5.2.1 LTS",
+    "platform": "macOS",
+    "module": "bl_ext.user_default.wfrl_blender",
+    "scope": "X100 仿真记录及收尾期间保护叶片外形、结果加载与后端模式，记录结束后恢复操作。MAPPO 同源纹理回放、保存重开和分屏整机参考通过。启用新数据名称翻译后，中英文风场加载均输出 LOAD_OK。",
     "scripts": [
       "blender_frontend/tests/blender/radar_x100_blade_shape.py",
       "blender_frontend/tests/blender/mappo_same_source_texture_regression.py",
       "blender_frontend/tests/blender/split_turbine_context_regression.py"
-    ]
+    ],
+    "load_demo_scene": {
+      "en_US": "PASS",
+      "zh_HANS": "PASS"
+    },
+    "use_translate_new_dataname": true
   }
 }

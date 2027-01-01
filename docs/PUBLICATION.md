@@ -20,10 +20,10 @@
 | 三相机重建与同源纹理 | `blade-reconstruction`、`same-source` 资源包含合成输入、保存重建及纹理再生成所需数据；附件按清单原路径解压，其中 `blade_recon0.2/` 下的文件与 Git 中 `blade_recon/` 的同名文件字节相同；扩展日常运行直接使用正式载荷 |
 | 表面材料点与雷达研究 | `blade-surface`、`lidar-research` 资源包保留正负结果、原始观测、数值数组与独立评分；合成真值与求解输入保持各自角色 |
 | 相机视频运行输入 | `camera-video` 提供演示视频与保存清单；`runtime-inputs` 提供帧映射、相机几何数组与 MediaMTX 配置；完整包的输入限制见下文 |
-| 0.5.2.5 扩展与源码 | [v0.5.2.5 Release](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.2.5) 提供 [wfrl_blender-0.5.2+5.zip](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.5/wfrl_blender-0.5.2%2B5.zip)、inventory、SHA-256、标签源码归档及交付清单；大小、文件数及归档摘要见[交付身份](../publication/blender-0.5.2.5.json)。日常安装使用此 ZIP，后台检查范围见[发布验证记录](../publication/blender-0.5.2.5/verification.json)。隔离安装、真实输入、完整媒体、FPS 和科学精度未验证 |
+| 0.5.2.5 扩展与源码 | [v0.5.2.5 Release](https://github.com/snode11/wind-farm-blender/releases/tag/v0.5.2.5) 提供 [wfrl_blender-0.5.2+5.zip](https://github.com/snode11/wind-farm-blender/releases/download/v0.5.2.5/wfrl_blender-0.5.2%2B5.zip)、inventory、SHA-256、标签源码归档及交付清单；大小、文件数及归档摘要见[交付身份](../publication/blender-0.5.2.5.json)。日常安装使用此 ZIP，后台检查范围见[发布验证记录](../publication/blender-0.5.2.5/verification.json)。真实输入、完整媒体、FPS 和科学精度未验证 |
 | 软件验证与展示 | Git 保留小型判定、来源与测试输入；`frontend-evidence` 资源包提供所选可见窗口证据。演示视频和两份正式演示文稿独立提供 |
 
-开发机已核对文件清单、新进程模块来源、四个面板、6 个配置文件和 11 项扩展设置。后台验证覆盖双束安装位校验、X100 记录期间的叶片外形保护、MAPPO 同源纹理回放与保存重开、分屏整机参考。其他功能回归、窗口／GPU、实体输入、性能和科学精度未验证。安装包路径、SHA-256 和备份位置见[日常安装记录](../publication/daily-installation.json)。
+开发机已核对文件清单、新进程模块来源、四个面板、6 个配置文件和 11 项扩展设置。在日常配置副本中安装 ZIP 后，X100 仿真记录保护、MAPPO 同源纹理回放与保存重开、分屏整机参考和中英文风场加载均通过后台检查。其他功能回归、窗口／GPU、实体输入、性能和科学精度未验证。安装包路径、SHA-256 和备份位置见[日常安装记录](../publication/daily-installation.json)。
 
 公开 0.5.2.5 扩展包含 X100 机舱 XZ、同帧侧壁距离和零载荷参考。离线覆盖与安装搜索工具通过源码归档提供。本机 `outputs/x100-analysis/` 保存关键源码摘要、几何基准、GPU／RGB、窗口合同与生命周期、场景历史等证据，适用范围见[源码验证](blender/发布状态与验证范围.md#x100-工作区源码验证)。该目录按本地输出规则忽略，不能据本地存在推定已进入Git或资源Release；临时测试场景、探针、重复报告和可再生缓存不属于运行依赖。
 
