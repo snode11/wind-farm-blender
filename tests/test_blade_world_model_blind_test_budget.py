@@ -93,6 +93,24 @@ def test_profile_variance_and_window_yield(config):
     assert budget.exposure(9, config, 0.5)["attempt_windows"] == 28
 
 
+def test_blade_softening_moves_the_rotor_cluster_mean_by_a_third(config):
+    # 单叶频率平方增量 3*gap 投影到循环子空间，均匀耦合把集体模态移开。
+    f0, blade_shift = 1.0852, -1e-5
+    gap = ((1 + blade_shift) ** 2 - 1) / 3
+    matrix = f0**2 * np.diag([1 + 3 * gap, 1, 1]) + (1.738**2 - f0**2) / 3
+    pair = np.sqrt(np.linalg.eigvalsh(matrix)[:2]) / f0 - 1
+    assert pair == pytest.approx([2 * blade_shift / 3, 0], rel=1e-4, abs=1e-12)
+    blade_sd, blade_cov, blade_g = budget.profile_data(config, "beam9_cross")
+    _, _, g = budget.profile_data(config, "rotor_cross")
+    assert g / blade_g == pytest.approx(np.full_like(g, pair.mean() / blade_shift), rel=1e-4)
+    sd, cov, _ = budget.profile_data(config, "rotor_cross_independent")
+    assert sd == pytest.approx(blade_sd / math.sqrt(2))
+    assert cov == pytest.approx(blade_cov / 2)
+    config["profiles"]["rotor_cross"]["cluster"]["blades"] = 0
+    with pytest.raises(ValueError):
+        budget.profile_data(config, "rotor_cross")
+
+
 def test_cost_with_separate_wind_waves_and_unit_conversion(config):
     source = budget.DEFAULT_INPUT.parent.parent / "operating-pilot" / "cost.json"
     pilot = json.loads(source.read_text(encoding="utf-8"))
@@ -133,10 +151,11 @@ def test_blind_denominators_and_cap(config):
 def test_continuous_record_pays_one_startup_per_group(config):
     name = "方案检出验证"
     config["blind_designs"][name]["split_into_windows"] = False
-    config["cap_h"] = 1
+    config["cap_h"] = 0.5
     result = budget.calculate(config)[0]["blind_designs"][name]
     row = next(r for r in result["by_true_detection"] if r["true_detection"] == 0.9)
     assert row["within_test_time_cap"] is False
     assert row["physical_runs"] == row["wind_boxes"] == 82 + 124
-    assert row["native_s_per_run"] == 120 + 15 * 600
-    assert row["native_sim_h"] == pytest.approx(206 * 9120 / 3600)
+    windows = row["required_n_per_group"]["detection"]
+    assert row["native_s_per_run"] == 120 + windows * 600
+    assert row["native_sim_h"] == pytest.approx(206 * (120 + windows * 600) / 3600)

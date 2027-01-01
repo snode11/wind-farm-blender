@@ -183,6 +183,13 @@ def profile_data(config, name):
         raise ValueError(f"{name} 的模态相关矩阵须对称且对角为 1")
     cov = np.outer(sd, sd) * corr
     gradients = np.column_stack([reference["e"][z] for z in ZONES]) / 2
+    if cluster := profile.get("cluster"):
+        # 单叶软化时，同阶循环簇的均频只移动单叶频移的 1/叶数。簇内误差按独立极点数平均。
+        if cluster["blades"] < 1 or cluster["independent_poles"] < 1:
+            raise ValueError(f"{name} 的叶数和独立极点数须 ≥1")
+        gradients = gradients / cluster["blades"]
+        sd = sd / math.sqrt(cluster["independent_poles"])
+        cov = cov / cluster["independent_poles"]
     if gradients.shape != (m, len(ZONES)) or not np.isfinite(gradients).all():
         raise ValueError(f"{name} 的三区段 e 需要与模态对应")
     return sd, cov, gradients

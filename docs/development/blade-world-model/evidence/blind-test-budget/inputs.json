@@ -8,6 +8,8 @@
     "detection, cap_h, validation": "方案“检出、定位与数据预算”“验收与输出”。双侧 5%、80% 与 90% 检出率，每次判定 24 h 有效待测数据，健康基线另计。盲测置信限与通过把握度分别配置。",
     "cost": "operating-pilot/cost.json → rows, one_full_wind_s, one_full_wind_bytes_with_aux, native_seconds_per_record。每秒输出字节据 pilot_timing.json 的通道数与 case_manifest.json 的 40 Hz、每值 2 字节。批次开销取总保留字节扣除记录与共享风盒。",
     "assumptions": "可用窗比例、窗间设计效应、保守阻尼、真实检出率与误报率、通过把握度、备选规模均为规划假设。正式盲测的健康阴性与待测软化用互斥的判定种子，默认每个短运行独占风盒。",
+    "profiles.cluster": "modal-convergence/rotor.json → 停机三叶整机中一阶、二阶摆振循环对的频移和约为单叶的 2/3，两支均值为 1/3，即 1/blades。independent_poles 为簇内误差独立的极点数，1 表示误差完全相关，2 表示两支独立，均为规划假设。无 cluster 的配置对应能分离单叶响应的对照。",
+    "feature_sets.edges": "openfast/风电叶片健康项目申报/模态核验数据/运行模态判据/判据.md → 总判定只用一阶和二阶摆振。",
     "blade_id": "modal-convergence/rotor.json → rotations。待输入同方位带叶号复振型的运行响应与误差。"
   },
   "modes": [
@@ -143,6 +145,39 @@
       "damping": "nominal",
       "relative_sd": null,
       "modal_correlation": null
+    },
+    "rotor_cross": {
+      "reference": "beam9",
+      "c": "7P_crossing",
+      "damping": "nominal",
+      "relative_sd": null,
+      "modal_correlation": null,
+      "cluster": {
+        "blades": 3,
+        "independent_poles": 1
+      }
+    },
+    "rotor_cross_independent": {
+      "reference": "beam9",
+      "c": "7P_crossing",
+      "damping": "nominal",
+      "relative_sd": null,
+      "modal_correlation": null,
+      "cluster": {
+        "blades": 3,
+        "independent_poles": 2
+      }
+    },
+    "rotor_high": {
+      "reference": "beam9",
+      "c": "7P_crossing",
+      "damping": "high",
+      "relative_sd": null,
+      "modal_correlation": null,
+      "cluster": {
+        "blades": 3,
+        "independent_poles": 1
+      }
     }
   },
   "feature_sets": {
@@ -161,6 +196,10 @@
     "first2": [
       "flap1",
       "edge1"
+    ],
+    "edges": [
+      "edge1",
+      "edge2"
     ],
     "four": [
       "flap1",
@@ -196,6 +235,7 @@
   "localization": {
     "features": [
       "first2",
+      "edges",
       "four"
     ],
     "correct_rate": 0.8
@@ -226,8 +266,22 @@
   },
   "blind_designs": {
     "方案检出验证": {
-      "profile": "beam9_cross",
-      "features": "four",
+      "profile": "rotor_cross",
+      "features": "edges",
+      "h": -0.05,
+      "sides": "two",
+      "true_detection": 0.9,
+      "alert_alpha": 0.01,
+      "true_false_alarm": 0.01,
+      "assurance": 0.8,
+      "baseline": "known",
+      "usable_fraction": 1,
+      "split_into_windows": true,
+      "include_binary_location": false
+    },
+    "方案检出验证，−1% 对照": {
+      "profile": "rotor_cross",
+      "features": "edges",
       "h": -0.01,
       "sides": "two",
       "true_detection": 0.9,
@@ -240,8 +294,22 @@
       "include_binary_location": false
     },
     "保守验证": {
-      "profile": "beam9_high",
-      "features": "four",
+      "profile": "rotor_high",
+      "features": "edges",
+      "h": -0.05,
+      "sides": "two",
+      "true_detection": 0.85,
+      "alert_alpha": 0.02,
+      "true_false_alarm": 0.02,
+      "assurance": 0.9,
+      "baseline": "equal",
+      "usable_fraction": 0.5,
+      "split_into_windows": true,
+      "include_binary_location": true
+    },
+    "保守验证，−1% 对照": {
+      "profile": "rotor_high",
+      "features": "edges",
       "h": -0.01,
       "sides": "two",
       "true_detection": 0.85,
