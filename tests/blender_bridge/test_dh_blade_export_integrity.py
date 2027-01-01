@@ -109,3 +109,15 @@ def test_export_syncs_staged_files_through_writable_handles(source, tmp_path, mo
     assert len(synced) == 2
     assert np.load(output.with_suffix('.npz'))['transforms'].shape[0] == 2
     assert json.loads(output.with_suffix('.json').read_text(encoding='utf-8'))
+
+
+def test_export_preserves_decimal_clip_name(source, tmp_path):
+    output = tmp_path / "clips" / "clip_18.0_28.0"
+    export(source, output)
+    archive = output.parent / "clip_18.0_28.0.npz"
+    metadata = output.parent / "clip_18.0_28.0.json"
+    assert set(output.parent.iterdir()) == {archive, metadata}
+    info = json.loads(metadata.read_text(encoding="utf-8"))
+    with np.load(archive, allow_pickle=False) as saved:
+        assert json.loads(str(saved["metadata"]))["run_id"] == info["run_id"] == "fixture"
+        np.testing.assert_array_equal(saved["times"], [0., 1.])

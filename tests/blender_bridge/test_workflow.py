@@ -97,7 +97,7 @@ def test_reset_detaches_channels_only_after_cleanup(command):
     source = load_scene('scenes/turb3_demo.yaml')
     session = BackendSession(source)
     trainer = SimpleNamespace(error=None, running=False, pending_cleanup_resources=['driver'],
-                              topics=lambda: ['old'],
+                              topics=lambda: ['old'], set_enabled=lambda topic, enabled: None,
                               channel_table=lambda: [('old', 'sensor', 'DIRECT', True, 'fixture')])
     trainer.runtime = trainer
     session._trainer = trainer
@@ -136,7 +136,7 @@ def test_channel_subscriptions_require_real_topic_and_boolean():
     request = {'command': 'channel.set', 'arguments': {'topic': 'lidar', 'enabled': False}}
     with pytest.raises(ValueError): session.command(request)
     session._trainer = SimpleNamespace(error=None, running=False, runtime=SimpleNamespace(
-        topics=lambda: ['lidar'], channel_table=lambda: []))
+        topics=lambda: ['lidar'], channel_table=lambda: [], set_enabled=lambda topic, enabled: None))
     session.command(request)
     assert session._channel_states == {'lidar': False}
     request['arguments']['enabled'] = 'false'

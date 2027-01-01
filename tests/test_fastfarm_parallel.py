@@ -477,11 +477,14 @@ def test_pool_close_retries_only_directory_cleanup(pool_with_fake_workers, monke
         owner.alive.assert_called_once_with()
 
 
-def test_pool_close_reports_each_failed_worker(pool_with_fake_workers):
+def test_pool_close_reports_each_failed_worker(pool_with_fake_workers, monkeypatch):
     pool = pool_with_fake_workers
+    # Advance past each deadline after one unsuccessful inspection.
+    ticks = iter(range(0, 200, 11))
+    monkeypatch.setattr(workers, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
     failures = [OSError("first inspection failed"), RuntimeError("second inspection failed")]
     for owner, failure in zip(pool.owners, failures):
-        owner.alive.side_effect = [failure, False]
+        owner.alive.side_effect = [failure, failure, failure, False]
 
     with pytest.raises(RuntimeError) as raised:
         pool.close()
@@ -490,9 +493,10 @@ def test_pool_close_reports_each_failed_worker(pool_with_fake_workers):
         assert any(f"worker {index}" in line and str(failure) in line
                    for line in str(raised.value).splitlines())
     assert not pool.closed and not Path(pool.directory.name).exists()
+    assert all(owner.alive.call_count == 3 for owner in pool.owners)
     pool.close()
     assert pool.closed
-    assert all(owner.alive.call_count == 2 for owner in pool.owners)
+    assert all(owner.alive.call_count == 4 for owner in pool.owners)
 
 
 @pytest.mark.parametrize("connection_fails", [False, True])

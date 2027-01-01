@@ -195,6 +195,9 @@ class SceneRuntime:
                                 if key not in ('servo_time_steps', 'power_window_steps')}
         if 'yaw_measured' in m:
             ctx['yaw'] = m['yaw_measured']
+        coordinates = (m.get("wind_conditions") or {}).get("coordinates") or {}
+        transform = coordinates.get("transform") or {}
+        ctx["world_yaw_offset_deg"] = transform.get("world_yaw_offset_deg", 0.)
         self.last_measure = dict(m)
         self.last_ctx = ctx
         frame: Dict[str, Any] = {}

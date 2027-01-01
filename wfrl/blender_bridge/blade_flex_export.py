@@ -94,7 +94,7 @@ def export_reader(reader, package, output, start, duration, wind=None):
             with path.open('r+b') as handle:
                 os.fsync(handle.fileno())
         os.replace(staged_archive, archive)
-        os.replace(staged_metadata, output.with_suffix('.json'))
+        os.replace(staged_metadata, archive.with_suffix('.json'))
     print(encoded, flush=True)
 
 

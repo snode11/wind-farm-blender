@@ -11,10 +11,13 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import numpy as np
-from run_physics import prepare, replace, resolve_executable
 
 ROOT = Path(__file__).resolve().parents[2]
+if not __package__:
+    sys.path.insert(0, str(ROOT))
+from scripts.lidar.run_physics import prepare, replace, resolve_executable
 
 
 def pulses(times, seed, duration, increment_range=(4,6), duration_range=(2,5)):

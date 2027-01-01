@@ -74,11 +74,11 @@ def main():
         f"obs={len(tr3.obs_keys)} act={len(tr3.controls)}")
 
     # 2 _pack 列顺序与形状
-    o1 = tr1._pack(fake_measure(n, ["yaw"]))
+    o1 = tr1._pack(fake_measure(n, ["yaw"]), step=1)
     chk("单控 _pack 形状 (n, 3)", o1.shape == (n, 3), str(o1.shape))
     chk("单控 _pack 首列是 yaw", np.allclose(o1[:, 0], 3.0), str(o1[0]))
 
-    o3 = tr3._pack(fake_measure(n, ["yaw", "pitch", "torque"]))
+    o3 = tr3._pack(fake_measure(n, ["yaw", "pitch", "torque"]), step=1)
     chk("三控 _pack 形状 (n, 5)", o3.shape == (n, 5), str(o3.shape))
     chk("三控 _pack 列顺序 = yaw,pitch,torque,ws,wd",
         np.allclose(o3[0], [3.0, 0.5, 3.0e4, 8.0, 270.0]), str(o3[0]))

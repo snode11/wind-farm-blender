@@ -320,6 +320,7 @@ def section_metrics(mesh: Mesh, z_m: float) -> dict[str, Any]:
         signed = triangle[:, 2] - z_m
         if np.all(np.abs(signed) <= tolerance):
             continue  # A coplanar cap is not the body section contour.
+        signed = np.where(np.abs(signed) <= tolerance, 0.0, signed)
         for i, j in ((0, 1), (1, 2), (2, 0)):
             if abs(signed[i]) <= tolerance:
                 intersections.append(triangle[i, :2])

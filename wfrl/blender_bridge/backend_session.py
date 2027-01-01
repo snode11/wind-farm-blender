@@ -228,7 +228,8 @@ class BackendSession:
             "DERIVED": "EXPORTED", "导出": "EXPORTED",
             "SYNTH": "SYNTH", "合成": "SYNTH",
         }
-        return [[topic, sensor, fidelity_map.get(str(fidelity), str(fidelity)), enabled, provenance]
+        return [[topic, sensor, fidelity_map.get(str(fidelity), str(fidelity)),
+                 self._channel_states.get(topic, enabled), provenance]
                 for topic, sensor, fidelity, enabled, provenance in runtime.channel_table()]
 
     def lifecycle(self, status, reason=_UNSPECIFIED_REASON):
@@ -632,6 +633,7 @@ class BackendSession:
                 runtime = self._trainer.runtime if self._trainer is not None else None
                 if type(enabled) is not bool or runtime is None or topic not in runtime.topics():
                     raise ValueError('Channel subscription requires an available SceneRuntime topic and boolean enabled')
+                runtime.set_enabled(topic, enabled)
                 self._channel_states[topic] = enabled
                 return self.lifecycle(self.status)
             if name in ('scene.load', 'run.reset'):

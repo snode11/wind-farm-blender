@@ -213,6 +213,7 @@ class SamplerPool:
         # MPI ranks can leave their launcher's process group. Signal only owned identities.
         pending = [index for index in range(len(self.owners)) if index not in self._reaped_owners]
         failures = []
+        reported = set()
         for sig in (None, signal.SIGTERM, getattr(signal, "SIGKILL", signal.SIGTERM)):
             deadline = time.monotonic() + (10 if sig is None else 3)
             while pending:
@@ -229,9 +230,12 @@ class SamplerPool:
                             continue
                         if sig is not None:
                             owner.signal(sig)
-                        live.append(index)
                     except BaseException as exc:
-                        failures.append((f"Sampler worker {index} process cleanup failed", exc))
+                        key = (index, type(exc))
+                        if key not in reported:
+                            reported.add(key)
+                            failures.append((f"Sampler worker {index} process cleanup failed", exc))
+                    live.append(index)
                 pending = live
                 sig = None  # Signal each live owner once per deadline.
                 if not pending or time.monotonic() >= deadline:

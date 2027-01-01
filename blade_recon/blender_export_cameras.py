@@ -25,8 +25,9 @@ def args_after_dashes():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     ap = argparse.ArgumentParser()
     ap.add_argument('--cams', nargs='+', default=['C1', 'C2', 'C3'])
-    ap.add_argument('--hub', default=None, help='轮毂对象名')
-    ap.add_argument('--hub-xyz', type=float, nargs=3, default=None)
+    hub = ap.add_mutually_exclusive_group(required=True)
+    hub.add_argument('--hub', help='轮毂对象名')
+    hub.add_argument('--hub-xyz', type=float, nargs=3)
     ap.add_argument('--upwind', type=float, nargs=3, default=[1, 0, 0])
     ap.add_argument('--frame', type=int, default=1)
     ap.add_argument('--hub-height', type=float, default=90.0)
@@ -43,12 +44,14 @@ def K_of(cam_obj, scene):
     W = int(scene.render.resolution_x * scene.render.resolution_percentage / 100)
     H = int(scene.render.resolution_y * scene.render.resolution_percentage / 100)
     if cd.sensor_fit == 'VERTICAL':
-        fy = H / (2 * math.tan(cd.angle_y / 2)); fx = fy
+        span, angle = H, cd.angle_y
     else:
-        fx = W / (2 * math.tan(cd.angle_x / 2)); fy = fx
-    # 像素中心约定：左上像素中心为 (0,0)；Blender 的 shift_x/y 以较长边为单位
-    cx = (W - 1) / 2 - cd.shift_x * max(W, H)
-    cy = (H - 1) / 2 + cd.shift_y * max(W, H)
+        span = W if cd.sensor_fit == 'HORIZONTAL' else max(W, H)
+        angle = cd.angle_x
+    fx = fy = span / (2 * math.tan(angle / 2))
+    # 左上像素中心为 (0,0)，两个方向的移轴量均以传感器拟合边为单位。
+    cx = (W - 1) / 2 - cd.shift_x * span
+    cy = (H - 1) / 2 + cd.shift_y * span
     return W, H, np.array([[fx, 0, cx], [0, fy, cy], [0, 0, 1.0]])
 
 

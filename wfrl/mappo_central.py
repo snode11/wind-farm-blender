@@ -216,6 +216,11 @@ def train(total_timesteps, n_steps=1024, n_epochs=10, mb_steps=256,
         smp.par.close()
 
 
+def _normalize_advantages(A):
+    std = A.std() if A.numel() > 1 else A.new_zeros(())
+    return (A - A.mean()) / (std + 1e-8)
+
+
 def _train(smp, total_timesteps, n_steps, n_epochs, mb_steps, gamma, lam,
            clip, lr, ent_coef, vf_coef, max_grad):
     """Train on an open sampler, which the caller closes."""
@@ -309,7 +314,7 @@ def _train(smp, total_timesteps, n_steps, n_epochs, mb_steps, gamma, lam,
                 new_logp = dist.log_prob(act_t[mbt]).sum(-1) # (b,n)
                 ratio = (new_logp - logp_t[mbt]).exp()
                 A = adv_t[mbt].unsqueeze(-1).expand_as(ratio)  # 广播给 n 台
-                A = (A - A.mean()) / (A.std() + 1e-8)          # 优势归一化
+                A = _normalize_advantages(A)
                 pg = -torch.min(ratio * A,
                                 torch.clamp(ratio, 1 - clip, 1 + clip) * A).mean()
                 ent = dist.entropy().sum(-1).mean()

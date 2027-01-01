@@ -251,6 +251,7 @@ def report(case_dir, mpi_flap, mpi_edge, powers, u_inf, t0):
                          "load_coef_equal_weight":
                              p_term / l_term if l_term else None},
     }
+    os.makedirs(OUT_DIR, exist_ok=True)
     with open(os.path.join(OUT_DIR, "calib.json"), "w", encoding="utf-8") as f:
         json.dump(res, f, indent=2, ensure_ascii=False)
     print(f"\n[calib] 写入 {OUT_DIR}/calib.json  (总 {time.time()-t0:.1f}s)",
@@ -274,10 +275,15 @@ def reuse():
         # 没有 MPI 侧记录就全从磁盘重建（量级估计够用，但 MPI-vs-磁盘 那项
         # 核对退化成磁盘自比，比值恒为 1，没有意义 —— 会显式标出来）
         print("[calib] 缺 mpi_moments.npz，弯矩/功率全部退回磁盘通道", flush=True)
-        ch = read_fast_out(find_out_files(case_dir)[0])
-        mf = np.stack([ch[f"RootMyc{b}"] for b in (1, 2, 3)], 1)[:, None, :] * 1e3
-        me = np.stack([ch[f"RootMxc{b}"] for b in (1, 2, 3)], 1)[:, None, :] * 1e3
-        pw = (ch["GenPwr"] / 1e3)[:, None]              # kW → MW
+        outs = find_out_files(case_dir)
+        if not outs:
+            raise SystemExit("没有 .out 文件 —— 检查模板 OutList 与 OutFileFmt=1")
+        channels = [read_fast_out(path) for path in outs]
+        mf = np.stack([np.column_stack([ch[f"RootMyc{b}"] for b in (1, 2, 3)])
+                       for ch in channels], axis=1) * 1e3
+        me = np.stack([np.column_stack([ch[f"RootMxc{b}"] for b in (1, 2, 3)])
+                       for ch in channels], axis=1) * 1e3
+        pw = np.column_stack([ch["GenPwr"] for ch in channels]) / 1e3  # kW → MW
     report(case_dir, mf, me, pw, WIND_SPEED, time.time())
 
 

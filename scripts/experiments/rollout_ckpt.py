@@ -20,13 +20,13 @@
           [--scene PATH] [--ep-steps N]
 """
 import argparse
-import os
+from pathlib import Path
 import sys
 
 import numpy as np
 import torch
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from wfrl.mappo_central import Actor                          # noqa: E402
 from wfrl.policy_actions import (                            # noqa: E402
@@ -134,6 +134,7 @@ def main():
     print(f"  log_std={ck['actor']['log_std'].numpy()} "
           f"(std={np.exp(ck['actor']['log_std'].numpy())})", flush=True)
 
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     ep_steps = args.ep_steps
     rt = SceneRuntime(sc, max_steps=ep_steps + WARMUP + 8, warmup_steps=0)
     yaw_hist, pow_hist, yaw_flags, power_flags = [], [], [], []

@@ -117,7 +117,7 @@ class NacelleLidar(Sensor):
         yaw = np.zeros(self.scene.n) if ctx.get("yaw") is None else _get(ctx, "yaw", self.scene.n)
         pts = []
         for o, ti in zip(origins, self.indices):
-            angle = np.deg2rad(yaw[ti])
+            angle = np.deg2rad(yaw[ti] + ctx.get("world_yaw_offset_deg", 0.))
             c, s = np.cos(angle), np.sin(angle)
             rotation = np.array([[c, -s, 0.], [s, c, 0.], [0., 0., 1.]])
             beams = dirs @ rotation.T
@@ -363,6 +363,7 @@ class NacelleCamera(Sensor):
             yaw = float(yaws.item())
         else:
             raise ValueError('camera yaw must contain the full farm or one presliced turbine')
+        yaw += (ctx or {}).get("world_yaw_offset_deg", 0.)
         if not np.isfinite(yaw):
             raise ValueError("camera yaw must be finite")
         yaw_cam = np.deg2rad(yaw + self._p("yaw_off"))

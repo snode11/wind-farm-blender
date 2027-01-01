@@ -159,3 +159,25 @@ def test_cp_disxy_wait_timeout_uses_monotonic_time(tmp_path, monkeypatch):
         result = reader.wait_first(timeout=1.0, poll=0.1)
     assert result is frame
 
+
+
+def test_reader_switches_prefix_by_first_step_and_never_mixes_runs(tmp_path):
+    def write(prefix, step, stamp):
+        path = tmp_path / f"{prefix}.Low.DisXY01.{step:03d}.vtk"
+        path.write_bytes(vtk_bytes())
+        os.utime(path, (stamp, stamp))
+        return path
+
+    reader = DisXYReader(tmp_path)
+    old = [write("Case", i, 100 + i) for i in range(6)]
+    assert reader.latest().path == str(old[4])
+    first = write("Case_iter1", 0, 200)
+    assert reader.latest() is None
+    second = write("Case_iter1", 1, 201)
+    assert reader.latest().path == str(first)
+    write("Case", 6, 210)
+    assert reader.latest() is None
+    assert reader.latest(include_last=True).path == str(second)
+    newest = write("Case", 0, 300)
+    write("Case", 1, 301)
+    assert reader.latest().path == str(newest)

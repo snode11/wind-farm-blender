@@ -71,7 +71,9 @@ def stub_install(monkeypatch, evidence_dir, *, produce_output=True):
             content += "WFRL_PART7_INSTALLED_SMOKE=PASS\n"
         return SimpleNamespace(returncode=0, stdout=content)
 
-    monkeypatch.setitem(sys.modules, "build_extension", SimpleNamespace(build=fake_build))
+    builder = SimpleNamespace(build=fake_build)
+    monkeypatch.setitem(sys.modules, "build_extension", builder)
+    monkeypatch.setitem(sys.modules, "scripts.blender.build_extension", builder)
     monkeypatch.setattr(smoke.subprocess, "run", fake_run)
     return calls
 
@@ -132,3 +134,33 @@ def test_install_cli_rejects_missing_smoke_output(tmp_path, monkeypatch):
     log = evidence_dir / "package-install.log"
     assert list(evidence_dir.iterdir()) == [log]
     assert "Blender fixture" in log.read_text(encoding="utf-8")
+
+
+def test_package_import_resolves_builder(monkeypatch, tmp_path):
+    stub_install(monkeypatch, tmp_path)
+    monkeypatch.setitem(sys.modules, "build_extension", None)
+    smoke.verify(evidence_dir=tmp_path)
+    assert (tmp_path / "package-install.json").is_file()
+
+
+@pytest.mark.parametrize("raw", ["~/bin/blender", "../bin/blender", "./blender", "blender"])
+def test_blender_command_resolved_before_changing_directory(monkeypatch, tmp_path, raw):
+    import shutil
+
+    working = tmp_path / "work"
+    working.mkdir()
+    monkeypatch.chdir(working)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    expected = working / "blender" if raw == "./blender" else tmp_path / "bin" / "blender"
+    monkeypatch.setattr(shutil, "which", lambda name: str(tmp_path / "bin" / name))
+    stub_install(monkeypatch, tmp_path)
+    run = smoke.subprocess.run
+
+    def check(command, **kwargs):
+        assert command[0] == str(expected)
+        return run(command, **kwargs)
+
+    monkeypatch.setattr(smoke.subprocess, "run", check)
+    monkeypatch.setattr(sys, "argv", ["verify", "--blender", raw, "--evidence-dir", str(tmp_path)])
+    smoke.main()

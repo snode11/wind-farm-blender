@@ -138,3 +138,12 @@ def test_improved_final_requires_same_configuration_control_evidence(tmp_path):
     (reconstruction/"optimization.json").write_text(json.dumps({"comparison_provenance":provenance}))
     confirmed = evaluate_run(reconstruction,truth,metadata,scoring_config=config,output_dir=tmp_path/"evaluation-only")
     assert confirmed["comparison"]["image_contribution"] == "ESTABLISHED_ON_THIS_CLIP"
+
+
+def test_tetrahedron_section_snaps_near_plane_vertex():
+    mesh = Mesh([[0, 0, 5e-9], [2, 0, -0.5], [0, 2, 0.5], [0, -2, 0.5]],
+                [[0, 1, 2], [0, 3, 1], [0, 2, 3], [1, 3, 2]])
+    section = section_metrics(mesh, 0.)
+    assert section["section_closed"]
+    assert section["segment_count"] == 3
+    assert section["self_intersections"] == 0

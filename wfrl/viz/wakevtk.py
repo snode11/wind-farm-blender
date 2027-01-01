@@ -180,9 +180,9 @@ class DisXYReader:
     写完了），代价是恒定落后一帧（3 s），换来不会读到半张图。仿真停止写盘后，
     调用方可用 `latest(include_last=True)` 取最后一张。
 
-    reset 后 FAST.Farm 在同一目录从最小序号重新写，上一回合序号更大的旧文件仍留在
-    盘上。本次运行由最小序号文件的 inode 与修改时间标识；只有修改时间不早于它的
-    文件属于本次运行。标识变化时，已交付序号归零。
+    多次 reset 可在同一目录生成 Case、Case_iter1 等不同前缀。按各前缀最小步号
+    文件的修改时间选择最新一组。同前缀重写时，以首帧的文件身份和修改时间识别
+    新回合，忽略更早的旧帧。切换回合时重置已交付序号。
     """
 
     def __init__(self, case_dir, plane=1):
@@ -206,16 +206,20 @@ class DisXYReader:
         return []
 
     def _current_run(self, files):
-        stats = []
+        groups = {}
         for path in files:
             try:
-                stats.append((path, os.stat(path)))
+                stat = os.stat(path)
             except FileNotFoundError:
                 continue
-        if not stats:
+            prefix = os.path.basename(path).split(self.pat, 1)[0]
+            groups.setdefault(prefix, []).append((path, stat))
+        if not groups:
             return []
+        prefix = max(groups, key=lambda name: (groups[name][0][1].st_mtime_ns, name))
+        stats = groups[prefix]
         first = stats[0][1]
-        run = (first.st_dev, first.st_ino, first.st_mtime_ns)
+        run = (prefix, first.st_dev, first.st_ino, first.st_mtime_ns)
         if run != self._run:
             self._run, self._served = run, -1
         return [path for path, st in stats if st.st_mtime_ns >= first.st_mtime_ns]

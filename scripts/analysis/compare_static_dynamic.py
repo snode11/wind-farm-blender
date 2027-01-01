@@ -1,21 +1,26 @@
 """叠加"静态 MAPPO(FLORIS 稳态)" vs "动态 MAPPO(FAST.Farm 气弹)"训练曲线。
 
-读 train_fastfarm.py 落的 runs/*_hist.json，画三联对比图 + 打印收敛数值摘要。
+读 train_fastfarm.py 落的 results/runs/*_hist.json，画三联对比图 + 打印收敛数值摘要。
 用法：
-    python compare_static_dynamic.py \
-        --static runs/fastfarm_Dec_Turb3_Row1_Floris_mappo_hist.json \
-        --dynamic runs/fastfarm_Dec_Turb3_Row1_Fastfarm_mappo_hist.json \
-        [--dynamic-gru runs/fastfarm_Dec_Turb3_Row1_Fastfarm_gru-mappo_hist.json]
+    python scripts/analysis/compare_static_dynamic.py \
+        --static results/runs/fastfarm_Dec_Turb3_Row1_Floris_mappo_hist.json \
+        --dynamic results/runs/fastfarm_Dec_Turb3_Row1_Fastfarm_mappo_hist.json \
+        [--dynamic-gru results/runs/fastfarm_Dec_Turb3_Row1_Fastfarm_gru-mappo_hist.json]
 """
 import argparse
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 
 import numpy as np
 
-RUNS_DIR = "runs"
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from wfrl import paths
+
+RUNS_DIR = paths.RUNS
 
 
 def _load(path):
@@ -99,16 +104,16 @@ def main():
             ax[j].grid(True, alpha=0.3); ax[j].legend(fontsize=8)
         fig.suptitle("静态 vs 动态 —— 真 MAPPO（同布局 Turb3_Row1，同算法同超参）")
         fig.tight_layout()
-        os.makedirs(RUNS_DIR, exist_ok=True)
         target = Path(args.out)
-        if not target.suffix:
-            target = target.with_suffix("." + plt.rcParams["savefig.format"])
+        if target.suffix.lower().lstrip(".") not in fig.canvas.get_supported_filetypes():
+            target = target.with_name(target.name + "." + plt.rcParams["savefig.format"])
+        target.resolve().parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=".analysis-plot-",
                                          dir=target.resolve().parent) as staging:
             staged = Path(staging) / target.name
             fig.savefig(staged, dpi=120)
             os.replace(staged, target)
-        print(f"[compare] 对比图 -> {args.out}", flush=True)
+        print(f"[compare] 对比图 -> {target}", flush=True)
     finally:
         plt.close(fig)
 

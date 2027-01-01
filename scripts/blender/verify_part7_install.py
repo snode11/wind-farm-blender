@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -128,11 +129,19 @@ def _run(command: list[str], env: dict[str, str], log: list[str], *, cwd: Path) 
     return completed.stdout
 
 
-def verify(blender: Path = BLENDER, *, evidence_dir: Path = EVIDENCE) -> None:
-    from build_extension import build
+def verify(blender: str | Path = BLENDER, *, evidence_dir: Path = EVIDENCE) -> None:
+    if __package__:
+        from scripts.blender.build_extension import build
+    else:
+        from build_extension import build
 
-    if blender.parent != Path("."):
-        blender = ROOT / blender
+    raw = str(blender)
+    if raw.startswith("~") or os.path.dirname(raw):
+        # Keep symlinks: launchers such as snap choose the program by the link name.
+        blender = Path(os.path.abspath(os.path.expanduser(raw)))
+    else:
+        found = shutil.which(raw)
+        blender = Path(os.path.abspath(found)) if found else raw
     evidence_dir = evidence_dir.resolve()
     evidence_dir.mkdir(parents=True, exist_ok=True)
     install_evidence = evidence_dir / "package-install.json"
@@ -209,7 +218,7 @@ def main() -> None:
     parser.add_argument("--inside", action="store_true")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--source-root", type=Path)
-    parser.add_argument("--blender", type=Path, default=BLENDER)
+    parser.add_argument("--blender", default=BLENDER)
     parser.add_argument("--evidence-dir", type=Path, default=EVIDENCE,
                         help="directory for smoke evidence and temporary build and profile files")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else None)

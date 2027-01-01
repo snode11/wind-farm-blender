@@ -48,7 +48,8 @@ def test_rollout_empty_window_has_no_numeric_statistics(capsys):
     assert 'nan' not in output.lower()
 
 
-def test_rollout_main_saves_effective_validity_masks(monkeypatch, capsys):
+def test_rollout_main_saves_effective_validity_masks(tmp_path, monkeypatch, capsys):
+    output = tmp_path / 'nested/run/rollout.npz'
     actor = script.Actor(3, 1)
     ck = dict(obs_keys=['yaw', 'wind_speed', 'wind_direction'], obs_dim=3, act_dim=1,
               obs_mean=np.zeros(3), obs_var=np.ones(3), actor=actor.state_dict())
@@ -64,7 +65,7 @@ def test_rollout_main_saves_effective_validity_masks(monkeypatch, capsys):
                             wind_speed=[8.] * 3, wind_direction=[270.] * 3)
 
         def reset(self):
-            pass
+            self.output_ready = output.parent.is_dir()
 
         def step(self, **kwargs):
             self.last_measure = dict(yaw=[10., np.nan, 99.], yaw_valid=[True, True, False],
@@ -74,17 +75,35 @@ def test_rollout_main_saves_effective_validity_masks(monkeypatch, capsys):
             self.closed = True
 
     runtime = Runtime()
-    saved = {}
     monkeypatch.setattr(script.torch, 'load', lambda *args, **kwargs: ck)
     monkeypatch.setattr(script, 'load_scene', lambda *args: scene)
     monkeypatch.setattr(script, 'load_action_contract', lambda *args, **kwargs: contract)
     monkeypatch.setattr(script, 'SceneRuntime', lambda *args, **kwargs: runtime)
     monkeypatch.setattr(script, 'WARMUP', 0)
-    monkeypatch.setattr(script.np, 'savez', lambda path, **arrays: saved.update(arrays))
-    monkeypatch.setattr('sys.argv', ['rollout_ckpt', '--ep-steps', '1'])
+    monkeypatch.setattr('sys.argv', ['rollout_ckpt', '--ep-steps', '1', '--out', str(output)])
     assert script.main() == 0
+    assert runtime.output_ready
+    with np.load(output, allow_pickle=False) as archive:
+        saved = dict(archive)
     np.testing.assert_equal(saved['yaw_valid'], [[True, False, False]])
     np.testing.assert_equal(saved['power_valid'], [[True, False, True]])
     np.testing.assert_equal(saved['yaw'], [[10., np.nan, 99.]])
     assert runtime.closed
     assert '末50步全场功率(MW): 无有效数据（有效样本数=0）' in capsys.readouterr().out
+
+
+def test_rollout_script_imports_project_from_other_directory(tmp_path, monkeypatch):
+    from importlib.machinery import PathFinder
+    from pathlib import Path
+    import runpy
+    import sys
+
+    path = Path(script.__file__).resolve()
+    root = path.parents[2]
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "path", [str(path.parent)])
+    monkeypatch.setattr(sys, "meta_path", [PathFinder])
+    monkeypatch.delitem(sys.modules, "wfrl")
+    monkeypatch.delitem(sys.modules, "wfrl.mappo_central")
+    runpy.run_path(str(path))
+    assert Path(sys.path[0]) == root
