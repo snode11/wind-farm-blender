@@ -120,8 +120,6 @@ def load(scene, path, demo, *, restoring=False):
     from . import runtime, playback
     if not (restoring and runtime.has_backend_session()) and not runtime.configuration_editable(scene):
         raise ValueError('Stop the active backend before loading results')
-    playback.cancel(scene)
-    clear(scene)
     try:
         from ._vendor.lidar.replay import ReplayPackage, ReplayReader
     except ImportError:
@@ -149,16 +147,41 @@ def load(scene, path, demo, *, restoring=False):
         return (isinstance(value, list) and len(value) == 3
                 and all(type(v) in (int, float) and math.isfinite(v) for v in value))
     if (not vector(origin) or not isinstance(directions, list) or len(directions) != 3
-            or not all(vector(d) and sum(v*v for v in d) > 0 for d in directions)):
+            or not all(vector(d) and 0 < sum(v*v for v in d) < math.inf for d in directions)):
         raise ValueError('Invalid radar mounting calibration')
-    from .clearance_visual import ensure_radar
-    # Offline V1 uses the documented fixed global tower origin and rigid tower.
-    yaw_root = scene.objects.get(f'WFRL.Turbine.{tid}.YawRoot')
     from mathutils import Vector
-    local_origin = Vector(origin) - yaw_root.parent.location - yaw_root.location
-    ensure_radar(scene, tid, local_origin, directions)
+    from .clearance_visual import ensure_radar
     from . import farm_flex, tip_tracking
+    yaw_root = scene.objects.get(f'WFRL.Turbine.{tid}.YawRoot')
+    if yaw_root is None or yaw_root.parent is None:
+        raise ValueError('Missing radar mount for turbine: ' + tid)
+    previous = farm_flex.active_for(scene)
+    if previous is not None:
+        previous_path = farm_flex.saved_package(scene)
+        previous_tid = scene.get('wfrl_clearance_turbine', 'T1')
+        timeline = _farm_timeline_state(scene)
+        frame, subframe = scene.frame_current, scene.frame_subframe
+    playback.cancel(scene)
+    clear(scene)
     farm_flex.detach(scene)
+    try:
+        # Detaching restores the rigid tower top before the mount is positioned.
+        local_origin = Vector(origin) - yaw_root.parent.location - yaw_root.location
+        ensure_radar(scene, tid, local_origin, directions)
+    except Exception as error:
+        if previous is not None:
+            try:
+                try:
+                    restored = farm_flex.attach(scene, previous_path)
+                finally:
+                    _restore_farm_timeline(scene, timeline)
+                    scene['wfrl_clearance_turbine'] = previous_tid
+                restored.visible_turbines = previous.visible_turbines
+                _READERS[scene.as_pointer()] = restored.readers[previous_tid]
+                scene.frame_set(frame, subframe=subframe)
+            except Exception as recovery_error:
+                error.add_note(f'Farm replay recovery failed: {recovery_error}')
+        raise
     tip_tracking.disable(scene, 'standalone_replay')
     if 'wfrl_farm_flex_path' in scene:
         del scene['wfrl_farm_flex_path']

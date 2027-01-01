@@ -147,8 +147,8 @@ def allocations(frontend_module, monkeypatch):
     class Material(dict):
         def __init__(self, name):
             self.name, self.users = name, 0
-            self.node_tree = NS(nodes=NS(get=lambda _key: NS(inputs={
-                'Base Color': NS(default_value=None), 'Roughness': NS(default_value=None)})))
+            self.node_tree = NS(nodes=[NS(type='BSDF_PRINCIPLED', inputs={
+                'Base Color': NS(default_value=None), 'Roughness': NS(default_value=None)})])
 
         @property
         def use_nodes(self):

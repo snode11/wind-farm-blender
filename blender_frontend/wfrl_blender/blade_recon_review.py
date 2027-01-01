@@ -17,6 +17,7 @@ import numpy as np
 
 from .blade_recon_data import ReconSequence, TexturePackage, default_recon_path, require_uniform_times
 from .blade_recon_template import corner_uv, require_analytic_atlas
+from .materials import node_by_type
 
 GREEN = (0.15, 0.75, 0.25, 1.0)
 ORANGE = (1.0, 0.55, 0.10, 1.0)
@@ -173,7 +174,7 @@ def _material(name, color, evidence=False, *, register=None):
     mat['blade_recon_owned'] = True
     mat.diffuse_color = color
     mat.use_nodes = True
-    bsdf = mat.node_tree.nodes.get('Principled BSDF')
+    bsdf = node_by_type(mat.node_tree.nodes, 'BSDF_PRINCIPLED')
     bsdf.inputs['Base Color'].default_value = color
     bsdf.inputs['Roughness'].default_value = .65
     if evidence:
@@ -187,7 +188,7 @@ def _texture_material(name, png, atlas, *, register=None):
     mat = _material(name, GREEN, evidence=True, register=register)
     mat['blade_recon_owned'] = True
     nt = mat.node_tree
-    bsdf = nt.nodes.get('Principled BSDF')
+    bsdf = node_by_type(nt.nodes, 'BSDF_PRINCIPLED')
     vcol = next(n for n in nt.nodes if n.bl_idname == 'ShaderNodeVertexColor')
     image = bpy.data.images.load(str(png), check_existing=False)
     if register is not None:
@@ -312,7 +313,8 @@ def bake_portable(scene):
         evidence_tex.image, evidence_tex.extension, evidence_tex.interpolation = evidence_image, 'EXTEND', 'Linear'
         nt.links.new(coordinate.outputs[0], evidence_tex.inputs['Vector'])
         mix = nt.nodes.get('TexMix')
-        nt.links.new(evidence_tex.outputs['Color'], mix.inputs[1] if mix else nt.nodes['Principled BSDF'].inputs['Base Color'])
+        target = mix.inputs[1] if mix else node_by_type(nt.nodes, 'BSDF_PRINCIPLED').inputs['Base Color']
+        nt.links.new(evidence_tex.outputs['Color'], target)
     scene['blade_recon_portable_geometry'] = True
     scene['blade_recon_portable_evidence'] = True
     scene.frame_set(scene.frame_current)

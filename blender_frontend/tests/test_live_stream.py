@@ -765,3 +765,20 @@ def test_end_to_end_rtmp_from_local_server():
     finally:
         server.kill()
         server.wait(timeout=5)
+
+
+def test_live_background_binds_shader_before_setting_color(frontend_module, monkeypatch):
+    view = frontend_module('wfrl_blender.live_stream_view')
+    stream = NS(size=(640, 480), latest=lambda: (0, None),
+                status=lambda: ('CONNECTING', ''), diagnostics=lambda: [])
+    monkeypatch.setattr(view, '_owns_context', lambda context: True)
+    monkeypatch.setattr(view, '_SESSION', dict(stream=stream, label='T1'))
+    view.bpy.context.region = NS(width=800, height=600)
+    shader = sys.modules['gpu'].shader.from_builtin.return_value
+    batch = sys.modules['gpu_extras.batch'].batch_for_shader.return_value
+    events = []
+    shader.bind.side_effect = lambda: events.append('bind')
+    shader.uniform_float.side_effect = lambda key, value: events.append((key, value))
+    batch.draw.side_effect = lambda target: events.append(('draw', target))
+    view._draw()
+    assert events == ['bind', ('color', (0, 0, 0, 1)), ('draw', shader)]

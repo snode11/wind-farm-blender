@@ -74,6 +74,8 @@ class Regression:
 
 
 REGRESSIONS = (
+    Regression('translated_node_names_regression.py', 'TRANSLATED_NODE_NAMES_PASS', 'result.json',
+               timeout_s=600, scope='Chinese and English demo materials, portable evidence and packed surface restoration.'),
     Regression('extension_lifecycle_smoke.py', 'WFRL_EXTENSION_LIFECYCLE_SMOKE=PASS', None,
                scope='Native partial-registration rollback, repeat unload and saved-result transport.'),
     Regression('manual_pose_smoke.py', 'WFRL_MANUAL_POSE_SMOKE=PASS', None,

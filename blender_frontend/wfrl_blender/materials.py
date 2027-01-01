@@ -39,6 +39,11 @@ SURFACES = {
 }
 
 
+def node_by_type(nodes, node_type):
+    """Blender translates default node names, including names saved in .blend files."""
+    return next((node for node in nodes if node.type == node_type), None)
+
+
 def _new_material(name, configure):
     """Release an unreferenced allocation when its shader cannot be built."""
     import bpy
@@ -68,7 +73,7 @@ def _configure_material(material, name):
         from .landscape import terrain_shader
         terrain_shader(material)
         return material
-    node = next((item for item in material.node_tree.nodes if item.type == "BSDF_PRINCIPLED"), None)
+    node = node_by_type(material.node_tree.nodes, 'BSDF_PRINCIPLED')
     if node:
         node.inputs["Base Color"].default_value = PALETTE.get(name, PALETTE["tower"])
         node.inputs["Roughness"].default_value = 0.92 if name == "terrain" else (0.46 if name in {"tower", "blade"} else 0.66)
@@ -233,7 +238,7 @@ BLADE_TIP_BANDS = ((.25, 1.0), (1.7, 2.45), (3.15, 3.9))
 def _configure_tip_material(material):
     material.use_nodes = True
     material.diffuse_color = (.8, .006, .012, 1)
-    node = material.node_tree.nodes.get('Principled BSDF')
+    node = node_by_type(material.node_tree.nodes, 'BSDF_PRINCIPLED')
     node.inputs['Base Color'].default_value = material.diffuse_color
     node.inputs['Roughness'].default_value = .36
     node.inputs['Emission Color'].default_value = (.8, .002, .004, 1)

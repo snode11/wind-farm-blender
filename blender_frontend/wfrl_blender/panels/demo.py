@@ -150,7 +150,14 @@ class WFRL_OT_RenderStill(bpy.types.Operator):
     bl_description = "Render the active WFRL camera to a PNG"
     filepath: bpy.props.StringProperty(subtype="FILE_PATH", default="//wfrl-capture.png")
 
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {'RUNNING_MODAL'}
+
     def execute(self, context):
+        if self.filepath.startswith('//') and not bpy.data.filepath:
+            self.report({'ERROR'}, '请先保存 .blend 文件，或为渲染静帧选择绝对路径')
+            return {'CANCELLED'}
         scene = context.scene
         render = scene.render
         previous_path, previous_format = render.filepath, render.image_settings.file_format
@@ -167,12 +174,12 @@ class WFRL_OT_RenderStill(bpy.types.Operator):
                     raise RuntimeError('Blender did not save a complete PNG')
                 for path in outputs:
                     path.replace(destination.parent / path.name)
-            render.filepath = str(destination)
-            scene['wfrl_last_render'] = render.filepath
+            scene['wfrl_last_render'] = str(destination.parent / outputs[0].name)
         except Exception as exc:
-            render.filepath, render.image_settings.file_format = previous_path, previous_format
             self.report({'ERROR'}, str(exc))
             return {'CANCELLED'}
+        finally:
+            render.filepath, render.image_settings.file_format = previous_path, previous_format
         return {"FINISHED"}
 
 

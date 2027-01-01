@@ -484,3 +484,111 @@ def test_restore_runtime_error_clears_failed_scene_and_continues(monkeypatch):
     assert 'restored geometry unavailable' in scenes[0]['wfrl_clearance_status']
     assert replay.reader_for(scenes[1]) is not None
     scenes[1].frame_set.assert_called_once_with(3, subframe=.25)
+
+
+@pytest.fixture
+def rigid_clip(replay_clock, monkeypatch, stub_module):
+    import numpy as np
+    from wfrl_blender import clearance_visual, farm_flex, playback, runtime, turbine_geometry
+    scene, reader = replay_clock
+    scene.update(wfrl_farm_flex_path='farm', wfrl_clearance_turbine='T2', wfrl_flex_active=True)
+    scene.frame_step, scene.sync_mode, scene.use_preview_range = 1, 'NONE', False
+    scene.frame_preview_start, scene.frame_preview_end = 1, 401
+    scene.frame_set = Mock()
+    yaw = NS(parent=NS(location=np.array([10., 20., 0.])), location=np.array([1., -2., 87.9]))
+    scene.objects.update({'WFRL.Turbine.T1.YawRoot': yaw, 'WFRL.Turbine.T1.Rotor': object()})
+    package = NS(manifest=dict(turbine_id='T1', segment=dict(id='normal'),
+        model=dict(id='nrel5mw', tower_height_m=87.6, rotor_radius_m=63.),
+        calibration=dict(origin_m=[8., 20., 87.1], beam_directions=[[0., 0., -1.]] * 3)),
+        motion=[dict(nacelle_orientation_deg=[0., 0., 0.], nacelle_position_m=[10., 20., 87.6])])
+    stub_module('wfrl_blender._vendor.lidar.replay', ReplayPackage=NS(load=lambda path: package),
+                ReplayReader=lambda package: NS(start_s=1., end_s=2.))
+    stub_module('mathutils', Vector=np.array)
+    monkeypatch.setattr(turbine_geometry, 'geometry_data', lambda: dict(scalars=dict(TowerHt=87.6, TipRad=63.)))
+    monkeypatch.setattr(runtime, 'configuration_editable', lambda scene: True)
+    monkeypatch.setattr(runtime, 'enter_result_replay', Mock())
+    monkeypatch.setattr(playback, 'cancel', Mock())
+    monkeypatch.setattr(tracking, 'reset', Mock())
+    monkeypatch.setattr(tracking, 'disable', Mock())
+    monkeypatch.setattr(replay, 'update', Mock())
+    monkeypatch.setattr(clearance_visual, 'reset_beams', Mock())
+    active = NS(readers={'T2': reader}, visible_turbines={1})
+    state = NS(scene=scene, events=[], active=active, package=package, radar=Mock())
+
+    def detach(scene):
+        state.events.append('detach')
+        state.active = None
+        yaw.location = np.array([0., 0., 87.6])
+
+    def attach(scene, path):
+        assert str(path) == 'farm'
+        scene.render.fps = 60
+        scene.frame_end = 3601
+        scene['wfrl_clearance_turbine'] = 'T1'
+        scene['wfrl_flex_active'] = True
+        state.active = NS(readers={'T1': object(), 'T2': object()}, visible_turbines={0, 1})
+        replay._READERS[scene.as_pointer()] = state.active.readers['T1']
+        return state.active
+
+    def ensure(scene, tid, local, directions):
+        state.events.append('radar')
+        state.radar(tid, tuple(local), directions)
+
+    monkeypatch.setattr(farm_flex, 'active_for', lambda owner: state.active)
+    monkeypatch.setattr(farm_flex, 'detach', detach)
+    monkeypatch.setattr(farm_flex, 'attach', attach)
+    monkeypatch.setattr(clearance_visual, 'ensure_radar', ensure)
+    return state
+
+
+def test_rigid_radar_uses_restored_tower_origin(rigid_clip):
+    f = rigid_clip
+    replay.load(f.scene, 'clip', 'normal')
+    assert f.events == ['detach', 'radar']
+    assert f.radar.call_args.args[1] == pytest.approx((-2., 0., -.5))
+    assert 'wfrl_farm_flex_path' not in f.scene
+
+
+@pytest.mark.parametrize('invalid', ['origin', 'beam_norm'])
+def test_invalid_rigid_calibration_keeps_farm_bound(rigid_clip, invalid):
+    f = rigid_clip
+    calibration = f.package.manifest['calibration']
+    if invalid == 'origin':
+        calibration['origin_m'][0] = math.nan
+    else:
+        calibration['beam_directions'][0][0] = 1e308
+    with pytest.raises(ValueError, match='calibration'):
+        replay.load(f.scene, 'clip', 'normal')
+    assert not f.events and f.active is not None
+    assert replay.reader_for(f.scene) is f.active.readers['T2']
+
+
+def test_rigid_radar_failure_restores_farm_binding_and_frame(rigid_clip):
+    f = rigid_clip
+    f.radar.side_effect = RuntimeError('radar allocation failed')
+    with pytest.raises(RuntimeError, match='radar allocation failed'):
+        replay.load(f.scene, 'clip', 'normal')
+    assert f.active is not None and f.scene['wfrl_flex_active']
+    assert replay.reader_for(f.scene) is f.active.readers['T2']
+    assert f.scene['wfrl_farm_flex_path'] == 'farm'
+    assert f.scene['wfrl_clearance_turbine'] == 'T2' and f.active.visible_turbines == {1}
+    assert f.scene.render.fps == 40 and f.scene.frame_end == 401
+    f.scene.frame_set.assert_called_with(3, subframe=.25)
+    tracking.disable.assert_not_called()
+
+
+def test_radar_failure_keeps_original_error_and_timeline_if_rebind_fails(rigid_clip, monkeypatch):
+    from wfrl_blender import farm_flex
+    f = rigid_clip
+    f.radar.side_effect = RuntimeError('radar allocation failed')
+
+    def fail_attach(scene, path):
+        scene.render.fps, scene.frame_end = 60, 3601
+        raise RuntimeError('rebind failed')
+
+    monkeypatch.setattr(farm_flex, 'attach', fail_attach)
+    with pytest.raises(RuntimeError, match='radar allocation failed') as caught:
+        replay.load(f.scene, 'clip', 'normal')
+    assert any('rebind failed' in note for note in caught.value.__notes__)
+    assert f.scene.render.fps == 40 and f.scene.frame_end == 401
+    assert replay.reader_for(f.scene) is None and not f.scene['wfrl_flex_active']

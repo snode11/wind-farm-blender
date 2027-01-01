@@ -94,7 +94,7 @@ def test_manual_control_and_home_checks_have_background_completion_contracts():
 @pytest.mark.parametrize('name', [
     'blade_model_regression', 'clearance_acceptance_regression', 'clearance_edit_mode_regression',
     'clearance_ux_regression', 'custom_camera_edit_binding_regression', 'landscape_geometry_regression',
-    'live_contracts_regression', 'live_stream_register',
+    'live_contracts_regression', 'live_stream_register', 'translated_node_names_regression',
     'nacelle_camera_intrinsics_regression', 'nacelle_camera_regression', 'nrel_defect_ui_state_regression',
 ])
 def test_background_execution_contract_requires_completion(name):

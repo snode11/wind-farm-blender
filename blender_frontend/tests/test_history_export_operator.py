@@ -129,3 +129,14 @@ def test_export_thread_start_failure_is_visible_and_retryable(export_ui, tmp_pat
     job.thread.join(2)
     assert export_ui.module._poll_export() is None
     assert job.poll() == 'COMPLETE' and target.is_file()
+
+
+@pytest.mark.parametrize('filename,expected', [
+    ('history_v0.3', 'history_v0.3.json'), ('run_117.5s', 'run_117.5s.json'),
+    ('run_117.5s.JSON', 'run_117.5s.JSON'), ('.json', '.json')])
+def test_history_preserves_dotted_filenames(export_ui, tmp_path, filename, expected):
+    job = export_ui.start(tmp_path / filename)
+    job.thread.join(2)
+    assert job.poll() == 'COMPLETE'
+    assert list(tmp_path.iterdir()) == [tmp_path / expected]
+    assert job.path == str(tmp_path / expected)

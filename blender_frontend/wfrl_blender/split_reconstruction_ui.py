@@ -181,7 +181,7 @@ class WFRL_OT_SplitReconSwitchMode(bpy.types.Operator):
         from . import split_mappo_texture
         scene = context.scene
         core = _core()
-        return (scene is not None and core.enabled(scene)
+        return (scene is not None and core.enabled(scene) and core._legacy_available(scene)
                 and (core.texture_adapter(scene).active(scene)
                      or split_mappo_texture.available(scene)))
 
@@ -241,8 +241,7 @@ class WFRL_OT_SplitReconInspect(bpy.types.Operator):
     bl_idname = 'wfrl.split_recon_inspect'
     bl_label = '局部纹理检查'
     bl_description = '一次定位并放大右侧人工观察位置，之后可自由缩放、平移和绕转；不跟随或识别缺陷'
-    point: EnumProperty(items=(('CURRENT', '当前位置', ''), ('BRIGHT', '亮斑', ''),
-                               ('HORIZONTAL', '横细线', ''), ('VERTICAL', '纵细线', ''),
+    point: EnumProperty(items=(('CURRENT', '当前位置', ''),
                                ('SUPPORTED', '中段观察点', ''), ('TIP', '叶尖观察点', '')),
                         default='CURRENT', options={'HIDDEN'})
 

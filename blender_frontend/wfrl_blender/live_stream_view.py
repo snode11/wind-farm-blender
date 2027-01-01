@@ -110,6 +110,7 @@ def _draw():
     shader = gpu.shader.from_builtin('UNIFORM_COLOR')
     batch = batch_for_shader(shader, 'TRI_FAN', {'pos': ((0, 0), (region.width, 0),
                                                          (region.width, region.height), (0, region.height))})
+    shader.bind()
     shader.uniform_float('color', (0, 0, 0, 1))
     batch.draw(shader)
     if _SESSION.get('texture') is not None:

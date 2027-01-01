@@ -14,6 +14,7 @@ import bmesh
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from .defect_shapes import patch_depth_factor, lightning_crater
+from ..materials import node_by_type
 
 _LOG = logging.getLogger(__name__)
 
@@ -98,7 +99,7 @@ def _new_material(name, color, roughness, owned_materials):
     owned_materials.append(mat)
     mat.use_nodes = True
     mat.diffuse_color = (*color, 1)
-    node = mat.node_tree.nodes.get('Principled BSDF')
+    node = node_by_type(mat.node_tree.nodes, 'BSDF_PRINCIPLED')
     node.inputs['Base Color'].default_value = (*color, 1)
     node.inputs['Roughness'].default_value = roughness
     return mat
@@ -187,7 +188,7 @@ def _mask_material(base, supports, name, owned_materials, owned_groups):
     mat.name = name
     mat.use_nodes = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
-    shader = nodes.get('Principled BSDF')
+    shader = node_by_type(nodes, 'BSDF_PRINCIPLED')
     if shader is None: raise ValueError('Healthy blade material has no Principled BSDF')
     for support in supports:
         mask = nodes.new('ShaderNodeGroup')

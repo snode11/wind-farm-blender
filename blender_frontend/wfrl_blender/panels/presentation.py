@@ -73,6 +73,8 @@ class WFRL_OT_PresentationMode(bpy.types.Operator):
 
 
 def _directory(scene):
+    if scene.wfrl_capture_directory.startswith('//') and not bpy.data.filepath:
+        raise ValueError('请先保存 .blend 文件，或为截图和录制目录选择绝对路径')
     directory = Path(bpy.path.abspath(scene.wfrl_capture_directory)).expanduser()
     directory.mkdir(parents=True, exist_ok=True)
     return directory
@@ -106,7 +108,7 @@ class WFRL_OT_CaptureScreenshot(WindowRequired, bpy.types.Operator):
             _screenshot(path)
             context.scene['wfrl_capture_status'] = str(path)
             self.report({'INFO'}, f'Saved {path.name}')
-        except (OSError, RuntimeError) as exc:
+        except (ValueError, OSError, RuntimeError) as exc:
             self.report({'ERROR'}, str(exc))
             return {'CANCELLED'}
         return {'FINISHED'}

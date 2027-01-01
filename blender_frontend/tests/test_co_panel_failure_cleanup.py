@@ -196,7 +196,9 @@ def test_clearance_nonfinite_readout_is_unavailable(frontend_module, value):
     assert panel.number(value, signed=True) == '--'
 
 
-def test_clearance_load_runtime_error_clears_and_reports(frontend_module, stub_module, monkeypatch):
+@pytest.mark.parametrize('farm_ready', [False, True])
+def test_clearance_load_error_preserves_ready_farm_only(frontend_module, stub_module, monkeypatch, farm_ready):
+    stub_module('wfrl_blender.farm_flex', ready_for=lambda scene: object() if farm_ready else None)
     panel = frontend_module('wfrl_blender.panels.clearance')
     playback = stub_module('wfrl_blender.playback', cancel=Mock())
     monkeypatch.setattr(panel.clearance_replay, 'load', Mock(side_effect=RuntimeError('scene binding failed')))
@@ -207,6 +209,9 @@ def test_clearance_load_runtime_error_clears_and_reports(frontend_module, stub_m
 
     assert panel.WFRL_OT_ClearanceClip.execute(operator, NS(scene=scene)) == {'CANCELLED'}
     playback.cancel.assert_called_once_with(scene)
-    clear.assert_called_once_with(scene, '回放数据未就绪：scene binding failed')
+    if farm_ready:
+        clear.assert_not_called()
+    else:
+        clear.assert_called_once_with(scene, '回放数据未就绪：scene binding failed')
     assert scene.wfrl_clearance_show_config
     assert 'scene binding failed' in operator.report.call_args[0][1]

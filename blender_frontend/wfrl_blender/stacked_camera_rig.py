@@ -9,6 +9,7 @@ from functools import wraps
 import math
 
 from . import custom_cameras as core, camera_projection as projection
+from .materials import node_by_type
 from .mechanical_details import _rollback_new_resources
 
 PREFIX = 'WFRL.T1.StackedRig'
@@ -145,7 +146,7 @@ def _housing(scene, cameras, config):
         mat = bpy.data.materials.new(PREFIX+'.'+name)
         mat.diffuse_color = color
         mat.use_nodes = True
-        bsdf = mat.node_tree.nodes.get('Principled BSDF')
+        bsdf = node_by_type(mat.node_tree.nodes, 'BSDF_PRINCIPLED')
         bsdf.inputs['Base Color'].default_value = color
         bsdf.inputs['Metallic'].default_value = .5 if name == 'Body' else .1
         bsdf.inputs['Roughness'].default_value = .35

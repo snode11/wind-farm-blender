@@ -10,6 +10,8 @@ import hashlib
 import math
 import struct
 
+from .materials import node_by_type
+
 TARGET_NAME = 'WFRL.Turbine.T1.Blade1'
 NAME = TARGET_NAME + '.RepairPaint'
 # Turbine visibility operators reveal every WFRL.Turbine.<id> descendant by
@@ -104,7 +106,7 @@ def _material(resources):
     mat.diffuse_color = (.49, .52, .48, 1)
     mat.use_nodes = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
-    shader = nodes.get('Principled BSDF')
+    shader = node_by_type(nodes, 'BSDF_PRINCIPLED')
     shader.inputs['Roughness'].default_value = .65
     uv = nodes.new('ShaderNodeTexCoord')
     noise = nodes.new('ShaderNodeTexNoise')

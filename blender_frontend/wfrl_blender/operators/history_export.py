@@ -52,8 +52,8 @@ class WFRL_OT_ExportHistory(bpy.types.Operator):
     def execute(self, context):
         global _EXPORT_TARGET
         path = Path(bpy.path.abspath(self.filepath)).expanduser()
-        if path.suffix.lower() != '.json':
-            path = path.with_suffix('.json')
+        if not path.name.lower().endswith('.json'):
+            path = path.with_name(path.name + '.json')
         try:
             if _poll_export() is not None:
                 raise ValueError('A history export is already running')

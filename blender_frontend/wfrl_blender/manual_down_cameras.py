@@ -6,6 +6,7 @@ from mathutils import Matrix, Vector
 import numpy as np
 
 from . import cameras, manual_control, manual_dynamics
+from .materials import node_by_type
 from .turbine_geometry import DEFAULT_MODEL, blade_mesh
 
 
@@ -191,7 +192,7 @@ def _label_material(scene, key, color):
         output = nodes.new('ShaderNodeOutputMaterial')
         material.node_tree.links.new(emission.outputs['Emission'], output.inputs['Surface'])
     material.diffuse_color = (*color, 1.0)
-    material.node_tree.nodes['Emission'].inputs['Color'].default_value = (*color, 1.0)
+    node_by_type(material.node_tree.nodes, 'EMISSION').inputs['Color'].default_value = (*color, 1.0)
     material['provenance'] = 'Blade-number annotation overlay; not part of the turbine'
     return material
 

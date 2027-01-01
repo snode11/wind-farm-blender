@@ -224,8 +224,17 @@ def prepare_scene(args):
         active.towers = [record for record in active.towers if record[4] == index]
         active.fittings = [record for record in active.fittings if record[1] == index]
         other_ids = set(active.readers) - {args.turbine}
+        if 'T1' in other_ids:
+            from . import split_turbine_context
+            from .nrel_defects import editor
+            split_turbine_context.clear_runtime(scene)
+            for key in ('split_reconstruction_structure_names', 'split_mappo_texture_structure_names'):
+                scene.pop(key, None)
+                scene.pop(key + '_offset', None)
+            editor.detach(scene, restore=False)
         for obj in list(scene.objects):
-            if is_auxiliary(obj) or any(tid in obj.name.split('.') for tid in other_ids):
+            split_copy = 'T1' in other_ids and obj.name.startswith(('SplitRecon.', 'SplitTexture.', 'SplitMappoTexture.'))
+            if split_copy or is_auxiliary(obj) or any(tid in obj.name.split('.') for tid in other_ids):
                 removed.append(obj.name)
                 bpy.data.objects.remove(obj, do_unlink=True)
     active.export_removed_objects = sorted(removed)

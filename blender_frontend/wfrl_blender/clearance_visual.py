@@ -1,6 +1,8 @@
 """Fixed nacelle-mounted clearance radar; lines are direction illustrations only."""
 import math
 
+from .materials import node_by_type
+
 
 def beam_material(active):
     import bpy
@@ -11,7 +13,7 @@ def beam_material(active):
         color = (1., .22, .015, 1.) if active else (.18, .55, .72, 1.)
         material.diffuse_color = color
         material.use_nodes = True
-        shader = material.node_tree.nodes.get('Principled BSDF')
+        shader = node_by_type(material.node_tree.nodes, 'BSDF_PRINCIPLED')
         shader.inputs['Base Color'].default_value = color
         shader.inputs['Emission Color'].default_value = color
         shader.inputs['Emission Strength'].default_value = 3. if active else .7

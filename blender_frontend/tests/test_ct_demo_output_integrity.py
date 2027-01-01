@@ -47,12 +47,13 @@ def test_still_failure_preserves_settings_and_existing_output(still, failure):
     assert s.operator.report.call_args.args[0] == {'ERROR'}
 
 
+@pytest.mark.parametrize('suffix', ['', '.custom', '.png'])
 @pytest.mark.parametrize('extension', [True, False])
-def test_still_success_publishes_png_after_renderer_finishes(still, extension):
+def test_still_success_publishes_png_after_renderer_finishes(still, extension, suffix):
     s = still
     s.scene.render.use_file_extension = extension
-    s.operator.filepath = str(s.destination.with_suffix('.custom'))
-    expected = Path(s.operator.filepath + '.png' if extension else s.operator.filepath)
+    s.operator.filepath = str(s.destination.with_suffix(suffix))
+    expected = Path(s.operator.filepath + '.png' if extension and suffix != '.png' else s.operator.filepath)
     expected.write_bytes(b'previous complete image')
 
     def render(**_kwargs):
@@ -67,9 +68,9 @@ def test_still_success_publishes_png_after_renderer_finishes(still, extension):
     s.panel.bpy.ops.render.render.side_effect = render
     assert s.operator.execute(s.context) == {'FINISHED'}
     assert expected.read_bytes() == b'completed PNG'
-    assert s.scene.render.filepath == s.operator.filepath
-    assert s.scene.render.image_settings.file_format == 'PNG'
-    assert s.scene['wfrl_last_render'] == s.operator.filepath
+    assert s.scene['wfrl_last_render'] == str(expected)
+    assert s.scene.render.filepath == 'previous.exr'
+    assert s.scene.render.image_settings.file_format == 'OPEN_EXR'
     assert list(expected.parent.iterdir()) == [expected]
 
 
@@ -125,3 +126,39 @@ def test_demo_runtime_failure_is_reported_as_cancelled(frontend_module, monkeypa
 
     assert operator.execute(NS(scene=Scene())) == {'CANCELLED'}
     assert 'scene build failed' in operator.report.call_args.args[1]
+
+
+def test_still_opens_file_selector_without_rendering(still):
+    still.context.window_manager = Mock()
+    assert still.operator.invoke(still.context, None) == {'RUNNING_MODAL'}
+    still.context.window_manager.fileselect_add.assert_called_once_with(still.operator)
+    still.panel.bpy.ops.render.render.assert_not_called()
+
+
+@pytest.mark.parametrize('action', ['still', 'screenshot', 'recording'])
+def test_unsaved_blend_requires_explicit_output(still, frontend_module, monkeypatch, action):
+    panel = frontend_module('wfrl_blender.panels.presentation')
+    panel.bpy.data.filepath = ''
+    resolve = Mock(side_effect=AssertionError('unexpected relative path resolution'))
+    monkeypatch.setattr(panel.bpy.path, 'abspath', resolve)
+    still.scene.wfrl_capture_directory = '//wfrl-captures/'
+    still.scene.wfrl_capture_fps, still.scene.wfrl_capture_duration = 10, 1
+    operator = {'still': still.operator, 'screenshot': panel.WFRL_OT_CaptureScreenshot(),
+                'recording': panel.WFRL_OT_CaptureRecording()}[action]
+    operator.filepath = '//wfrl-capture.png'
+    operator.report = Mock()
+    assert operator.execute(still.context) == {'CANCELLED'}
+    level, message = operator.report.call_args.args
+    assert level == {'ERROR'} and '保存' in message and '.blend' in message and '绝对路径' in message
+    resolve.assert_not_called()
+    assert still.scene['wfrl_last_render'] == 'previous.png'
+    panel.bpy.ops.render.render.assert_not_called()
+
+
+def test_saved_blend_resolves_relative_capture_directory(still, frontend_module, monkeypatch, tmp_path):
+    panel = frontend_module('wfrl_blender.panels.presentation')
+    panel.bpy.data.filepath = str(tmp_path / 'scene.blend')
+    still.scene.wfrl_capture_directory = '//captures/'
+    monkeypatch.setattr(panel.bpy.path, 'abspath', lambda name: str(tmp_path / name[2:]))
+    assert panel._directory(still.scene) == tmp_path / 'captures'
+    assert (tmp_path / 'captures').is_dir()

@@ -2,6 +2,8 @@
 import math
 import random
 
+from .materials import node_by_type
+
 
 TURBINE_X = (0.0, 504.0, 1008.0)
 GRASS_DETAIL_RADIUS = 450.0
@@ -470,7 +472,8 @@ def _build_roads_and_pads(collection, terrain):
     bump=nodes.new('ShaderNodeBump')
     bump.inputs['Distance'].default_value=.12
     links.new(tex.outputs['Fac'],bump.inputs['Height'])
-    links.new(bump.outputs[0],nodes.get('Principled BSDF').inputs['Normal'])
+    shader = node_by_type(nodes, 'BSDF_PRINCIPLED')
+    links.new(bump.outputs[0],shader.inputs['Normal'])
     surface = terrain_sampler(terrain)
     shoulder=_landscape_material('WFRL.Landscape.RoadShoulder',(.14,.12,.075))
     track=_landscape_material('WFRL.Landscape.CompactedGravel',(.22,.19,.14))
@@ -480,7 +483,7 @@ def _build_roads_and_pads(collection, terrain):
     ramp.color_ramp.elements[0].color=(.14,.12,.085,1)
     ramp.color_ramp.elements[1].color=(.31,.27,.20,1)
     links.new(tex.outputs['Fac'],ramp.inputs[0])
-    links.new(ramp.outputs[0],nodes.get('Principled BSDF').inputs['Base Color'])
+    links.new(ramp.outputs[0],shader.inputs['Base Color'])
     v=[]
     f=[]
     bands=(-5.6,-3.5,-2.0,-1.25,0,1.25,2.0,3.5,5.6)

@@ -22,9 +22,10 @@ class WFRL_OT_ClearanceClip(bpy.types.Operator):
                 raise ValueError('请在“数据配置”中选择所选片段的数据包目录')
             clearance_replay.load(scene, bpy.path.abspath(path), self.demo)
         except (ValueError, OSError, ImportError, KeyError, TypeError, RuntimeError) as exc:
-            from .. import playback
+            from .. import farm_flex, playback
             playback.cancel(scene)
-            clearance_replay.clear(scene, '回放数据未就绪：' + str(exc))
+            if farm_flex.ready_for(scene) is None:
+                clearance_replay.clear(scene, '回放数据未就绪：' + str(exc))
             scene.wfrl_clearance_show_config = True
             self.report({'ERROR'}, str(exc))
             return {'CANCELLED'}

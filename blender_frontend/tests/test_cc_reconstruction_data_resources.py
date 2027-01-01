@@ -150,6 +150,11 @@ def test_surface_scene_cleanup_failure_keeps_original_error_and_retries(runtime,
     assert import_scene.removed == [import_scene.scene]
 
 
+class Nodes(list):
+    def get(self, name):
+        return next((node for node in self if node.name == name), None)
+
+
 @pytest.fixture
 def saved_surface(runtime, monkeypatch):
     surface = runtime.load('blade_recon_surface')
@@ -162,8 +167,9 @@ def saved_surface(runtime, monkeypatch):
     monkeypatch.setattr(surface, '_embedded', lambda scene, key: metadata if key == 'sidecar' else uniform_sample_data())
     for blade in range(3):
         image = NS(packed_file=NS(data=contents), size=(4, 3))
+        nodes = Nodes([NS(type='TEX_IMAGE', name='图像纹理', image=image)])
         obj = Block(data=NS(vertices=[None] * 32, uv_layers={'template_material_q': object()},
-            materials=[NS(node_tree=NS(nodes={'Image Texture': NS(image=image)}))]))
+            materials=[NS(node_tree=NS(nodes=nodes))]))
         obj.update(surface_role='estimate', surface_blade_id=blade)
         scene.objects.append(obj)
     return NS(module=surface, scene=scene, metadata=metadata)
@@ -172,7 +178,7 @@ def saved_surface(runtime, monkeypatch):
 @pytest.mark.parametrize('fault', ['duplicate_blade', 'wrong_image', 'wrong_size', 'wrong_source_hash'])
 def test_saved_surface_rejects_inconsistent_binding(saved_surface, fault):
     surface, scene = saved_surface.module, saved_surface.scene
-    image = scene.objects[1].data.materials[0].node_tree.nodes['Image Texture'].image
+    image = scene.objects[1].data.materials[0].node_tree.nodes[0].image
     if fault == 'duplicate_blade':
         scene.objects[1]['surface_blade_id'] = 0
     elif fault == 'wrong_image':
@@ -186,7 +192,10 @@ def test_saved_surface_rejects_inconsistent_binding(saved_surface, fault):
     assert not surface.SESSIONS
 
 
-def test_saved_surface_valid_binding_restores(saved_surface):
+@pytest.mark.parametrize('name', ['Image Texture', '图像纹理', 'Atlas.001'])
+def test_saved_surface_valid_binding_restores(saved_surface, name):
+    for blade in saved_surface.scene.objects:
+        blade.data.materials[0].node_tree.nodes[0].name = name
     saved_surface.module.restore(saved_surface.scene)
     assert saved_surface.scene.as_pointer() in saved_surface.module.SESSIONS
 

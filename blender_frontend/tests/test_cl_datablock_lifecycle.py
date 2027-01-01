@@ -41,7 +41,10 @@ class Block(dict):
         self.deleted = False
         self.node_tree = MagicMock()
         self.nodes, self.links, self.interface = MagicMock(), MagicMock(), MagicMock()
+        if kind == 'materials':
+            self.node_tree.nodes.__iter__.return_value = [MagicMock(type='BSDF_PRINCIPLED')]
         if kind == 'materials' and env.failure == 'material_nodes':
+            self.node_tree.nodes.__iter__.side_effect = RuntimeError('material_nodes')
             self.node_tree.nodes.new.side_effect = RuntimeError('material_nodes')
             self.node_tree.nodes.get.side_effect = RuntimeError('material_nodes')
         if kind == 'node_groups' and env.failure == 'attachment_socket':

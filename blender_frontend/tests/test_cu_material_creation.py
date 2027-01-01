@@ -67,3 +67,33 @@ def test_failed_existing_material_initialization_never_deletes_user_data(materia
     with pytest.raises(RuntimeError, match='construction failed'):
         materials.get_material('tower')
     assert material_store['WFRL.tower'] is existing
+
+
+@pytest.mark.parametrize('name', ['原理化 BSDF', 'Principled BSDF', 'Paint.001'])
+def test_tip_paint_uses_shader_type(material_store, name):
+    class Nodes(list):
+        def get(self, key):
+            return next((node for node in self if node.name == key), None)
+
+    mat = material_store.new('Tip')
+    sockets = {key: NS(default_value=None) for key in
+               ('Base Color', 'Roughness', 'Emission Color', 'Emission Strength')}
+    mat.node_tree.nodes = Nodes([NS(type='OUTPUT_MATERIAL', name='输出'),
+                                 NS(type='BSDF_PRINCIPLED', name=name, inputs=sockets)])
+    materials._configure_tip_material(mat)
+    assert sockets['Base Color'].default_value == (.8, .006, .012, 1)
+    assert sockets['Emission Strength'].default_value == .7
+
+
+@pytest.mark.parametrize('name', ['自发光', 'Emission', 'Label.001'])
+def test_existing_down_label_uses_emission_type(frontend_module, stub_module, name):
+    stub_module('wfrl_blender.manual_control')
+    cameras = frontend_module('wfrl_blender.manual_down_cameras')
+    color = NS(default_value=None)
+    mat = Material('T1.Label.B1')
+    mat.node_tree.nodes = [NS(type='OUTPUT_MATERIAL', name='输出'),
+                           NS(type='EMISSION', name=name, inputs={'Color': color})]
+    cameras.bpy.data.materials.get.return_value = mat
+    assert cameras._label_material({'wfrl_manual_owner': 'T1'}, 'B1', (.25, .5, 1.)) is mat
+    assert color.default_value == (.25, .5, 1., 1.)
+    cameras.bpy.data.materials.new.assert_not_called()

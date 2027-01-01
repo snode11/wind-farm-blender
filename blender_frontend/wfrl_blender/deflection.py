@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import numpy as np
 from . import performance
+from .materials import node_by_type
 from .mechanical_details import _rollback_new_resources
 
 
@@ -216,7 +217,7 @@ class ComparisonView:
             mat['wfrl_deflection_owned'] = True
             mat.diffuse_color = color
             mat.use_nodes = True
-            node = mat.node_tree.nodes.get('Principled BSDF')
+            node = node_by_type(mat.node_tree.nodes, 'BSDF_PRINCIPLED')
             node.inputs['Base Color'].default_value = color
             node.inputs['Emission Color'].default_value = color
             node.inputs['Emission Strength'].default_value = 2.0
@@ -226,7 +227,7 @@ class ComparisonView:
         self.materials = {key: material(key, color) for key, color in COLORS.items()}
         mat = material('Ghost', COLORS['Reference'])
         mat.diffuse_color = (*COLORS['Reference'][:3], .38)
-        node = mat.node_tree.nodes.get('Principled BSDF')
+        node = node_by_type(mat.node_tree.nodes, 'BSDF_PRINCIPLED')
         node.inputs['Alpha'].default_value = .38
         node.inputs['Emission Strength'].default_value = .2
         # A reference overlay must not dither a false shadow onto the real blade.

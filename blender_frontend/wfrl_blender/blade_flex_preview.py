@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import numpy as np
 
+from .materials import node_by_type
+
 _ACTIVE = None
 
 
@@ -35,7 +37,7 @@ def _trail_material(index, resources):
     material[_TRAIL_OWNER] = True
     material.diffuse_color = _TRAIL_COLORS[index - 1]
     material.use_nodes = True
-    bsdf = material.node_tree.nodes.get('Principled BSDF')
+    bsdf = node_by_type(material.node_tree.nodes, 'BSDF_PRINCIPLED')
     if bsdf is not None:
         color = _TRAIL_COLORS[index - 1]
         bsdf.inputs['Base Color'].default_value = color

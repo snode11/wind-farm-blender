@@ -18,6 +18,7 @@ import numpy as np
 
 from .blade_recon_data import MODEL_SHA256, ReconSequence, require_uniform_times
 from .blade_recon_template import require_analytic_atlas
+from .materials import node_by_type
 
 SESSIONS={}
 _PENDING_IMPORTS={}
@@ -281,7 +282,7 @@ def restore(scene):
     for blade, obj in enumerate(blades):
         if 'template_material_q' not in obj.data.uv_layers:
             raise ValueError('saved fixed UV binding missing')
-        texture=obj.data.materials[0].node_tree.nodes.get('Image Texture')
+        texture = node_by_type(obj.data.materials[0].node_tree.nodes, 'TEX_IMAGE')
         if texture is None or texture.image is None or texture.image.packed_file is None:
             raise ValueError('saved captured RGB atlas is not packed')
         if tuple(texture.image.size) != tuple(reversed(shape)):
