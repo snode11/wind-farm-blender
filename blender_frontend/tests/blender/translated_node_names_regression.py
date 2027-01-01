@@ -8,6 +8,7 @@ import bpy
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / 'blender_frontend'), str(ROOT)]
+from scripts.blender import add_nrel_b1_repair
 import wfrl_blender as addon
 from wfrl_blender import blade_flex_preview, blade_recon_review as review, blade_recon_surface as surface
 from wfrl_blender import clearance_visual, farm_flex, manual_down_cameras, materials, repair_marks, stacked_camera_rig
@@ -82,6 +83,10 @@ def check_language(language):
     assert node(active.comparison.ghost.data.materials[0]).inputs['Alpha'].default_value < 1
     assert node(repair_marks._material([])).inputs['Base Color'].is_linked
     assert node(clearance_visual.beam_material(True)).inputs['Emission Strength'].default_value == 3
+    repair = node(add_nrel_b1_repair.make_material())
+    assert abs(repair.inputs['Roughness'].default_value - .65) < 1e-6
+    assert repair.inputs['Base Color'].links[0].from_node.type == 'VALTORGB'
+    assert repair.inputs['Normal'].links[0].from_node.type == 'BUMP'
     trail = blade_flex_preview._trail_material(1, [])
     assert node(trail).inputs['Emission Strength'].default_value == 3
 

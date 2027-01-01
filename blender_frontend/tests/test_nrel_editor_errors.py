@@ -10,6 +10,11 @@ from blender_frontend.tests.test_nrel_editor_playback import editor_runtime
 from blender_frontend.tests.test_defect_store_cleanup import nrel_contract
 
 
+def test_defect_list_declares_its_own_display_name(frontend_module):
+    ui = frontend_module('wfrl_blender.nrel_defects.editor_ui')
+    assert ui.NRELDefectListItem.__annotations__['name'] is ui.bpy.props.StringProperty.return_value
+
+
 def test_editor_initialization_error_survives_rollback_failure(editor_runtime, monkeypatch, caplog):
     r = editor_runtime
     r.scene.wfrl_nrel_defects.time_s = r.scene.wfrl_nrel_defects.scan_start = 120.

@@ -15,6 +15,8 @@ addon.register()
 addon.load_demo_scene()
 s = editor.ensure(bpy.context.scene)
 p = s.scene.wfrl_nrel_defects
+assert any(prop.identifier == 'name' and prop.type == 'STRING' and prop.is_runtime and not prop.is_readonly
+           for prop in editor.NRELDefectListItem.bl_rna.properties)
 assert hasattr(p, 'defect_items'), 'Editor must expose a synchronized clickable defect list'
 assert len(p.defect_items) == 0 and p.selected == -1
 assert editor.action_unavailable(s, p, 'EDIT')
@@ -27,11 +29,15 @@ doc['defects'] = [schema.new_defect(s.surface, 'fine_crack', turbine_id=tid)
 s.store.restore(doc)
 ids = [d['id'] for d in doc['defects']]
 assert [item.defect_id for item in p.defect_items] == ids
+labels = [f"{tid} · 叶片 1 · {schema.KIND_LABELS['fine_crack']}" for tid in ('T1', 'T2', 'T3')]
+assert [item.name for item in p.defect_items] == labels
 p.selected = 2
 s.mutate('DELETE', 0)
 assert p.selected == 1 and p.defect_items[p.selected].defect_id == ids[2]
 s.store.undo()
 assert p.selected == 2 and p.defect_items[p.selected].defect_id == ids[2]
+assert [item.name for item in p.defect_items] == labels
+
 
 def action(code):
     assert bpy.ops.wfrl.nrel_defect_action(action=code) == {'FINISHED'}, code
@@ -85,11 +91,21 @@ assert len(p.defect_items) == 4 and 0 <= p.selected < 4
 action('REDO')
 assert len(p.defect_items) == 0 and p.selected == -1
 
+action('NEW')
+owner = bpy.context.scene
+owner_key = owner.as_pointer()
+other = bpy.data.scenes.new('Other')
+bpy.context.window.scene = other
+bpy.data.scenes.remove(owner)
+out = Path(os.environ['WFRL_TEST_OUTPUT'])
+out.mkdir(parents=True, exist_ok=True)
+assert bpy.ops.wm.save_as_mainfile(filepath=str(out / 'other.blend')) == {'FINISHED'}
+assert owner_key not in editor._SESSIONS
+assert editor.session() is None and not other.wfrl_nrel_defects.defect_items
+
 result = dict(status='PASS', module_file=editor.__file__,
               list_identity=True, draft_cancel_and_confirm=True,
               undo_redo_empty_list=True, action_gating=True,
               scope='Native background RNA and transactions; no visible UI acceptance')
-out = Path(os.environ['WFRL_TEST_OUTPUT'])
-out.mkdir(parents=True, exist_ok=True)
 (out/'ui-state-checks.json').write_text(json.dumps(result, indent=2))
 print('NREL_DEFECT_UI_STATE_PASS', json.dumps(result), flush=True)

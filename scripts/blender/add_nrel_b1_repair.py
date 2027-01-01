@@ -88,7 +88,7 @@ def make_material():
     mat.diffuse_color = (.49, .52, .48, 1)
     mat.use_nodes = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
-    shader = nodes.get('Principled BSDF')
+    shader = next(node for node in nodes if node.type == 'BSDF_PRINCIPLED')
     shader.inputs['Roughness'].default_value = .65
     uv = nodes.new('ShaderNodeTexCoord')
     noise = nodes.new('ShaderNodeTexNoise')

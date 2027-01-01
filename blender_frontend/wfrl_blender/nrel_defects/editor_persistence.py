@@ -73,6 +73,12 @@ def save_pre(_unused):
     from . import editor as _editor
     try:
         for s in list(_editor._SESSIONS.values()):
+            try:
+                s.scene.as_pointer()
+            except ReferenceError:
+                from .. import farm_flex
+                farm_flex.detach(s.scene, restore=False)
+                continue
             scan = getattr(s, 'scan_operator', None)
             if scan is not None:
                 scan.finish_scan(None, True, resume_playback=False)

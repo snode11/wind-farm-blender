@@ -1,4 +1,5 @@
 """Native bounded-history export; Blender access stays on the main thread."""
+import os
 from pathlib import Path
 
 import bpy
@@ -51,12 +52,14 @@ class WFRL_OT_ExportHistory(bpy.types.Operator):
 
     def execute(self, context):
         global _EXPORT_TARGET
-        path = Path(bpy.path.abspath(self.filepath)).expanduser()
-        if not path.name.lower().endswith('.json'):
-            path = path.with_name(path.name + '.json')
         try:
             if _poll_export() is not None:
                 raise ValueError('A history export is already running')
+            if os.path.basename(self.filepath) in ('', '.', '..'):
+                raise ValueError('请选择历史导出的 JSON 文件名')
+            path = Path(bpy.path.abspath(self.filepath)).expanduser()
+            if not path.name.lower().endswith('.json'):
+                path = path.with_name(path.name + '.json')
             # This bounded detached copy is the only history work on Blender's
             # main thread. ExportJob performs serialization and disk I/O.
             snapshot = charts.raw_history_for(context.scene).snapshot()

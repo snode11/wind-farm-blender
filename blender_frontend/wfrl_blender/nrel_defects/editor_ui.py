@@ -17,6 +17,7 @@ def helper_changed(props,context):
 
 
 class NRELDefectListItem(bpy.types.PropertyGroup):
+    name: bpy.props.StringProperty()
     defect_id: bpy.props.StringProperty()
     enabled: bpy.props.BoolProperty()
 

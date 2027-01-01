@@ -140,3 +140,15 @@ def test_history_preserves_dotted_filenames(export_ui, tmp_path, filename, expec
     assert job.poll() == 'COMPLETE'
     assert list(tmp_path.iterdir()) == [tmp_path / expected]
     assert job.path == str(tmp_path / expected)
+
+
+@pytest.mark.parametrize('filename', ['', '/', 'results/'])
+def test_history_export_requires_a_filename(export_ui, tmp_path, filename, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / 'results').mkdir()
+    op = export_ui.module.WFRL_OT_ExportHistory()
+    op.filepath, op.report = filename, Mock()
+    assert op.execute(export_ui.context) == {'CANCELLED'}
+    assert op.report.call_args.args[0] == {'ERROR'}
+    assert charts.export_job.thread is None and not export_ui.timers
+    assert not (tmp_path / 'results.json').exists()
